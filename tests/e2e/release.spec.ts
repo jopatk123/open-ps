@@ -162,6 +162,8 @@ test('文字栅格化确认后，画笔和选区拖动可以继续操作', async
   await page.getByLabel('文字编辑').fill('Text');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('b');
+  await page.mouse.click(x - 80, y - 80);
+  await expect(confirm).toBeHidden();
   await page.mouse.click(x + 4, y + 4);
   await confirm.getByRole('button', { name: '确定' }).click();
   await page.mouse.click(x + 7, y + 7);
@@ -179,6 +181,27 @@ test('文字栅格化确认后，画笔和选区拖动可以继续操作', async
   await drag(x + 4, y + 4, x + 14, y + 4);
   await editMenu.click();
   await expect(page.getByRole('menuitem', { name: /^撤销 移动/ })).toBeVisible();
+});
+
+test('窗口失焦后仍可修正超限的文字草稿', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  await page.keyboard.press('t');
+  await host.click();
+  const editor = page.getByLabel('文字编辑');
+  const draft = '文字\n'.repeat(300);
+  await editor.fill(draft);
+  await page.keyboard.press('Control+Enter');
+  await expect(editor).toHaveValue(draft);
+
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(editor).toHaveValue(draft);
+  await editor.fill('修改后的文字');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('option', { name: '修改后的文字' })).toBeVisible();
 });
 
 test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输入', async ({ page, releaseUrl }) => {

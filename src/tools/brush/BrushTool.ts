@@ -46,14 +46,6 @@ export class BrushTool implements Tool {
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
-    // 确认时原指针手势已结束，将触发确认的落点提交为单次点绘。
-    if (
-      !ctx.ensureRasterized(() => {
-        this.pointerDown(e, ctx);
-        this.pointerUp(e, ctx);
-      })
-    )
-      return;
     const stroke: Stroke = {
       layer,
       revision: history.revision,
@@ -65,8 +57,14 @@ export class BrushTool implements Tool {
       last: e.doc,
       carry: 0,
     };
-    this.#stroke = stroke;
     stamp(stroke, e.doc);
+    if (layer.isText) {
+      // 确认会结束当前手势，只提交确实改变像素的首个盖印。
+      const patch = strokePatch(stroke, ctx);
+      if (patch && ctx.ensureRasterized(() => ctx.execute(patch))) ctx.execute(patch);
+      return;
+    }
+    this.#stroke = stroke;
     publish(stroke, ctx);
   }
 
@@ -88,7 +86,8 @@ export class BrushTool implements Tool {
     if (!stroke || !isCurrent(stroke, ctx)) return;
     walk(stroke, e.doc);
     if (stroke.carry > 0) stamp(stroke, e.doc);
-    commitStroke(stroke, ctx);
+    const patch = strokePatch(stroke, ctx);
+    if (patch) ctx.execute(patch);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -158,20 +157,21 @@ function publish(stroke: Stroke, ctx: ToolContext): void {
   ctx.requestRender();
 }
 
-function commitStroke({ layer, coverage, color, options }: Stroke, ctx: ToolContext): void {
+function strokePatch(
+  { layer, coverage, color, options }: Stroke,
+  ctx: ToolContext,
+): PixelPatchCommand | null {
   const rect = coverage.painted;
-  if (!rect || !coverage.rect) return;
+  if (!rect || !coverage.rect) return null;
   const before = readPixels(layer.surface, { ...rect, x: rect.x - layer.x, y: rect.y - layer.y });
   const after = cloneBlock(before);
   blendCoverage(after, rect, coverage.data, coverage.rect, color, options.opacity / 100);
-  if (after.data.every((channel, i) => channel === before.data[i])) return;
-  ctx.execute(
-    new PixelPatchCommand({
-      layerId: layer.id,
-      rect,
-      before,
-      after,
-      label: ctx.historyLabel('brush'),
-    }),
-  );
+  if (after.data.every((channel, i) => channel === before.data[i])) return null;
+  return new PixelPatchCommand({
+    layerId: layer.id,
+    rect,
+    before,
+    after,
+    label: ctx.historyLabel('brush'),
+  });
 }

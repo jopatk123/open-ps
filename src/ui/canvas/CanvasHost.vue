@@ -151,6 +151,15 @@ function cancelPointer() {
   releaseCapture();
 }
 
+function onWindowBlur() {
+  if (workspace.textEditor) {
+    workspace.releaseHand();
+    releaseCapture();
+    return;
+  }
+  cancelPointer();
+}
+
 function onGestureStart(e: Event) {
   if (!workspace.activeDocumentId) return;
   e.preventDefault();
@@ -198,7 +207,7 @@ onMounted(() => {
     observer.observe(el);
   }
   window.addEventListener('resize', measure);
-  window.addEventListener('blur', cancelPointer);
+  window.addEventListener('blur', onWindowBlur);
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('gesturestart', onGestureStart, { passive: false });
   el.addEventListener('gesturechange', onGestureChange, { passive: false });
@@ -209,7 +218,7 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   resolution?.removeEventListener('change', measure);
   window.removeEventListener('resize', measure);
-  window.removeEventListener('blur', cancelPointer);
+  window.removeEventListener('blur', onWindowBlur);
   cancelPointer();
   stopAnts();
   host.value?.removeEventListener('wheel', onWheel);

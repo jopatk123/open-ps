@@ -376,7 +376,7 @@ interface ToolContext {
   requestRender(): void;
   execute(cmd: Command): void;
   setLivePaint(paint: LivePaint | null): void;
-  requireRasterized(layer: Layer): Promise<boolean>;   // 文字图层弹窗确认栅格化
+  ensureRasterized(then: () => void): boolean;   // 文字图层确认后栅格化并执行后续操作
 }
 ```
 
@@ -391,15 +391,15 @@ interface ToolContext {
 | 选择 M | 拖动生成矩形 → `Selection.fromRect` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
-| 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。 |
+| 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。 |
 | 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 设前景色。不入历史。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` → `Selection.fromPolygon`（离屏 canvas `fill()` 后读 alpha 转 mask）→ `combine`。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架；笔尖内容来自"按下时当前图层的快照"偏移取样（避免自我复制反馈）；`对齐` 决定偏移是否跨笔触保持。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
-
-大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面。新建使用 `AddLayerCommand`，再编辑使用 `ReplaceSurfaceCommand`，记录修改前后的像素、位置和文字信息。 |
 | 自由变换 | `transform/` 维护仿射矩阵（平移、等比/非等比缩放、旋转），overlay 画 8 手柄 + 旋转区；预览用 `setTransform`；提交时以 `imageSmoothingQuality = 'high'` 一次性重采样到新表面 → `ReplaceSurfaceCommand`。有选区时与移动工具一样先抬起像素。 |
+
+大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
 
 ## 9. Worker 边界
 
