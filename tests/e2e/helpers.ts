@@ -26,8 +26,8 @@ export async function embedFrame(page: Page, releaseUrl: URL): Promise<FrameLoca
   const host = new URL('embed-test', releaseUrl);
   await page.route(host.href, (route) =>
     route.fulfill({
-      contentType: 'text/html',
-      body: `<!doctype html><body style="margin:0;padding:48px;background:#888"><iframe sandbox="allow-scripts allow-same-origin" src="${releaseUrl.href}" width="1000" height="700"></iframe></body>`,
+      contentType: 'text/html; charset=utf-8',
+      body: `<!doctype html><body><button type="button">宿主页</button><br><iframe title="open-ps" sandbox="allow-scripts allow-same-origin" src="${releaseUrl.href}" width="1000" height="700"></iframe></body>`,
     }),
   );
   await page.goto(host.href);

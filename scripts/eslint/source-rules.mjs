@@ -30,24 +30,21 @@ function commentRanges(sourceCode) {
   return ranges;
 }
 
-function effectiveLineNumbers(sourceCode) {
+function linesWithoutComments(sourceCode) {
   const ranges = commentRanges(sourceCode).sort(([a], [b]) => a - b);
   const fragments = [];
   let cursor = 0;
   for (const [start, end] of ranges) {
     if (end <= cursor) continue;
     fragments.push(sourceCode.text.slice(cursor, Math.max(cursor, start)));
-    // 保留注释内的换行，让告警位置与原文件行号一致。
+    // 保留换行和列宽，使告警位置与原文件一致。
     fragments.push(
-      sourceCode.text.slice(Math.max(cursor, start), end).replace(/[^\r\n\u2028\u2029]/g, ''),
+      sourceCode.text.slice(Math.max(cursor, start), end).replace(/[^\r\n\u2028\u2029]/g, ' '),
     );
     cursor = end;
   }
   fragments.push(sourceCode.text.slice(cursor));
-  return fragments
-    .join('')
-    .split(/\r\n|[\r\n\u2028\u2029]/)
-    .flatMap((line, index) => (line.trim() ? [index + 1] : []));
+  return fragments.join('').split(/\r\n|[\r\n\u2028\u2029]/);
 }
 
 const warningLimit = 1000;
@@ -66,7 +63,11 @@ function rule(minimum, maximum = Infinity) {
       return {
         [isCss ? 'StyleSheet' : 'Program']() {
           if (!lineNumbersBySource.has(sourceCode)) {
-            lineNumbersBySource.set(sourceCode, effectiveLineNumbers(sourceCode));
+            const lines = linesWithoutComments(sourceCode);
+            lineNumbersBySource.set(
+              sourceCode,
+              lines.flatMap((line, index) => (line.trim() ? [index + 1] : [])),
+            );
           }
           const lines = lineNumbersBySource.get(sourceCode);
           if (lines.length > minimum && lines.length <= maximum) {
@@ -86,5 +87,22 @@ export default {
   rules: {
     'effective-lines-warning': rule(warningLimit, errorLimit),
     'effective-lines-limit': rule(errorLimit),
+    'centralize-ui-copy': {
+      meta: {
+        schema: [],
+        messages: { centralize: '请将界面中的汉字文案移至 src/app/strings.ts。' },
+      },
+      create(context) {
+        return {
+          Program() {
+            for (const [index, line] of linesWithoutComments(context.sourceCode).entries()) {
+              const column = line.search(/\p{Script=Han}/u);
+              if (column < 0) continue;
+              context.report({ loc: { line: index + 1, column }, messageId: 'centralize' });
+            }
+          },
+        };
+      },
+    },
   },
 };

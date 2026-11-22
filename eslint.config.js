@@ -6,7 +6,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import * as vueParser from 'vue-eslint-parser';
-import projectRules from './scripts/eslint/effective-lines.mjs';
+import projectRules from './scripts/eslint/source-rules.mjs';
 
 const effectiveLineRules = {
   'project/effective-lines-warning': 'warn',
@@ -41,6 +41,10 @@ export default defineConfig(
     files: ['**/*.{js,cjs,mjs,ts,cts,mts,vue,css,html}'],
     plugins: { project: projectRules },
     rules: effectiveLineRules,
+  },
+  {
+    files: ['src/ui/**/*.vue'],
+    rules: { 'project/centralize-ui-copy': 'error' },
   },
   {
     files: ['scripts/**/*.mjs', '*.config.{js,ts}', 'tests/**/*.ts'],

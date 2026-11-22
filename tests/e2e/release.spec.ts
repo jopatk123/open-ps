@@ -1,61 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
-import { expect, type Response } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { createDocument, embedFrame } from './helpers';
 import { test } from './releaseServer';
-
-test('发布包能从子路径启动，首屏资源符合发布要求', async ({ page, releaseUrl }) => {
-  const startupErrors: string[] = [];
-  const startupAssets = new Map<string, Response>();
-  const assetTypes = new Set<string>();
-
-  await page.route('**/*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin !== releaseUrl.origin || !url.pathname.startsWith(releaseUrl.pathname)) {
-      startupErrors.push(`发布路径之外的请求：${url.href}`);
-      await route.abort();
-      return;
-    }
-    await route.continue();
-  });
-  page.on('pageerror', (error) => startupErrors.push(error.message));
-  page.on('requestfailed', (request) => {
-    startupErrors.push(`${request.url()}：${request.failure()?.errorText}`);
-  });
-  page.on('response', (response) => {
-    const status = response.status();
-    if (status >= 400) startupErrors.push(`${status} ${response.url()}`);
-    const type = response.request().resourceType();
-    if (type === 'script' || type === 'stylesheet') {
-      assetTypes.add(type);
-      startupAssets.set(response.url(), response);
-    }
-  });
-
-  const entry = await page.goto(releaseUrl.href);
-  expect(entry?.ok()).toBe(true);
-  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText([
-    '文件',
-    '编辑',
-    '图像',
-    '图层',
-    '选择',
-    '特效',
-  ]);
-  expect(startupErrors).toEqual([]);
-  expect(assetTypes).toEqual(new Set(['script', 'stylesheet']));
-
-  const sizes = await Promise.all(
-    [...startupAssets.values()].map(async (response) => gzipSync(await response.body()).byteLength),
-  );
-  const gzipBytes = sizes.reduce((total, size) => total + size, 0);
-  expect(gzipBytes, '首屏 JS 与 CSS 的 gzip 体积（字节）').toBeLessThan(300_000);
-
-  const indexHtml = await page.evaluate(async () => {
-    const res = await fetch('index.html');
-    return (await res.arrayBuffer()).byteLength;
-  });
-  expect(indexHtml, 'Toy 入口 index.html 未压缩体积').toBeLessThanOrEqual(1_048_576);
-});
 
 test('工具快捷键和新建对话框可用', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
@@ -1000,17 +946,8 @@ test('受限 iframe 的导出预览允许右键另存为，确认保存后才清
   page,
   releaseUrl,
 }) => {
-  const host = new URL('embed-test', releaseUrl);
-  await page.route(host.href, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: `<iframe sandbox="allow-scripts allow-same-origin" src="${releaseUrl.href}" width="1000" height="700"></iframe>`,
-    }),
-  );
-  await page.goto(host.href);
-  const frame = page.frameLocator('iframe');
+  const frame = await embedFrame(page, releaseUrl);
   const fileMenu = frame.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true });
-  const newItem = frame.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ });
   const exportItem = frame
     .getByRole('menu', { name: '文件' })
     .getByRole('menuitem', { name: /导出/ });
@@ -1018,9 +955,7 @@ test('受限 iframe 的导出预览允许右键另存为，确认保存后才清
   const preview = dialog.getByRole('img', { name: '导出预览' });
   const tab = frame.getByRole('tab');
 
-  await fileMenu.click();
-  await newItem.click();
-  await frame.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await createDocument(frame);
   await frame.getByRole('button', { name: '创建新图层' }).click();
   await expect(tab).toHaveText(/\*$/);
 

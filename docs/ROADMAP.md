@@ -187,7 +187,7 @@
 
 - **状态**：进行中（本步已落地文案集中检查、容量断言、主流程 e2e、菜单快捷键/iframe 焦点、WebKit 冒烟）。
 - **范围**：性能与内存（历史预算、大图上限实测并回写 PRODUCT §8.4）；快捷键全面核对（浏览器保留键、macOS、Toy iframe）；中文文案通读；Chrome / Edge / Firefox / Safari 冒烟；Playwright 端到端主流程；包体检查；`v1.0.0` 版本号与发布 zip。
-- **已完成**：`src/ui` 可见汉字集中到 `strings.ts`；历史默认 512MB 与 8192 / 6400 万像素上限有单元断言；发布包覆盖「绘画 → 选区填充 → 裁剪 → 文字 → 导出」；菜单快捷键与 Toy iframe「先点击再响应」有 e2e；CI 用 Chromium / Firefox 全量 + WebKit 冒烟。
+- **已完成**：ESLint 检查 `src/ui` 的 Vue 源码，文案统一放在 `strings.ts`；默认历史预算 512 MiB 与 8192 / 6400 万像素上限有单元断言；主流程端到端测试核对导出的 PNG 尺寸和像素；快捷键端到端测试覆盖浏览器保留键、应用快捷键取消默认行为及受限 iframe 焦点切换；CI 用 Chromium / Firefox 全量 + WebKit 冒烟，三种浏览器均检查首屏资源。
 - **未完成**：全量 Safari 手测、把试用包上传到 Toy 账号、将版本号升为 `v1.0.0`。
 - **验收**：PRODUCT 中 v1 清单全部达成；发布包在 Toy 正常运行。
 

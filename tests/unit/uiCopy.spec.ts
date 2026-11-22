@@ -1,41 +1,30 @@
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const uiRoot = join(process.cwd(), 'src/ui');
-const CJK = /[\u4e00-\u9fff]/;
-
-async function listVue(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const files: string[] = [];
-  for (const entry of entries) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) files.push(...(await listVue(path)));
-    else if (entry.name.endsWith('.vue')) files.push(path);
-  }
-  return files;
-}
-
-function withoutComments(source: string): string {
-  return source
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/.*$/gm, '$1');
-}
-
 describe('UI 文案集中在 strings.ts', () => {
-  it('src/ui 的 Vue 源码（不含注释）没有汉字字面量', async () => {
-    const files = await listVue(uiRoot);
-    expect(files.length).toBeGreaterThan(0);
-    const hits: string[] = [];
-    for (const file of files) {
-      const body = withoutComments(await readFile(file, 'utf8'));
-      if (!CJK.test(body)) continue;
-      const lines = body.split('\n');
-      for (const [index, line] of lines.entries()) {
-        if (CJK.test(line)) hits.push(`${file}:${index + 1}:${line.trim()}`);
-      }
-    }
-    expect(hits).toEqual([]);
+  it('忽略真实注释，但识别脚本、模板和样式中的文案并保留原始行列号', async () => {
+    const eslint = new ESLint();
+    const source = [
+      '<script setup lang="ts">',
+      '/* 两行',
+      '注释 */',
+      'const label = "// 文案";',
+      '</script>',
+      '<template>',
+      '  <!-- 注释 -->',
+      '  <span title="/* 文案 */">{{ label /* 注释 */ }}</span>',
+      '</template>',
+      '<style>',
+      '/* 注释 */ span::after { content: "/* 文案 */"; }',
+      '</style>',
+    ].join('\n');
+
+    const [result] = await eslint.lintText(source, { filePath: 'src/ui/CopyFixture.vue' });
+    const hits = result?.messages.filter(({ ruleId }) => ruleId === 'project/centralize-ui-copy');
+    expect(hits?.map(({ line, column }) => [line, column])).toEqual([
+      [4, 19],
+      [8, 19],
+      [11, 37],
+    ]);
   });
 });
