@@ -5,7 +5,7 @@
   "description": "浏览器里的轻量修图工具：界面与手感参照 Photoshop CS5，概念模型保持简单。",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^24.22.2"
   },
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "npm run pack && playwright test",
     "pack": "npm run build && node scripts/pack.mjs"
   },
   "dependencies": {
@@ -23,9 +25,13 @@
     "vue": "^3.5.44"
   },
   "devDependencies": {
+    "@csstools/css-tokenizer": "^4.0.3",
+    "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.5",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.2",
     "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "^5.0.5",
     "@vue/test-utils": "^2.5.1",
     "@vue/tsconfig": "^0.9.1",
     "eslint": "^10.13.0",

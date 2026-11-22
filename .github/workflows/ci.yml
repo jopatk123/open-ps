@@ -22,10 +22,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - name: Pack release zip
-        run: node scripts/pack.mjs
+      - run: npm run test:coverage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-ps-coverage
+          path: coverage/
+          if-no-files-found: error
+
+      - run: npx playwright install --with-deps --only-shell chromium firefox
+      - run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: open-ps-playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:

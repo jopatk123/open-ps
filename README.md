@@ -6,17 +6,27 @@ open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面
 
 ## 开发
 
-需要 Node 22.12+ 与 npm。
+项目以 Node 24.22.2 为开发和 CI 基准。使用 nvm 时，运行 `nvm install` 和 `nvm use` 读取 `.nvmrc`。
 
 ```bash
-npm install
+npm ci
 npm run dev        # 开发服务器
-npm run lint       # ESLint + Prettier 检查
+npm run lint       # ESLint（含源码有效行数）+ Prettier 检查
 npm run typecheck  # vue-tsc
-npm test           # Vitest 单元测试
+npm test           # Vitest 单元与组件测试
+npm run test:coverage # 生成 coverage/index.html 和 coverage/lcov.info
 npm run build      # 产物输出到 dist/（相对路径，可部署在任意子路径）
 npm run pack       # 构建并打包为 release/open-ps-<version>.zip
 ```
+
+发布验收需要 PATH 中的 `unzip` 和 Playwright 浏览器。首次运行先安装浏览器，Linux 上可加 `--with-deps` 安装系统依赖。
+
+```bash
+npx playwright install --only-shell chromium firefox
+npm run e2e        # 重新打包，校验并解压 ZIP，从子路径运行 Chromium 和 Firefox 冒烟测试
+```
+
+CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可在 Playwright HTML 报告中查看 trace。
 
 ![Step 2 外壳截图](docs/screenshots/step2-shell.png)
 

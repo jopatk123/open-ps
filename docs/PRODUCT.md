@@ -252,6 +252,7 @@ Chrome / Edge / Firefox 不允许网页拦截：`Ctrl+N`、`Ctrl+Shift+N`、`Ctr
 - 可能以 iframe 方式嵌入：键盘快捷键需要先点击画面获得焦点；下载可能受 iframe sandbox 限制——导出需有降级方案（在对话框中显示导出结果图片，提示"右键另存为"）。
 - Toy 平台的具体限制（包体大小上限、入口文件名、iframe sandbox 属性、是否允许 module Worker）**尚未确认**，Step 5 做第一次试打包时核对并回写本节。
 - 包体目标：首屏 JS + CSS（gzip 后）< 300KB，不含 Worker。
+- CI 用 Chromium 和 Firefox 从子路径加载解压后的 ZIP，检查首屏资源可加载、无外部请求，且首屏 JS 和 CSS 合计 gzip 体积小于 300,000 字节。
 
 ## 11. 智能填充（CAF）
 

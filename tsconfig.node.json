@@ -9,5 +9,11 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["vite.config.ts", "tests/**/*.ts", "src/**/*.ts", "src/**/*.vue"]
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "tests/**/*.ts",
+    "src/**/*.ts",
+    "src/**/*.vue"
+  ]
 }
