@@ -32,6 +32,8 @@ describe('文档命令', () => {
     expect(validateDocumentSize(0, 10)).toBe('invalid-size');
     expect(validateDocumentSize(8193, 10)).toBe('invalid-size');
     expect(validateDocumentSize(8192, 8192)).toBe('too-many-pixels');
+    expect(validateDocumentSize(8000, 8000)).toBeNull();
+    expect(validateDocumentSize(8001, 8000)).toBe('too-many-pixels');
     expect(validateDocumentSize(1920, 1080)).toBeNull();
 
     const d = doc();

@@ -2,7 +2,7 @@
 
 open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面与手感参照 Photoshop CS5，概念模型保持简单**——一个文档就是一组像素图层，只有一个前景色，核心卖点是基于 PatchMatch 的智能填充（内容识别填充）。简体中文界面，以静态 zip 包发布到 B 站 Toy。
 
-> 当前状态：**Step 1–15 已落地**。可以打开图片、建立选区（含钢笔折线转选区）、绘画、仿制、加字、自由变换（移动/缩放/旋转）、调整画布/图像大小、裁剪，以及在当前图层上做高斯模糊和锐化（Worker + 预览）。选择当前图层上的待修补区域后，可用「编辑 → 智能填充」（`Shift+F5` 或 `Shift+Backspace`）自动补出纹理并融合边缘，支持取消和一步撤销。
+> 当前状态：**Step 1–15 已落地，Step 16 打磨进行中**。可以打开图片、建立选区（含钢笔折线转选区）、绘画、仿制、加字、自由变换（移动/缩放/旋转）、调整画布/图像大小、裁剪，以及在当前图层上做高斯模糊和锐化（Worker + 预览）。选择当前图层上的待修补区域后，可用「编辑 → 智能填充」（`Shift+F5` 或 `Shift+Backspace`）自动补出纹理并融合边缘，支持取消和一步撤销。v1.0 发布包尚未上传 Toy。
 
 ## 开发
 
@@ -22,8 +22,8 @@ npm run pack       # 构建并打包为 release/open-ps-<version>.zip
 发布验收需要 PATH 中的 `unzip` 和 Playwright 浏览器。首次运行先安装浏览器，Linux 上可加 `--with-deps` 安装系统依赖。
 
 ```bash
-npx playwright install --only-shell chromium firefox
-npm run e2e        # 重新打包，校验并解压 ZIP，从子路径运行 Chromium 和 Firefox 冒烟测试
+npx playwright install --only-shell chromium firefox webkit
+npm run e2e        # 重新打包，校验并解压 ZIP，Chromium/Firefox 全量端到端 + WebKit 冒烟
 ```
 
 CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可在 Playwright HTML 报告中查看 trace。
@@ -36,7 +36,7 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–15 已落地，含 Step 7 自主实现的智能填充。 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–15 已落地，Step 16 打磨进行中，含 Step 7 自主实现的智能填充。 |
 
 ## 一览
 

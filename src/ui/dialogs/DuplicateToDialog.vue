@@ -15,7 +15,7 @@ const targets = computed(() => [
   { id: 'new', label: T.newDocument },
   ...workspace.summaries.map((t) => ({
     id: t.id,
-    label: t.id === workspace.activeDocumentId ? `${t.name}（当前）` : t.name,
+    label: t.id === workspace.activeDocumentId ? T.current(t.name) : t.name,
   })),
 ]);
 

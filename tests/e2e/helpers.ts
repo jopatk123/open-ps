@@ -1,0 +1,35 @@
+import type { FrameLocator, Page } from '@playwright/test';
+
+export type Shell = Pick<Page, 'getByRole' | 'locator' | 'getByLabel' | 'getByText'>;
+
+export async function createDocument(
+  shell: Shell,
+  size?: { width: number; height: number },
+): Promise<void> {
+  await shell.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await shell.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = shell.getByRole('dialog', { name: '新建' });
+  if (size) {
+    await dialog.locator('#new-width').fill(String(size.width));
+    await dialog.locator('#new-height').fill(String(size.height));
+  }
+  await dialog.getByRole('button', { name: '确定' }).click();
+}
+
+export async function setZoom(shell: Shell, percent: number): Promise<void> {
+  const zoom = shell.getByRole('textbox', { name: '缩放比例' });
+  await zoom.fill(String(percent));
+  await zoom.press('Enter');
+}
+
+export async function embedFrame(page: Page, releaseUrl: URL): Promise<FrameLocator> {
+  const host = new URL('embed-test', releaseUrl);
+  await page.route(host.href, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><body style="margin:0;padding:48px;background:#888"><iframe sandbox="allow-scripts allow-same-origin" src="${releaseUrl.href}" width="1000" height="700"></iframe></body>`,
+    }),
+  );
+  await page.goto(host.href);
+  return page.frameLocator('iframe');
+}

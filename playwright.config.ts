@@ -17,5 +17,10 @@ export default defineConfig({
         },
       },
     },
+    {
+      name: 'webkit',
+      use: { browserName: 'webkit' },
+      testMatch: '**/smoke.spec.ts',
+    },
   ],
 });

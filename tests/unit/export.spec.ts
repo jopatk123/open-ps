@@ -36,9 +36,10 @@ describe('打开与导出', () => {
     expect(exportFileName('  ', 'png')).toBe('export.png');
     expect(encoderQuality(90)).toBe(0.9);
     expect(encoderQuality(0)).toBe(0.01);
-    expect(formatByteSize(800)).toBe('800 字节');
-    expect(formatByteSize(2048)).toBe('2.0 KB');
-    expect(formatByteSize(2 * 1024 * 1024)).toBe('2.00 MB');
+    expect(formatByteSize(800, { unknown: '—', bytes: '字节' })).toBe('800 字节');
+    expect(formatByteSize(2048, { unknown: '—', bytes: '字节' })).toBe('2.0 KB');
+    expect(formatByteSize(2 * 1024 * 1024, { unknown: '—', bytes: '字节' })).toBe('2.00 MB');
+    expect(formatByteSize(-1, { unknown: '—', bytes: '字节' })).toBe('—');
   });
 
   it('像素文档按尺寸上限拒绝，合法图片成为干净的背景图层', () => {

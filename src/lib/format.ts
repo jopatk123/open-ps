@@ -1,6 +1,6 @@
-export function formatByteSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '—';
-  if (bytes < 1024) return `${Math.round(bytes)} 字节`;
+export function formatByteSize(bytes: number, units: { unknown: string; bytes: string }): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return units.unknown;
+  if (bytes < 1024) return `${Math.round(bytes)} ${units.bytes}`;
   if (bytes < 1024 * 1024) {
     const kb = bytes / 1024;
     const digits = kb < 10 ? 1 : 0;

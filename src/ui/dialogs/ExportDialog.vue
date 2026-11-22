@@ -72,7 +72,10 @@ function scheduleEstimate() {
       try {
         const { blob } = await encodeCurrent();
         if (seq !== estimateSeq) return;
-        estimated.value = formatByteSize(blob.size);
+        estimated.value = formatByteSize(blob.size, {
+          unknown: T.estimatedUnknown,
+          bytes: T.bytes,
+        });
       } catch {
         if (seq !== estimateSeq) return;
         estimated.value = T.estimatedUnknown;

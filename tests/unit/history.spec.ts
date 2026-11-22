@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Document } from '../../src/document/Document';
 import type { Command } from '../../src/document/history/Command';
 import { CompositeCommand } from '../../src/document/history/Command';
-import { History } from '../../src/document/history/History';
+import { DEFAULT_HISTORY_BUDGET, History } from '../../src/document/history/History';
 import { SetSelectionCommand } from '../../src/document/history/commands/SetSelectionCommand';
 import { Layer } from '../../src/document/Layer';
 import { Selection } from '../../src/document/Selection';
@@ -37,6 +37,10 @@ function emptyDoc(budgetBytes: number): Document {
 }
 
 describe('History', () => {
+  it('默认预算与 PRODUCT §8.4 一致', () => {
+    expect(DEFAULT_HISTORY_BUDGET).toBe(512 * 1024 * 1024);
+  });
+
   it('execute 入栈，undo/redo 成对调用 apply/revert，新命令清空 redo', () => {
     const log: string[] = [];
     const doc = emptyDoc(1024);

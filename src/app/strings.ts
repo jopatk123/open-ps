@@ -208,6 +208,7 @@ export const S = {
       estimatedSize: '预估大小:',
       estimatedUnknown: '—',
       estimating: '计算中…',
+      bytes: '字节',
       note: '导出所有可见图层的合成结果；JPEG 的透明区域以白色铺底。',
       preview: '导出预览',
       saveAsHint: '若未开始下载，请在预览图上右键另存为。保存后点击「已保存」。',
@@ -267,6 +268,7 @@ export const S = {
       name: '新图层名称:',
       document: '目标文档:',
       newDocument: '新建',
+      current: (name: string) => `${name}（当前）`,
     },
     mergeVisible: {
       title: '合并图层',

@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–15 已落地，Step 16 打磨进行中。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -28,7 +28,7 @@
 | 13 | 仿制 S | 仿制图章 | |
 | 14 | 自由变换 v1 | 移动 + 缩放 + 旋转 | |
 | 15 | 钢笔 v1 | 直线路径 → 选区 | M4 功能清单齐全 |
-| 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip | M5 v1.0 |
+| 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip（进行中） | M5 v1.0 |
 
 依赖关系：3 → 4 → 5 是主干；6 之后的大部分 Step 只依赖 6（选区）和 8（笔触框架）。Step 7 在 Step 11 之后落地，沿用现有像素补丁和 Worker 构建方式。
 
@@ -185,7 +185,10 @@
 
 ## Step 16 — 打磨与 Toy 发布 v1.0
 
+- **状态**：进行中（本步已落地文案集中检查、容量断言、主流程 e2e、菜单快捷键/iframe 焦点、WebKit 冒烟）。
 - **范围**：性能与内存（历史预算、大图上限实测并回写 PRODUCT §8.4）；快捷键全面核对（浏览器保留键、macOS、Toy iframe）；中文文案通读；Chrome / Edge / Firefox / Safari 冒烟；Playwright 端到端主流程；包体检查；`v1.0.0` 版本号与发布 zip。
+- **已完成**：`src/ui` 可见汉字集中到 `strings.ts`；历史默认 512MB 与 8192 / 6400 万像素上限有单元断言；发布包覆盖「绘画 → 选区填充 → 裁剪 → 文字 → 导出」；菜单快捷键与 Toy iframe「先点击再响应」有 e2e；CI 用 Chromium / Firefox 全量 + WebKit 冒烟。
+- **未完成**：全量 Safari 手测、把试用包上传到 Toy 账号、将版本号升为 `v1.0.0`。
 - **验收**：PRODUCT 中 v1 清单全部达成；发布包在 Toy 正常运行。
 
 ---
