@@ -57,6 +57,17 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
     if (deps.isBlocked()) return;
     if (isEditableTarget(e.target)) return;
 
+    if (
+      (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      deps.handleToolKey?.(e)
+    ) {
+      e.preventDefault();
+      return;
+    }
+
     for (const c of deps.commands) {
       if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
       e.preventDefault();

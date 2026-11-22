@@ -1,4 +1,5 @@
 import { BrushTool } from './brush/BrushTool';
+import { CropTool } from './crop/CropTool';
 import { EyedropperTool } from './eyedropper/EyedropperTool';
 import { FillTool } from './fill/FillTool';
 import { MagicWandTool } from './magicWand/MagicWandTool';
@@ -38,6 +39,7 @@ export class ToolManager {
         if (id === 'eyedropper') return [id, this.#eyedropper];
         if (id === 'magicWand') return [id, new MagicWandTool()];
         if (id === 'fill') return [id, new FillTool()];
+        if (id === 'crop') return [id, new CropTool()];
         return [id, new IdleTool(id)];
       }),
     );
@@ -130,6 +132,20 @@ export class ToolManager {
     if (!this.#pan) return;
     this.#pan = null;
     this.#pointerId = null;
+  }
+
+  commitMode(ctx: ToolContext): boolean {
+    return this.#active instanceof CropTool && this.#active.commit(ctx);
+  }
+
+  cancelMode(ctx: ToolContext): boolean {
+    if (!(this.#active instanceof CropTool)) return false;
+    this.#active.cancel(ctx);
+    return true;
+  }
+
+  hasCropFrame(): boolean {
+    return this.#active instanceof CropTool && this.#active.hasFrame();
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {

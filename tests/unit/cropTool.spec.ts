@@ -1,0 +1,57 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { RGBA_WHITE } from '../../src/lib/color';
+import { CropTool } from '../../src/tools/crop/CropTool';
+import { pointer, toolContext } from './toolContext';
+
+function doc() {
+  return createDocument({
+    name: 't',
+    width: 20,
+    height: 20,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+    fill: RGBA_WHITE,
+  });
+}
+
+describe('裁剪工具', () => {
+  it('拖出裁剪框后 Enter 提交、Esc 取消', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const tool = new CropTool();
+    tool.pointerDown(pointer(2, 2), ctx);
+    tool.pointerMove(pointer(10, 8), ctx);
+    tool.pointerUp(pointer(10, 8), ctx);
+    expect(tool.hasFrame()).toBe(true);
+
+    expect(tool.keyDown({ code: 'Escape' } as KeyboardEvent, ctx)).toBe(true);
+    expect(tool.hasFrame()).toBe(false);
+    expect(d.width).toBe(20);
+
+    tool.pointerDown(pointer(2, 2), ctx);
+    tool.pointerUp(pointer(10, 8), ctx);
+    expect(tool.keyDown({ code: 'Enter' } as KeyboardEvent, ctx)).toBe(true);
+    expect(d.width).toBe(8);
+    expect(d.height).toBe(6);
+    d.undo();
+    expect(d.width).toBe(20);
+  });
+
+  it('手柄可调整裁剪框', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const tool = new CropTool();
+    tool.pointerDown(pointer(2, 2), ctx);
+    tool.pointerUp(pointer(10, 10), ctx);
+    const se = ctx.viewport.toScreen({ x: 10, y: 10 });
+    const next = ctx.viewport.toScreen({ x: 12, y: 14 });
+    tool.pointerDown(pointer(10, 10, { screen: se }), ctx);
+    tool.pointerMove(pointer(12, 14, { screen: next }), ctx);
+    tool.pointerUp(pointer(12, 14, { screen: next }), ctx);
+    tool.commit(ctx);
+    expect(d.width).toBe(10);
+    expect(d.height).toBe(12);
+  });
+});

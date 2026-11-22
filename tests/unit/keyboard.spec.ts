@@ -29,6 +29,8 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     invertSelection: () => {},
     clearSelectedPixels: () => {},
     fillForeground: () => {},
+    mergeDown: () => {},
+    mergeVisible: () => {},
     ...overrides,
   };
 }
@@ -124,6 +126,16 @@ describe('全局键盘分发', () => {
     press('KeyV', { ctrlKey: true });
     press('KeyB', { metaKey: true });
     expect(setTool).not.toHaveBeenCalled();
+  });
+
+  it('Enter / Esc 优先交给进行中的工具模式（裁剪）', () => {
+    handleToolKey.mockReturnValue(true);
+    const enter = press('Enter');
+    const esc = press('Escape');
+    expect(enter.defaultPrevented).toBe(true);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(handleToolKey).toHaveBeenCalledTimes(2);
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it('工具键（如括号、方向键）在字母切换之前交给当前工具', () => {

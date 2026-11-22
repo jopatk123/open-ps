@@ -91,6 +91,43 @@ export class Selection {
     return Selection.fromMask(this.width, this.height, out);
   }
 
+  /** 画布原点平移到 (originX, originY) 并改为新尺寸（画布大小 / 裁剪）。 */
+  reframe(newW: number, newH: number, originX: number, originY: number): Selection {
+    const ox = Math.round(originX);
+    const oy = Math.round(originY);
+    if (newW === this.width && newH === this.height && ox === 0 && oy === 0) return this;
+    if (this.isEmpty()) return Selection.empty(newW, newH);
+    const out = new Uint8Array(newW * newH);
+    const { x: x0, y: y0, width: bw, height: bh } = this.bounds;
+    for (let y = y0; y < y0 + bh; y++) {
+      const ny = y + oy;
+      if (ny < 0 || ny >= newH) continue;
+      const row = y * this.width;
+      const nrow = ny * newW;
+      for (let x = x0; x < x0 + bw; x++) {
+        const nx = x + ox;
+        if (nx < 0 || nx >= newW) continue;
+        out[nrow + nx] = this.mask[row + x]!;
+      }
+    }
+    return Selection.fromMask(newW, newH, out);
+  }
+
+  /** 最近邻缩放到新文档尺寸（图像大小）。 */
+  scale(newW: number, newH: number): Selection {
+    if (newW === this.width && newH === this.height) return this;
+    if (this.isEmpty()) return Selection.empty(newW, newH);
+    const out = new Uint8Array(newW * newH);
+    for (let y = 0; y < newH; y++) {
+      const sy = Math.min(this.height - 1, Math.floor(((y + 0.5) * this.height) / newH));
+      for (let x = 0; x < newW; x++) {
+        const sx = Math.min(this.width - 1, Math.floor(((x + 0.5) * this.width) / newW));
+        out[y * newW + x] = this.mask[sy * this.width + sx]!;
+      }
+    }
+    return Selection.fromMask(newW, newH, out);
+  }
+
   translate(dx: number, dy: number): Selection {
     const ox = Math.round(dx);
     const oy = Math.round(dy);

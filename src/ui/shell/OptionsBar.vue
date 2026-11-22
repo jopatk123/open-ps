@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useShellStore, type SelectionMode, type TextAlign } from '../../app/stores/shell';
 import { useUiStore } from '../../app/stores/ui';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
 import NumberField from '../controls/NumberField.vue';
@@ -10,6 +11,7 @@ import type { IconName } from '../icons/names';
 
 const shell = useShellStore();
 const ui = useUiStore();
+const workspace = useWorkspaceStore();
 const o = computed(() => shell.toolOptions);
 const tool = computed(() => TOOLS.find((t) => t.id === shell.activeToolId) ?? TOOLS[0]!);
 
@@ -88,18 +90,20 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
       <button
         type="button"
         class="ps-icon-btn"
-        disabled
+        :disabled="!workspace.toolSession"
         :title="S.options.cancel"
         :aria-label="S.options.cancel"
+        @click="workspace.cancelCrop()"
       >
         <Icon name="cancel" :size="18" />
       </button>
       <button
         type="button"
         class="ps-icon-btn"
-        disabled
+        :disabled="!workspace.toolSession"
         :title="S.options.commit"
         :aria-label="S.options.commit"
+        @click="workspace.commitCrop()"
       >
         <Icon name="commit" :size="18" />
       </button>

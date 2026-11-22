@@ -95,14 +95,14 @@ export const COMMANDS: readonly AppCommand[] = [
     'image.canvasSize',
     { menu: 'image', order: 10 },
     [{ code: 'KeyC', ctrl: true, alt: true }],
-    comingSoon,
+    (ctx) => ctx.openDialog('canvasSize'),
     hasDoc,
   ),
   cmd(
     'image.imageSize',
     { menu: 'image', order: 20 },
     [{ code: 'KeyI', ctrl: true, alt: true }],
-    comingSoon,
+    (ctx) => ctx.openDialog('imageSize'),
     hasDoc,
   ),
 
@@ -114,9 +114,13 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.duplicateLayer(),
     (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
   ),
-  cmd('layer.duplicateTo', { menu: 'layer', order: 20 }, [], comingSoon, (ctx) => {
-    return ctx.hasDocument && ctx.activeLayerIndex >= 0;
-  }),
+  cmd(
+    'layer.duplicateTo',
+    { menu: 'layer', order: 20 },
+    [],
+    (ctx) => ctx.openDialog('duplicateTo'),
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+  ),
   cmd(
     'layer.new',
     { menu: 'layer', order: 30 },
@@ -128,7 +132,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'layer.mergeDown',
     { menu: 'layer', order: 40, separatorBefore: true },
     [{ code: 'KeyE', ctrl: true }],
-    comingSoon,
+    (ctx) => ctx.mergeDown(),
     (ctx) =>
       ctx.hasDocument &&
       ctx.activeLayerIndex > 0 &&
@@ -139,7 +143,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'layer.mergeVisible',
     { menu: 'layer', order: 50 },
     [{ code: 'KeyE', ctrl: true, shift: true }],
-    comingSoon,
+    (ctx) => ctx.mergeVisible(),
     (ctx) => ctx.hasDocument && ctx.layerCount > 1,
   ),
   cmd(

@@ -5,7 +5,10 @@ import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { formatZoomPercent, parseZoomPercent } from '../../canvas/Viewport';
 import { createDocument } from '../../document/createDocument';
-import type { Document } from '../../document/Document';
+import { Document } from '../../document/Document';
+import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canvasSize';
+import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
+import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -151,6 +154,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     hostDpr: 1,
     toolManager: markRaw(new ToolManager()),
     hoverScreen: null as Point | null,
+    toolSession: false,
   }),
 
   getters: {
@@ -600,6 +604,9 @@ export const useWorkspaceStore = defineStore('workspace', {
         adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
         reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),
         historyLabel: (kind) => S.history[kind],
+        setToolSession: (active) => {
+          if (this.toolSession !== active) this.toolSession = active;
+        },
       };
     },
 
@@ -626,6 +633,7 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     handleCanvasHover(screen: Point | null) {
       this.hoverScreen = screen;
+      this.refreshCursor();
       this.bumpOverlay();
     },
 
@@ -703,6 +711,113 @@ export const useWorkspaceStore = defineStore('workspace', {
       const doc = this.activeDocument();
       if (!doc) return;
       fillWithColor(doc, hexToRgba(useShellStore().foregroundColor));
+    },
+
+    mergeDown() {
+      this.commitLayerOpacity();
+      this.cancelCanvasPointer();
+      const doc = this.activeDocument();
+      if (!doc) return;
+      const cmd = mergeDownCommand(doc, S.history.mergeDown);
+      if (cmd) doc.execute(cmd);
+    },
+
+    mergeVisible() {
+      this.commitLayerOpacity();
+      const doc = this.activeDocument();
+      if (!doc) return;
+      const hidden = doc.layers.some((l) => !l.visible);
+      const run = () => {
+        this.cancelCanvasPointer();
+        const latest = this.activeDocument();
+        if (!latest) return;
+        const cmd = mergeVisibleCommand(latest, S.history.mergeVisible);
+        if (cmd) latest.execute(cmd);
+      };
+      if (!hidden) {
+        run();
+        return;
+      }
+      useUiStore().askConfirm({
+        title: S.dialogs.mergeVisible.title,
+        message: S.dialogs.mergeVisible.discardHidden,
+        onOk: run,
+      });
+    },
+
+    applyCanvasSize(
+      opts: Omit<CanvasSizeOpts, 'label' | 'foreground'> & { foregroundHex: string },
+    ) {
+      this.commitLayerOpacity();
+      this.cancelCanvasPointer();
+      const doc = this.activeDocument();
+      if (!doc) return false;
+      const cmd = canvasSizeCommand(doc, {
+        ...opts,
+        foreground: hexToRgba(opts.foregroundHex),
+        label: S.history.canvasSize,
+      });
+      if (!cmd) return false;
+      doc.execute(cmd);
+      return true;
+    },
+
+    applyImageSize(opts: Omit<ImageSizeOpts, 'label'>) {
+      this.commitLayerOpacity();
+      this.cancelCanvasPointer();
+      const doc = this.activeDocument();
+      if (!doc) return false;
+      const cmd = imageSizeCommand(doc, { ...opts, label: S.history.imageSize });
+      if (!cmd) return false;
+      doc.execute(cmd);
+      return true;
+    },
+
+    duplicateLayerTo(opts: { name: string; targetId: DocumentId | 'new' }) {
+      this.commitLayerOpacity();
+      const srcDoc = this.activeDocument();
+      const src = srcDoc?.activeLayer;
+      if (!srcDoc || !src) return;
+      const name = opts.name.trim() || src.name + S.layers.copySuffix;
+      const copy = src.clone(name);
+      if (opts.targetId === 'new') {
+        const doc = markRaw(
+          new Document({
+            name: this.suggestedUntitledName,
+            width: srcDoc.width,
+            height: srcDoc.height,
+            layers: [copy],
+            activeLayerId: copy.id,
+            nextLayerNumber: Math.max(srcDoc.nextLayerNumber, 2),
+          }),
+        );
+        this.attachDocument(doc);
+        this.nextUntitled += 1;
+        return;
+      }
+      const target = this.documents.get(opts.targetId);
+      if (!target) return;
+      target.execute(
+        new AddLayerCommand({
+          layer: copy,
+          index: target.layers.length,
+          prevActiveId: target.activeLayerId,
+          numberDelta: 0,
+          label: S.history.duplicateTo,
+        }),
+      );
+    },
+
+    commitCrop() {
+      const ctx = this.makeToolContext();
+      if (ctx) this.toolManager.commitMode(ctx);
+      this.refreshCursor();
+    },
+
+    cancelCrop() {
+      const ctx = this.makeToolContext();
+      if (ctx) this.toolManager.cancelMode(ctx);
+      this.refreshCursor();
     },
   },
 });

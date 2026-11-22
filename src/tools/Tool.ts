@@ -62,7 +62,8 @@ export interface ToolContext {
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
   reportFloodFillError(): void;
-  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill'): string;
+  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill' | 'crop'): string;
+  setToolSession(active: boolean): void;
 }
 
 export interface Tool {

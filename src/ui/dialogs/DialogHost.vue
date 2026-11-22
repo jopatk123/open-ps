@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { useUiStore } from '../../app/stores/ui';
+import CanvasSizeDialog from './CanvasSizeDialog.vue';
 import ColorPickerDialog from './ColorPickerDialog.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
+import DuplicateToDialog from './DuplicateToDialog.vue';
 import ExportDialog from './ExportDialog.vue';
+import ImageSizeDialog from './ImageSizeDialog.vue';
 import ModifySelectionDialog from './ModifySelectionDialog.vue';
 import NewDialog from './NewDialog.vue';
 import OpenDialog from './OpenDialog.vue';
@@ -16,5 +19,8 @@ const ui = useUiStore();
   <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
   <ColorPickerDialog v-else-if="ui.dialog === 'colorPicker'" @close="ui.closeDialog()" />
   <ModifySelectionDialog v-else-if="ui.dialog === 'modifySelection'" @close="ui.closeDialog()" />
+  <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
+  <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />
+  <DuplicateToDialog v-else-if="ui.dialog === 'duplicateTo'" @close="ui.closeDialog()" />
   <ConfirmDialog />
 </template>

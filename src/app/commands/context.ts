@@ -43,6 +43,8 @@ export function useAppContext() {
       invertSelection: () => workspace.invertSelection(),
       clearSelectedPixels: () => workspace.clearSelectedPixels(),
       fillForeground: () => workspace.fillForeground(),
+      mergeDown: () => workspace.mergeDown(),
+      mergeVisible: () => workspace.mergeVisible(),
     };
   });
 

@@ -62,6 +62,7 @@ function ctxOf(d: Document, space = false): ToolContext {
     historyLabel(kind) {
       return S.history[kind];
     },
+    setToolSession() {},
   };
 }
 

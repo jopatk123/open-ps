@@ -155,6 +155,11 @@ export class Document {
     layer.y = props.y;
   }
 
+  setSize(width: number, height: number): void {
+    this.width = Math.round(width);
+    this.height = Math.round(height);
+  }
+
   notifyStructure(): void {
     this.events.emit('structure');
   }

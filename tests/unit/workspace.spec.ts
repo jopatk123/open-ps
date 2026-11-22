@@ -275,6 +275,20 @@ describe('workspace store', () => {
     expect(useUiStore().toast?.message).toContain('notes.txt');
   });
 
+  it('向下合并与复制图层到新文档', () => {
+    seed(s);
+    s.createLayer();
+    expect(names(s)).toEqual(['背景', '图层 1']);
+    s.mergeDown();
+    expect(names(s)).toEqual(['背景']);
+    s.undo();
+    expect(names(s)).toEqual(['背景', '图层 1']);
+    s.duplicateLayerTo({ name: '拷贝', targetId: 'new' });
+    expect(s.summaries).toHaveLength(2);
+    expect(s.activeSummary?.layers.map((l) => l.name)).toEqual(['拷贝']);
+    expect(s.activeSummary?.width).toBe(1920);
+  });
+
   it('导出只记录来源文档中已编码的修订', async () => {
     seed(s);
     s.createLayer();

@@ -1,0 +1,231 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { AddLayerCommand } from '../../src/document/history/commands/AddLayerCommand';
+import {
+  SetLayerPropsCommand,
+  snapshotLayerProps,
+} from '../../src/document/history/commands/SetLayerPropsCommand';
+import { Layer } from '../../src/document/Layer';
+import { originShift } from '../../src/document/ops/canvasGeometry';
+import { canvasSizeCommand } from '../../src/document/ops/canvasSize';
+import { cropCommand } from '../../src/document/ops/crop';
+import { imageSizeCommand } from '../../src/document/ops/imageSize';
+import { mergeDownCommand, mergeVisibleCommand } from '../../src/document/ops/merge';
+import { resamplePixels } from '../../src/document/ops/resample';
+import { Selection } from '../../src/document/Selection';
+import { isSoftwareCanvas, readPixels, writePixels } from '../../src/document/surface';
+import { RGBA_WHITE } from '../../src/lib/color';
+
+function doc(w = 8, h = 6) {
+  return createDocument({
+    name: 't',
+    width: w,
+    height: h,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+    fill: RGBA_WHITE,
+  });
+}
+
+function pixel(d: ReturnType<typeof doc>, x: number, y: number, layer = 0) {
+  const s = d.layers[layer]!.surface;
+  const data = readPixels(s, { x, y, width: 1, height: 1 }).data;
+  return [data[0], data[1], data[2], data[3]];
+}
+
+function paint(layer: Layer, x: number, y: number, color: [number, number, number, number]) {
+  writePixels(layer.surface, { data: new Uint8ClampedArray(color), width: 1, height: 1 }, x, y);
+}
+
+describe('画布锚点位移', () => {
+  it('左/中/右锚点对应扩展方向', () => {
+    expect(originShift(100, 140, 0)).toBe(0);
+    expect(originShift(100, 140, 2)).toBe(40);
+    expect(originShift(100, 140, 1)).toBe(20);
+    expect(originShift(100, 80, 2)).toBe(-20);
+    expect(originShift(100, 81, 1)).toBe(-10);
+  });
+});
+
+describe('画布大小', () => {
+  it('向右下扩展透明不改像素，撤销后复原', () => {
+    const d = doc();
+    paint(d.layers[0]!, 0, 0, [10, 20, 30, 255]);
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 10,
+        height: 8,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'transparent',
+        foreground: { r: 0, g: 0, b: 0, a: 255 },
+        label: '画布大小',
+      })!,
+    );
+    expect(d.width).toBe(10);
+    expect(d.height).toBe(8);
+    expect(d.layers[0]!.x).toBe(0);
+    expect(pixel(d, 0, 0)).toEqual([10, 20, 30, 255]);
+    d.undo();
+    expect(d.width).toBe(8);
+    expect(d.height).toBe(6);
+    expect(pixel(d, 0, 0)).toEqual([10, 20, 30, 255]);
+  });
+
+  it('相对尺寸 + 居中锚点 + 白色扩展只填新区域', () => {
+    const d = doc(4, 4);
+    paint(d.layers[0]!, 0, 0, [1, 2, 3, 255]);
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 2,
+        height: 0,
+        relative: true,
+        anchorX: 1,
+        anchorY: 1,
+        extend: 'white',
+        foreground: { r: 9, g: 9, b: 9, a: 255 },
+        label: '画布大小',
+      })!,
+    );
+    expect(d.width).toBe(6);
+    expect(d.height).toBe(4);
+    expect(d.layers[0]!.x).toBe(0);
+    expect(pixel(d, 0, 0)).toEqual([255, 255, 255, 255]);
+    expect(pixel(d, 1, 0)).toEqual([1, 2, 3, 255]);
+  });
+});
+
+describe('图像大小', () => {
+  it('邻近采样放大并一步撤销', () => {
+    const d = doc(2, 2);
+    paint(d.layers[0]!, 0, 0, [255, 0, 0, 255]);
+    paint(d.layers[0]!, 1, 0, [0, 255, 0, 255]);
+    d.execute(imageSizeCommand(d, { width: 4, height: 4, method: 'nearest', label: '图像大小' })!);
+    expect(d.width).toBe(4);
+    expect(d.height).toBe(4);
+    expect(pixel(d, 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(pixel(d, 1, 0)).toEqual([255, 0, 0, 255]);
+    expect(pixel(d, 2, 0)).toEqual([0, 255, 0, 255]);
+    d.undo();
+    expect(d.width).toBe(2);
+    expect(pixel(d, 0, 0)).toEqual([255, 0, 0, 255]);
+  });
+
+  it('选区随文档缩放', () => {
+    const d = doc(4, 4);
+    d.setSelection(Selection.fromRect(4, 4, { x: 0, y: 0, width: 2, height: 2 }));
+    d.execute(imageSizeCommand(d, { width: 8, height: 8, method: 'nearest', label: '图像大小' })!);
+    expect(d.selection?.bounds).toEqual({ x: 0, y: 0, width: 4, height: 4 });
+  });
+});
+
+describe('重采样', () => {
+  it('两次线性混合相邻像素', () => {
+    const src = {
+      width: 2,
+      height: 1,
+      data: new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]),
+    };
+    const out = resamplePixels(src, 1, 1, 'bilinear');
+    expect(out.data[0]).toBeGreaterThan(100);
+    expect(out.data[2]).toBeGreaterThan(100);
+    expect(out.data[3]).toBe(255);
+  });
+});
+
+describe('裁剪', () => {
+  it('裁掉框外像素并同步所有图层', () => {
+    const d = doc(8, 8);
+    const extra = new Layer({ name: '图层 1', width: 8, height: 8 });
+    paint(extra, 2, 2, [0, 255, 0, 255]);
+    d.execute(
+      new AddLayerCommand({
+        layer: extra,
+        index: 1,
+        prevActiveId: d.activeLayerId,
+        numberDelta: 1,
+        label: '新建图层',
+      }),
+    );
+    paint(d.layers[0]!, 2, 2, [255, 0, 0, 255]);
+    d.execute(cropCommand(d, { x: 2, y: 2, width: 3, height: 3 }, '裁剪')!);
+    expect(d.width).toBe(3);
+    expect(d.height).toBe(3);
+    expect(pixel(d, 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(pixel(d, 0, 0, 1)).toEqual([0, 255, 0, 255]);
+    d.undo();
+    expect(d.width).toBe(8);
+  });
+});
+
+describe('合并图层', () => {
+  it('向下合并烘焙透明度并沿用下层名称', () => {
+    const d = doc(4, 4);
+    const top = new Layer({ name: '图层 1', width: 4, height: 4 });
+    paint(top, 0, 0, [255, 0, 0, 255]);
+    top.opacity = 0.5;
+    d.execute(
+      new AddLayerCommand({
+        layer: top,
+        index: 1,
+        prevActiveId: d.activeLayerId,
+        numberDelta: 1,
+        label: '新建图层',
+      }),
+    );
+    d.execute(mergeDownCommand(d, '向下合并')!);
+    expect(d.layers).toHaveLength(1);
+    expect(d.layers[0]!.name).toBe('背景');
+    expect(d.layers[0]!.opacity).toBe(1);
+    const p = pixel(d, 0, 0);
+    expect(p[0]).toBeGreaterThan(200);
+    expect(p[3]).toBe(255);
+    d.undo();
+    expect(d.layers.map((l) => l.name)).toEqual(['背景', '图层 1']);
+  });
+
+  it('合并可见图层会扔掉隐藏层', () => {
+    const d = doc(2, 2);
+    const mid = new Layer({ name: '隐藏', width: 2, height: 2 });
+    const top = new Layer({ name: '图层 1', width: 2, height: 2 });
+    paint(top, 0, 0, [0, 0, 255, 255]);
+    d.execute(
+      new AddLayerCommand({
+        layer: mid,
+        index: 1,
+        prevActiveId: d.activeLayerId,
+        numberDelta: 1,
+        label: '新建图层',
+      }),
+    );
+    d.execute(
+      new AddLayerCommand({
+        layer: top,
+        index: 2,
+        prevActiveId: d.activeLayerId,
+        numberDelta: 1,
+        label: '新建图层',
+      }),
+    );
+    d.execute(
+      new SetLayerPropsCommand({
+        layerId: mid.id,
+        before: snapshotLayerProps(mid),
+        after: { ...snapshotLayerProps(mid), visible: false },
+        label: '图层可见性',
+      }),
+    );
+    d.execute(mergeVisibleCommand(d, '合并图层')!);
+    expect(d.layers).toHaveLength(1);
+    expect(pixel(d, 0, 0)).toEqual([0, 0, 255, 255]);
+  });
+});
+
+describe('软件表面', () => {
+  it('测试环境使用软件画布', () => {
+    const d = doc();
+    expect(isSoftwareCanvas(d.layers[0]!.surface)).toBe(true);
+  });
+});

@@ -101,6 +101,14 @@ describe('对话框', () => {
     expect(dialog().exists()).toBe(false);
   });
 
+  it('有文档时 Alt+Ctrl+C 打开画布大小对话框', async () => {
+    await createDocumentViaDialog();
+    await key('KeyC', { ctrlKey: true, altKey: true });
+    expect(dialogTitle()).toBe('画布大小');
+    await namedKey('Escape');
+    expect(dialog().exists()).toBe(false);
+  });
+
   it('有文档时 Shift+Ctrl+S 打开导出对话框', async () => {
     await createDocumentViaDialog();
     await key('KeyS', { ctrlKey: true, shiftKey: true });

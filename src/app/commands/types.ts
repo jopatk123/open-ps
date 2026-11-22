@@ -11,7 +11,15 @@ export interface Shortcut {
   alt?: boolean;
 }
 
-export type DialogId = 'new' | 'open' | 'export' | 'colorPicker' | 'modifySelection';
+export type DialogId =
+  | 'new'
+  | 'open'
+  | 'export'
+  | 'colorPicker'
+  | 'modifySelection'
+  | 'canvasSize'
+  | 'imageSize'
+  | 'duplicateTo';
 
 /** 命令执行与可用性判断所需的上下文。 */
 export interface AppContext {
@@ -42,6 +50,8 @@ export interface AppContext {
   invertSelection(): void;
   clearSelectedPixels(): void;
   fillForeground(): void;
+  mergeDown(): void;
+  mergeVisible(): void;
 }
 
 export interface MenuPlacement {
