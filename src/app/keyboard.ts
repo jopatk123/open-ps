@@ -81,7 +81,13 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       deps.setAltDown?.(true);
     }
 
-    if (!usesArrowKeys(e.target) && deps.handleToolKey?.(e)) {
+    if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !usesArrowKeys(e.target) &&
+      deps.handleToolKey?.(e)
+    ) {
       e.preventDefault();
       return;
     }

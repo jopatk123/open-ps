@@ -1,4 +1,5 @@
 import { isSoftwareCanvas, type Surface } from '../document/surface';
+import type { Rect } from '../lib/geometry';
 import type { Viewport } from './Viewport';
 
 const PASTEBOARD = '#959595';
@@ -19,7 +20,7 @@ export function renderView(opts: {
   overlay: HTMLCanvasElement;
   viewport: Viewport;
   composite: Surface;
-  livePatch?: { surface: Surface; rect: { x: number; y: number; width: number; height: number } };
+  livePatch?: { surface: Surface; rect: Rect };
   paintOverlay?: OverlayPainter;
   overlayOnly?: boolean;
 }): void {
@@ -45,7 +46,14 @@ export function renderView(opts: {
     ctx.imageSmoothingQuality = z < 1 ? 'high' : 'low';
     drawComposite(ctx, composite, docWidth, docHeight);
     if (opts.livePatch) {
-      drawCompositeAt(ctx, opts.livePatch.surface, opts.livePatch.rect.x, opts.livePatch.rect.y);
+      const { surface, rect } = opts.livePatch;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.width, rect.height);
+      ctx.clip();
+      fillChecker(ctx, docWidth, docHeight);
+      drawCompositeAt(ctx, surface, rect.x, rect.y);
+      ctx.restore();
     }
     ctx.restore();
 

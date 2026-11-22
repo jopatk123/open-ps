@@ -283,7 +283,7 @@ export class History {
 | `ResizeCanvasCommand` | 前后宽高 + 各层偏移 | 画布大小、裁剪 |
 | `SetActiveLayerCommand` | — | **不入历史**（PS 也不记录选中图层的切换） |
 
-- 实时操作（画笔、仿制、移动选区内像素）采用"先应用后提交"：开始时记录脏区原始像素，过程中直接画到表面，结束时构造 `PixelPatchCommand` 调 `commit`。
+- 画笔和移动工具将预览保留在视图中，松手时执行历史命令。取消操作时清除预览，文档和导出像素保持原样。
 - 不透明度滑杆、移动工具拖动等连续操作在松手时只产生一个命令。
 - 可选优化（不在 v1 必做）：`PixelPatchCommand` 按 256×256 瓦片存储，只存实际变化的瓦片。
 
@@ -373,6 +373,8 @@ interface ToolContext {
   options: ToolOptions;              // 来自 tools store 的普通对象快照
   foreground: RGBA;
   requestRender(): void;
+  execute(cmd: Command): void;
+  setLivePaint(paint: LivePaint | null): void;
   requireRasterized(layer: Layer): Promise<boolean>;   // 文字图层弹窗确认栅格化
 }
 ```
@@ -384,11 +386,11 @@ interface ToolContext {
 
 | 工具 | 实现要点 |
 | --- | --- |
-| 移动 V | 无选区：改 `layer.x/y`（预览即改属性，松手 `SetLayerPropsCommand`）。有选区：按下时把选区内像素"抬起"到浮动表面并从图层挖掉，拖动只移动浮动表面，松手贴回并生成一个 `CompositeCommand`（像素 + 选区平移）。 |
+| 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。有选区时预览选区像素从原位移到目标位置，松手用一个 `CompositeCommand` 提交像素和选区的平移。 |
 | 选择 M | 拖动生成矩形 → `Selection.fromRect` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
-| 画笔 B | 沿 coalesced 点按间距（直径 25%）盖印圆形笔尖（径向渐变表现硬度）到**笔触缓冲**（文档尺寸或脏区大小的临时表面），笔触内不透明度不叠加（与 PS 一致）；合成时把缓冲按不透明度叠在当前图层上方预览；松手时按选区遮罩裁剪后画入图层，`commit(PixelPatchCommand)`。 |
+| 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。 |
 | 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 设前景色。不入历史。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` → `Selection.fromPolygon`（离屏 canvas `fill()` 后读 alpha 转 mask）→ `combine`。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架；笔尖内容来自"按下时当前图层的快照"偏移取样（避免自我复制反馈）；`对齐` 决定偏移是否跨笔触保持。 |

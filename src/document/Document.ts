@@ -160,24 +160,15 @@ export class Document {
   }
 
   private emitCommandEffects(cmd: Command): void {
-    const parts = cmd instanceof CompositeCommand ? cmd.parts : [cmd];
-    let selection = false;
-    let pixels = false;
-    let structure = false;
-    for (const part of parts) {
-      const kind = part.affects ?? 'structure';
-      if (kind === 'selection') selection = true;
-      else if (kind === 'pixels') pixels = true;
-      else structure = true;
+    const kind = cmd.affects ?? 'structure';
+    if (kind === 'structure') this.events.emit('structure');
+    if (kind === 'pixels') {
+      const dirty = cmd.pixelDirty;
+      if (dirty) this.events.emit('pixels', dirty);
+      else this.events.emit('structure');
     }
-    if (structure) this.events.emit('structure');
-    else {
-      if (pixels) {
-        const dirty = cmd.pixelDirty;
-        if (dirty) this.events.emit('pixels', dirty);
-        else this.events.emit('structure');
-      }
-      if (selection) this.events.emit('selection');
+    if (kind === 'selection' || (cmd instanceof CompositeCommand && cmd.changesSelection)) {
+      this.events.emit('selection');
     }
     this.events.emit('history');
   }

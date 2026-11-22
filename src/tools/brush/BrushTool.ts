@@ -1,18 +1,30 @@
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
-import { cloneBlock } from '../../document/ops/floatPixels';
-import { readPixels, writePixels } from '../../document/surface';
-import { intersectRect, type Point } from '../../lib/geometry';
-import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
-import { blendCoverage } from './blendCoverage';
+import type { Layer } from '../../document/Layer';
+import { cloneBlock, layerRect } from '../../document/ops/floatPixels';
+import type { Selection } from '../../document/Selection';
+import { readPixels } from '../../document/surface';
+import type { RGBA } from '../../lib/color';
+import { intersectRect, type Point, type Rect } from '../../lib/geometry';
+import type { Tool, ToolContext, ToolOptionsSnapshot, ToolPointerEvent } from '../Tool';
+import { blendCoverage } from '../../document/ops/blendCoverage';
 import { CoverageMap } from './CoverageMap';
 import { brushRadius, brushSpacing } from './dab';
 
+interface Stroke {
+  layer: Layer;
+  revision: number;
+  selection: Selection | null;
+  bounds: Rect;
+  options: ToolOptionsSnapshot['brush'];
+  color: RGBA;
+  coverage: CoverageMap;
+  last: Point;
+  carry: number;
+}
+
 export class BrushTool implements Tool {
   readonly id = 'brush' as const;
-  #stroke: CoverageMap | null = null;
-  #last: Point | null = null;
-  #carry = 0;
-  #hover: Point | null = null;
+  #stroke: Stroke | null = null;
 
   cursor(): string {
     return 'none';
@@ -24,48 +36,50 @@ export class BrushTool implements Tool {
 
   deactivate(ctx: ToolContext): void {
     this.#stroke = null;
-    this.#last = null;
     ctx.setLivePaint(null);
     ctx.requestRender();
   }
 
-  pointerHover(e: ToolPointerEvent, ctx: ToolContext): void {
-    this.#hover = { ...e.doc };
-    ctx.requestOverlay();
-  }
-
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
-    this.#stroke = new CoverageMap();
-    this.#last = { ...e.doc };
-    this.#carry = 0;
-    this.#hover = { ...e.doc };
-    stamp(this.#stroke, e.doc, ctx);
-    publish(this.#stroke, ctx);
-  }
-
-  pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
-    this.#hover = { ...e.doc };
-    const stroke = this.#stroke;
-    if (!stroke || !this.#last) {
-      ctx.requestOverlay();
-      return;
-    }
-    const points = e.coalesced.length > 0 ? [...e.coalesced, e.doc] : [e.doc];
-    for (const p of points) {
-      this.#walk(p, ctx, stroke);
-    }
+    const { activeLayer: layer, width, height, selection, history } = ctx.doc;
+    if (!layer) return;
+    const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
+    const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
+    if (!bounds) return;
+    const stroke: Stroke = {
+      layer,
+      revision: history.revision,
+      selection,
+      bounds,
+      options: { ...ctx.options.brush },
+      color: { ...ctx.foreground },
+      coverage: new CoverageMap(),
+      last: e.doc,
+      carry: 0,
+    };
+    this.#stroke = stroke;
+    stamp(stroke, e.doc);
     publish(stroke, ctx);
   }
 
-  pointerUp(_e: ToolPointerEvent, ctx: ToolContext): void {
+  pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
     const stroke = this.#stroke;
-    this.#stroke = null;
-    this.#last = null;
-    ctx.setLivePaint(null);
-    if (!stroke?.rect) {
-      ctx.requestRender();
+    if (!stroke) return;
+    if (!isCurrent(stroke, ctx)) {
+      this.deactivate(ctx);
       return;
     }
+    for (const point of e.coalesced) walk(stroke, point);
+    walk(stroke, e.doc);
+    publish(stroke, ctx);
+  }
+
+  pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
+    const stroke = this.#stroke;
+    this.deactivate(ctx);
+    if (!stroke || !isCurrent(stroke, ctx)) return;
+    walk(stroke, e.doc);
+    if (stroke.carry > 0) stamp(stroke, e.doc);
     commitStroke(stroke, ctx);
   }
 
@@ -73,16 +87,15 @@ export class BrushTool implements Tool {
     if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return false;
     const dir = e.code === 'BracketRight' ? 1 : -1;
     if (e.shiftKey) ctx.adjustBrush(0, dir * 5);
-    else ctx.adjustBrush(dir * sizeStep(ctx.options.brush.size), 0);
+    else ctx.adjustBrush(dir * (ctx.options.brush.size < 10 ? 1 : 5), 0);
     ctx.requestOverlay();
     return true;
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
-    const p = this.#hover ?? ctx.hover;
-    if (!p || ctx.altDown) return;
-    const radius = brushRadius(ctx.options.brush.size);
-    const c = ctx.viewport.toScreen(p);
+    if (!ctx.hover) return;
+    const radius = brushRadius(this.#stroke?.options.size ?? ctx.options.brush.size);
+    const c = ctx.viewport.toScreen(ctx.hover);
     const r = radius * ctx.viewport.zoom;
     g.save();
     g.setTransform(ctx.viewport.dpr, 0, 0, ctx.viewport.dpr, 0, 0);
@@ -91,96 +104,63 @@ export class BrushTool implements Tool {
     g.strokeStyle = '#000000';
     g.lineWidth = 1;
     g.stroke();
-    g.beginPath();
-    g.arc(c.x, c.y, Math.max(0.5, r), 0, Math.PI * 2);
     g.strokeStyle = '#ffffff';
     g.setLineDash([2, 2]);
     g.stroke();
     g.restore();
   }
+}
 
-  #walk(to: Point, ctx: ToolContext, stroke: CoverageMap): void {
-    const from = this.#last;
-    if (!from) return;
-    let x = from.x;
-    let y = from.y;
-    let dx = to.x - x;
-    let dy = to.y - y;
-    let dist = Math.hypot(dx, dy);
-    if (dist === 0) return;
-    const spacing = brushSpacing(ctx.options.brush.size);
-    let remain = this.#carry;
-    while (dist > 0 && remain + dist >= spacing) {
-      const t = (spacing - remain) / dist;
-      x += dx * t;
-      y += dy * t;
-      stamp(stroke, { x, y }, ctx);
-      remain = 0;
-      dx = to.x - x;
-      dy = to.y - y;
-      dist = Math.hypot(dx, dy);
-    }
-    this.#carry = remain + dist;
-    this.#last = { ...to };
+function isCurrent(stroke: Stroke, ctx: ToolContext): boolean {
+  return ctx.doc.activeLayer === stroke.layer && ctx.doc.history.revision === stroke.revision;
+}
+
+function walk(stroke: Stroke, to: Point): void {
+  const from = stroke.last;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance === 0) return;
+  const spacing = brushSpacing(stroke.options.size);
+  let step = spacing - stroke.carry;
+  for (; step <= distance; step += spacing) {
+    const t = step / distance;
+    stamp(stroke, { x: from.x + dx * t, y: from.y + dy * t });
   }
+  stroke.carry = distance - (step - spacing);
+  stroke.last = to;
 }
 
-function sizeStep(size: number): number {
-  return size < 10 ? 1 : 5;
+function stamp(stroke: Stroke, at: Point): void {
+  stroke.coverage.stamp(at, stroke.options, stroke.bounds, stroke.selection);
 }
 
-function stamp(stroke: CoverageMap, at: Point, ctx: ToolContext): void {
-  stroke.stamp(
-    at.x,
-    at.y,
-    ctx.options.brush.size,
-    ctx.options.brush.hardness,
-    ctx.doc.width,
-    ctx.doc.height,
-    ctx.doc.selection,
-  );
-}
-
-function publish(stroke: CoverageMap, ctx: ToolContext): void {
-  const layer = ctx.doc.activeLayer;
-  if (!layer || !stroke.rect) return;
+function publish(stroke: Stroke, ctx: ToolContext): void {
+  const { coverage, layer, color, options } = stroke;
+  if (!coverage.rect || !coverage.painted) return;
   ctx.setLivePaint({
     type: 'brush',
     layerId: layer.id,
-    rect: stroke.rect,
-    coverage: stroke.data,
-    color: ctx.foreground,
-    opacity: ctx.options.brush.opacity / 100,
+    rect: coverage.painted,
+    coverageRect: coverage.rect,
+    coverage: coverage.data,
+    color,
+    opacity: options.opacity / 100,
   });
   ctx.requestRender();
 }
 
-function commitStroke(stroke: CoverageMap, ctx: ToolContext): void {
-  const layer = ctx.doc.activeLayer;
-  const rect = stroke.rect;
-  if (!layer || !rect) {
-    ctx.requestRender();
-    return;
-  }
-  const hit = intersectRect(rect, {
-    x: layer.x,
-    y: layer.y,
-    width: layer.surface.width,
-    height: layer.surface.height,
-  });
-  if (!hit) {
-    ctx.requestRender();
-    return;
-  }
-  const local = { x: hit.x - layer.x, y: hit.y - layer.y, width: hit.width, height: hit.height };
-  const before = cloneBlock(readPixels(layer.surface, local));
+function commitStroke({ layer, coverage, color, options }: Stroke, ctx: ToolContext): void {
+  const rect = coverage.painted;
+  if (!rect || !coverage.rect) return;
+  const before = readPixels(layer.surface, { ...rect, x: rect.x - layer.x, y: rect.y - layer.y });
   const after = cloneBlock(before);
-  blendCoverage(after, hit, stroke.data, rect, ctx.foreground, ctx.options.brush.opacity / 100);
-  writePixels(layer.surface, after, local.x, local.y);
-  ctx.commit(
+  blendCoverage(after, rect, coverage.data, coverage.rect, color, options.opacity / 100);
+  if (after.data.every((channel, i) => channel === before.data[i])) return;
+  ctx.execute(
     new PixelPatchCommand({
       layerId: layer.id,
-      rect: hit,
+      rect,
       before,
       after,
       label: ctx.historyLabel('brush'),

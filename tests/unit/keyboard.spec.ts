@@ -134,6 +134,15 @@ describe('全局键盘分发', () => {
     expect(setTool).not.toHaveBeenCalled();
   });
 
+  it('系统修饰键组合不触发画布微移或画笔调整', () => {
+    handleToolKey.mockReturnValue(true);
+    expect(press('ArrowLeft', { altKey: true }).defaultPrevented).toBe(false);
+    expect(press('BracketLeft', { metaKey: true }).defaultPrevented).toBe(false);
+    expect(press('ArrowRight', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(handleToolKey).not.toHaveBeenCalled();
+    expect(press('ArrowLeft', { shiftKey: true }).defaultPrevented).toBe(true);
+  });
+
   it('滑杆上的方向键不交给移动工具', () => {
     handleToolKey.mockReturnValue(true);
     const slider = document.createElement('input');

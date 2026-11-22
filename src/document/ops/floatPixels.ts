@@ -1,7 +1,7 @@
 import { intersectRect, unionRect, type Rect } from '../../lib/geometry';
 import type { Layer } from '../Layer';
 import type { Selection } from '../Selection';
-import { readPixels, writePixels, type PixelBlock } from '../surface';
+import { readPixels, type PixelBlock } from '../surface';
 
 function layerRect(layer: Layer): Rect {
   return {
@@ -23,7 +23,7 @@ export function extractSelectionSprite(
   const hit = intersectRect(selection.bounds, layerRect(layer));
   if (!hit) return null;
   const local = { x: hit.x - layer.x, y: hit.y - layer.y, width: hit.width, height: hit.height };
-  const pixels = cloneBlock(readPixels(layer.surface, local));
+  const pixels = readPixels(layer.surface, local);
   let any = false;
   for (let y = 0; y < hit.height; y++) {
     for (let x = 0; x < hit.width; x++) {
@@ -40,33 +40,6 @@ export function extractSelectionSprite(
   }
   if (!any) return null;
   return { rect: hit, pixels };
-}
-
-export function punchSelection(layer: Layer, selection: Selection): Rect | null {
-  const hit = intersectRect(selection.bounds, layerRect(layer));
-  if (!hit) return null;
-  const local = { x: hit.x - layer.x, y: hit.y - layer.y, width: hit.width, height: hit.height };
-  const block = cloneBlock(readPixels(layer.surface, local));
-  let changed = false;
-  for (let y = 0; y < hit.height; y++) {
-    for (let x = 0; x < hit.width; x++) {
-      if (!selection.contains(hit.x + x, hit.y + y)) continue;
-      const i = (y * hit.width + x) * 4;
-      if ((block.data[i + 3] ?? 0) === 0) continue;
-      block.data[i] = 0;
-      block.data[i + 1] = 0;
-      block.data[i + 2] = 0;
-      block.data[i + 3] = 0;
-      changed = true;
-    }
-  }
-  if (!changed) return null;
-  writePixels(layer.surface, block, local.x, local.y);
-  return hit;
-}
-
-export function restoreRect(layer: Layer, rect: Rect, pixels: PixelBlock): void {
-  writePixels(layer.surface, pixels, rect.x - layer.x, rect.y - layer.y);
 }
 
 export function stampSprite(

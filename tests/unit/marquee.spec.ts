@@ -50,9 +50,6 @@ function ctxOf(d: Document, space = false): ToolContext {
     execute(cmd) {
       d.execute(cmd);
     },
-    commit(cmd) {
-      d.commit(cmd);
-    },
     setForeground() {},
     setLivePaint() {},
     sampleColor() {

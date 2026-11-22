@@ -132,6 +132,33 @@ describe('History', () => {
     expect(doc.dirty).toBe(false);
   });
 
+  it('嵌套命令的像素脏区未知时重绘整图，同时发出选区事件', () => {
+    const doc = emptyDoc(1024);
+    const layerId = doc.activeLayerId;
+    const selection = Selection.fromRect(2, 2, { x: 0, y: 0, width: 1, height: 1 });
+    const knownDirty = {
+      label: '局部像素',
+      byteSize: 1,
+      apply() {},
+      revert() {},
+      affects: 'pixels' as const,
+      pixelDirty: { layerId, rect: selection.bounds },
+    };
+    const unknownDirty = { ...knownDirty, pixelDirty: undefined };
+    const events: string[] = [];
+    doc.events.on('pixels', () => events.push('pixels'));
+    doc.events.on('structure', () => events.push('structure'));
+    doc.events.on('selection', () => events.push('selection'));
+    const mixed = new CompositeCommand('像素和选区', [
+      knownDirty,
+      new SetSelectionCommand({ before: null, after: selection, label: '选择' }),
+    ]);
+    doc.execute(new CompositeCommand('复合', [mixed, unknownDirty]));
+    expect(events).toEqual(['structure', 'selection']);
+    doc.undo();
+    expect(events).toEqual(['structure', 'selection', 'structure', 'selection']);
+  });
+
   it('CompositeCommand 正序 apply、逆序 revert', () => {
     const log: string[] = [];
     const doc = emptyDoc(1024);

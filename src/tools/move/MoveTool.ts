@@ -10,28 +10,21 @@ import {
   cloneBlock,
   eraseSprite,
   extractSelectionSprite,
+  layerRect,
   moveUnionRect,
-  punchSelection,
-  restoreRect,
   stampSprite,
 } from '../../document/ops/floatPixels';
 import type { Selection } from '../../document/Selection';
-import { readPixels, writePixels, type PixelBlock } from '../../document/surface';
-import type { Point, Rect } from '../../lib/geometry';
+import { readPixels, type PixelBlock } from '../../document/surface';
+import { unionRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
-type Drag =
-  | { kind: 'layer'; startX: number; startY: number; origin: Point }
-  | {
-      kind: 'pixels';
-      layer: Layer;
-      selection: Selection;
-      sprite: { rect: Rect; pixels: PixelBlock };
-      original: PixelBlock;
-      origin: Point;
-      dx: number;
-      dy: number;
-    };
+type Drag = {
+  layer: Layer;
+  origin: Point;
+  revision: number;
+  floating: { selection: Selection; rect: Rect; pixels: PixelBlock } | null;
+};
 
 export class MoveTool implements Tool {
   readonly id = 'move' as const;
@@ -46,197 +39,131 @@ export class MoveTool implements Tool {
   }
 
   deactivate(ctx: ToolContext): void {
-    this.#cancelPixels(ctx);
     this.#drag = null;
     ctx.setLivePaint(null);
     ctx.requestRender();
   }
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
-    const layer = ctx.doc.activeLayer;
-    if (!layer) return;
-    if (ctx.doc.selection) {
-      this.#beginPixels(e.doc, ctx, layer);
-      return;
-    }
-    this.#drag = { kind: 'layer', startX: layer.x, startY: layer.y, origin: { ...e.doc } };
+    this.#drag = beginDrag(e.doc, ctx);
   }
 
   pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
     const drag = this.#drag;
     if (!drag) return;
-    const dx = Math.round(e.doc.x - drag.origin.x);
-    const dy = Math.round(e.doc.y - drag.origin.y);
-    if (drag.kind === 'layer') {
-      const layer = ctx.doc.activeLayer;
-      if (!layer) return;
-      layer.x = drag.startX + dx;
-      layer.y = drag.startY + dy;
-      ctx.doc.notifyStructure();
-      ctx.requestRender();
+    if (!isCurrent(drag, ctx)) {
+      this.deactivate(ctx);
       return;
     }
-    drag.dx = dx;
-    drag.dy = dy;
-    publishFloat(drag, ctx);
+    const offset = dragOffset(drag, e.doc);
+    const { layer, floating } = drag;
+    if (offset.x === 0 && offset.y === 0) {
+      ctx.setLivePaint(null);
+    } else if (floating) {
+      const to = translateRect(floating.rect, offset);
+      ctx.setLivePaint({
+        type: 'movePixels',
+        layerId: layer.id,
+        rect: unionRect(floating.rect, to),
+        from: floating.rect,
+        to,
+        pixels: floating.pixels,
+      });
+    } else {
+      const rect = layerRect(layer);
+      ctx.setLivePaint({
+        type: 'moveLayer',
+        layerId: layer.id,
+        rect: unionRect(rect, translateRect(rect, offset)),
+        offset,
+      });
+    }
+    ctx.requestRender();
   }
 
-  pointerUp(_e: ToolPointerEvent, ctx: ToolContext): void {
+  pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
     const drag = this.#drag;
-    this.#drag = null;
-    if (!drag) return;
-    if (drag.kind === 'layer') commitLayer(drag, ctx);
-    else commitPixels(drag, ctx);
+    this.deactivate(ctx);
+    if (drag && isCurrent(drag, ctx)) commitDrag(drag, dragOffset(drag, e.doc), ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     const step = e.shiftKey ? 10 : 1;
-    let dx = 0;
-    let dy = 0;
-    if (e.code === 'ArrowLeft') dx = -step;
-    else if (e.code === 'ArrowRight') dx = step;
-    else if (e.code === 'ArrowUp') dy = -step;
-    else if (e.code === 'ArrowDown') dy = step;
+    let x = 0;
+    let y = 0;
+    if (e.code === 'ArrowLeft') x = -step;
+    else if (e.code === 'ArrowRight') x = step;
+    else if (e.code === 'ArrowUp') y = -step;
+    else if (e.code === 'ArrowDown') y = step;
     else return false;
-    nudge(ctx, dx, dy);
+    if (!this.#drag) {
+      const drag = beginDrag({ x: 0, y: 0 }, ctx);
+      if (drag) commitDrag(drag, { x, y }, ctx);
+    }
     return true;
   }
-
-  #beginPixels(origin: Point, ctx: ToolContext, layer: Layer): void {
-    const selection = ctx.doc.selection;
-    if (!selection) return;
-    const sprite = extractSelectionSprite(layer, selection);
-    if (!sprite) return;
-    const original = cloneBlock(
-      readPixels(layer.surface, {
-        x: sprite.rect.x - layer.x,
-        y: sprite.rect.y - layer.y,
-        width: sprite.rect.width,
-        height: sprite.rect.height,
-      }),
-    );
-    punchSelection(layer, selection);
-    ctx.doc.notifyPixels(layer.id, sprite.rect);
-    this.#drag = { kind: 'pixels', layer, selection, sprite, original, origin, dx: 0, dy: 0 };
-    publishFloat(this.#drag, ctx);
-  }
-
-  #cancelPixels(ctx: ToolContext): void {
-    const drag = this.#drag;
-    if (!drag || drag.kind !== 'pixels') return;
-    restoreRect(drag.layer, drag.sprite.rect, drag.original);
-    ctx.doc.notifyPixels(drag.layer.id, drag.sprite.rect);
-  }
 }
 
-function publishFloat(drag: Extract<Drag, { kind: 'pixels' }>, ctx: ToolContext): void {
-  ctx.setLivePaint({
-    type: 'pixels',
-    layerId: drag.layer.id,
-    rect: {
-      x: drag.sprite.rect.x + drag.dx,
-      y: drag.sprite.rect.y + drag.dy,
-      width: drag.sprite.rect.width,
-      height: drag.sprite.rect.height,
-    },
-    pixels: drag.sprite.pixels,
-  });
-  ctx.requestRender();
+function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
+  const { activeLayer: layer, selection, history } = ctx.doc;
+  if (!layer) return null;
+  const drag = { layer, origin, revision: history.revision };
+  if (!selection) return { ...drag, floating: null };
+  const sprite = extractSelectionSprite(layer, selection);
+  return sprite ? { ...drag, floating: { selection, ...sprite } } : null;
 }
 
-function commitLayer(drag: Extract<Drag, { kind: 'layer' }>, ctx: ToolContext): void {
-  const layer = ctx.doc.activeLayer;
-  if (!layer || (layer.x === drag.startX && layer.y === drag.startY)) return;
-  const after = snapshotLayerProps(layer);
-  ctx.commit(
-    new SetLayerPropsCommand({
-      layerId: layer.id,
-      before: { ...after, x: drag.startX, y: drag.startY },
-      after,
-      label: ctx.historyLabel('moveLayer'),
-    }),
-  );
+function isCurrent(drag: Drag, ctx: ToolContext): boolean {
+  return ctx.doc.activeLayer === drag.layer && ctx.doc.history.revision === drag.revision;
 }
 
-function commitPixels(drag: Extract<Drag, { kind: 'pixels' }>, ctx: ToolContext): void {
-  ctx.setLivePaint(null);
-  const { layer, sprite, original, dx, dy, selection } = drag;
-  restoreRect(layer, sprite.rect, original);
-  if (dx === 0 && dy === 0) {
-    ctx.doc.notifyPixels(layer.id, sprite.rect);
-    ctx.requestRender();
-    return;
-  }
-  const dest = { ...sprite.rect, x: sprite.rect.x + dx, y: sprite.rect.y + dy };
-  const union = moveUnionRect(layer, sprite.rect, dest);
-  if (!union) {
-    ctx.doc.notifyPixels(layer.id, sprite.rect);
-    ctx.requestRender();
-    return;
-  }
-  const local = {
-    x: union.x - layer.x,
-    y: union.y - layer.y,
-    width: union.width,
-    height: union.height,
-  };
-  const before = cloneBlock(readPixels(layer.surface, local));
-  const after = cloneBlock(before);
-  eraseSprite(after, union, sprite.pixels, sprite.rect);
-  stampSprite(after, union, sprite.pixels, dest);
-  writePixels(layer.surface, after, local.x, local.y);
-  ctx.execute(
-    new CompositeCommand(ctx.historyLabel('movePixels'), [
-      new PixelPatchCommand({
-        layerId: layer.id,
-        rect: union,
-        before,
-        after,
-        label: ctx.historyLabel('movePixels'),
-      }),
-      new SetSelectionCommand({
-        before: selection,
-        after: selection.translate(dx, dy),
-        label: ctx.historyLabel('movePixels'),
-      }),
-    ]),
-  );
+function dragOffset({ origin }: Drag, point: Point): Point {
+  return { x: Math.round(point.x - origin.x), y: Math.round(point.y - origin.y) };
 }
 
-function nudge(ctx: ToolContext, dx: number, dy: number): void {
-  const layer = ctx.doc.activeLayer;
-  if (!layer || (dx === 0 && dy === 0)) return;
-  if (ctx.doc.selection) {
-    const tool = new MoveTool();
-    const down = pointer(0, 0);
-    tool.pointerDown(down, ctx);
-    if (!tool.busy()) return;
-    tool.pointerMove(pointer(dx, dy), ctx);
-    tool.pointerUp(pointer(dx, dy), ctx);
+function translateRect(rect: Rect, offset: Point): Rect {
+  return { ...rect, x: rect.x + offset.x, y: rect.y + offset.y };
+}
+
+function commitDrag({ layer, floating }: Drag, offset: Point, ctx: ToolContext): void {
+  if (offset.x === 0 && offset.y === 0) return;
+  if (floating) {
+    commitPixels(layer, floating, offset, ctx);
     return;
   }
   const before = snapshotLayerProps(layer);
-  layer.x += dx;
-  layer.y += dy;
-  ctx.commit(
+  ctx.execute(
     new SetLayerPropsCommand({
       layerId: layer.id,
       before,
-      after: snapshotLayerProps(layer),
+      after: { ...before, x: before.x + offset.x, y: before.y + offset.y },
       label: ctx.historyLabel('moveLayer'),
     }),
   );
 }
 
-function pointer(x: number, y: number): ToolPointerEvent {
-  return {
-    doc: { x, y },
-    screen: { x, y },
-    pressure: 0.5,
-    buttons: 1,
-    shift: false,
-    alt: false,
-    ctrl: false,
-    coalesced: [],
-  };
+function commitPixels(
+  layer: Layer,
+  { selection, rect, pixels }: NonNullable<Drag['floating']>,
+  offset: Point,
+  ctx: ToolContext,
+): void {
+  const dest = translateRect(rect, offset);
+  const union = moveUnionRect(layer, rect, dest);
+  if (!union) return;
+  const before = readPixels(layer.surface, translateRect(union, { x: -layer.x, y: -layer.y }));
+  const after = cloneBlock(before);
+  eraseSprite(after, union, pixels, rect);
+  stampSprite(after, union, pixels, dest);
+  const label = ctx.historyLabel('movePixels');
+  ctx.execute(
+    new CompositeCommand(label, [
+      new PixelPatchCommand({ layerId: layer.id, rect: union, before, after, label }),
+      new SetSelectionCommand({
+        before: selection,
+        after: selection.translate(offset.x, offset.y),
+        label,
+      }),
+    ]),
+  );
 }

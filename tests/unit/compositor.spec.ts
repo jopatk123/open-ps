@@ -94,15 +94,17 @@ describe('Compositor', () => {
     c.dispose();
   });
 
-  it('实时笔触叠在当前图层之上且不写入缓存', () => {
+  it('半透明图层的笔触预览只应用一次图层不透明度且不写入缓存', () => {
     const layer = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
     const doc = new Document({ name: 't', width: 2, height: 2, layers: [layer] });
+    layer.opacity = 0.5;
     const c = new Compositor(doc);
     c.composite();
     const live: LivePaint = {
       type: 'brush',
       layerId: layer.id,
       rect: { x: 0, y: 0, width: 1, height: 1 },
+      coverageRect: { x: 0, y: 0, width: 1, height: 1 },
       coverage: new Uint8Array([255]),
       color: { r: 0, g: 0, b: 0, a: 255 },
       opacity: 1,
@@ -110,10 +112,10 @@ describe('Compositor', () => {
     const patch = c.compositeLive(live);
     expect(patch).not.toBeNull();
     expect([...readPixels(patch!.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
-      0, 0, 0, 255,
+      0, 0, 0, 128,
     ]);
     expect([...readPixels(c.cache, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
-      255, 255, 255, 255,
+      255, 255, 255, 128,
     ]);
     c.dispose();
   });

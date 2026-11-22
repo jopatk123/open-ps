@@ -1,5 +1,5 @@
 import type { Selection } from '../../document/Selection';
-import { unionRect, type Rect } from '../../lib/geometry';
+import { intersectRect, unionRect, type Point, type Rect } from '../../lib/geometry';
 import { brushRadius, dabCoverage } from './dab';
 
 /**
@@ -7,78 +7,93 @@ import { brushRadius, dabCoverage } from './dab';
  */
 export class CoverageMap {
   rect: Rect | null = null;
+  painted: Rect | null = null;
   data: Uint8Array = new Uint8Array(0);
 
-  get empty(): boolean {
-    return this.rect === null;
-  }
-
   stamp(
-    cx: number,
-    cy: number,
-    sizePx: number,
-    hardnessPct: number,
-    docW: number,
-    docH: number,
+    center: Point,
+    options: { size: number; hardness: number },
+    bounds: Rect,
     selection: Selection | null,
-  ): Rect | null {
-    const radius = brushRadius(sizePx);
-    const pad = Math.ceil(radius) + 1;
-    const x0 = Math.max(0, Math.floor(cx - pad));
-    const y0 = Math.max(0, Math.floor(cy - pad));
-    const x1 = Math.min(docW, Math.ceil(cx + pad));
-    const y1 = Math.min(docH, Math.ceil(cy + pad));
-    if (x1 <= x0 || y1 <= y0) return null;
-    this.#ensure(x0, y0, x1 - x0, y1 - y0);
-    const hardness = hardnessPct / 100;
-    const origin = this.rect!;
-    let minX = x1;
-    let minY = y1;
-    let maxX = x0;
-    let maxY = y0;
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
+  ): void {
+    const { size, hardness } = options;
+    // 1px 笔尖始终落在指针所在的像素内。
+    const cx = size === 1 ? Math.floor(center.x) + 0.5 : center.x;
+    const cy = size === 1 ? Math.floor(center.y) + 0.5 : center.y;
+    const radius = brushRadius(size);
+    const x = Math.floor(cx - radius);
+    const y = Math.floor(cy - radius);
+    const hit = intersectRect(bounds, {
+      x,
+      y,
+      width: Math.ceil(cx + radius) - x,
+      height: Math.ceil(cy + radius) - y,
+    });
+    if (!hit) return;
+    let minX = hit.x + hit.width;
+    let minY = hit.y + hit.height;
+    let maxX = hit.x - 1;
+    let maxY = hit.y - 1;
+    for (let y = hit.y; y < hit.y + hit.height; y++) {
+      for (let x = hit.x; x < hit.x + hit.width; x++) {
         if (selection && !selection.contains(x, y)) continue;
-        const a = dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness);
-        if (a <= 0) continue;
-        const i = (y - origin.y) * origin.width + (x - origin.x);
-        const next = Math.max(this.data[i] ?? 0, Math.round(a * 255));
-        this.data[i] = next;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+        const coverage = Math.round(
+          dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness / 100) * 255,
+        );
+        if (coverage === 0) continue;
+        const rect = this.#ensure(x, y, hit, bounds);
+        const i = (y - rect.y) * rect.width + (x - rect.x);
+        this.data[i] = Math.max(this.data[i] ?? 0, coverage);
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
       }
     }
-    if (maxX < minX) return null;
-    return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+    if (minX <= maxX) {
+      this.painted = unionRect(this.painted, {
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+      });
+    }
   }
 
-  #ensure(x: number, y: number, width: number, height: number): void {
-    const add = { x, y, width, height };
-    if (!this.rect) {
-      this.rect = add;
-      this.data = new Uint8Array(width * height);
-      return;
+  #ensure(x: number, y: number, hit: Rect, bounds: Rect): Rect {
+    const rect = this.rect;
+    if (!rect) {
+      this.rect = hit;
+      this.data = new Uint8Array(hit.width * hit.height);
+      return hit;
     }
-    const next = unionRect(this.rect, add);
-    if (
-      next.x === this.rect.x &&
-      next.y === this.rect.y &&
-      next.width === this.rect.width &&
-      next.height === this.rect.height
-    ) {
-      return;
-    }
+    const right = rect.x + rect.width;
+    const bottom = rect.y + rect.height;
+    if (x >= rect.x && y >= rect.y && x < right && y < bottom) return rect;
+
+    // 按现有容量扩展，避免拖动每跨过一列或一行都复制整个笔触。
+    const growX = Math.max(16, Math.ceil(rect.width / 2));
+    const growY = Math.max(16, Math.ceil(rect.height / 2));
+    const left = x < rect.x ? Math.max(bounds.x, Math.min(hit.x, rect.x - growX)) : rect.x;
+    const top = y < rect.y ? Math.max(bounds.y, Math.min(hit.y, rect.y - growY)) : rect.y;
+    const endX =
+      x >= right
+        ? Math.min(bounds.x + bounds.width, Math.max(hit.x + hit.width, right + growX))
+        : right;
+    const endY =
+      y >= bottom
+        ? Math.min(bounds.y + bounds.height, Math.max(hit.y + hit.height, bottom + growY))
+        : bottom;
+    const next = { x: left, y: top, width: endX - left, height: endY - top };
     const grown = new Uint8Array(next.width * next.height);
-    const dx = this.rect.x - next.x;
-    const dy = this.rect.y - next.y;
-    for (let row = 0; row < this.rect.height; row++) {
-      const src = row * this.rect.width;
-      const dst = (row + dy) * next.width + dx;
-      grown.set(this.data.subarray(src, src + this.rect.width), dst);
+    const dx = rect.x - next.x;
+    const dy = rect.y - next.y;
+    for (let row = 0; row < rect.height; row++) {
+      const src = row * rect.width;
+      grown.set(this.data.subarray(src, src + rect.width), (row + dy) * next.width + dx);
     }
     this.rect = next;
     this.data = grown;
+    return next;
   }
 }

@@ -62,15 +62,14 @@ function toScreen(e: PointerEvent) {
 }
 
 function toInput(e: PointerEvent) {
-  const screen = toScreen(e);
-  if (!screen) return null;
-  const coalesced =
-    typeof e.getCoalescedEvents === 'function'
-      ? e
-          .getCoalescedEvents()
-          .map((ev) => toScreen(ev))
-          .filter((p) => p !== null)
-      : [];
+  const el = host.value;
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  const coalesced = (e.getCoalescedEvents?.() ?? []).map((event) => ({
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  }));
   return {
     screenX: screen.x,
     screenY: screen.y,
@@ -113,13 +112,12 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
-  const ev = toInput(e);
-  if (!ev) return;
   if (captured === e.pointerId) {
-    workspace.handleCanvasPointer('move', e.pointerId, ev);
-    return;
+    const ev = toInput(e);
+    if (ev) workspace.handleCanvasPointer('move', e.pointerId, ev);
+  } else if (captured === null) {
+    workspace.handleCanvasHover(toScreen(e));
   }
-  if (captured === null) workspace.handleCanvasHover(ev);
 }
 
 function onPointerEnd(e: PointerEvent) {
@@ -245,7 +243,7 @@ watch(
     @pointerup="onPointerEnd"
     @pointercancel="onPointerCancel"
     @lostpointercapture="onPointerCancel"
-    @pointerleave="workspace.hoverDoc = null"
+    @pointerleave="workspace.handleCanvasHover(null)"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />

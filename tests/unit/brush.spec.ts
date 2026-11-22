@@ -24,8 +24,8 @@ describe('画笔盖印', () => {
     });
     const tool = new BrushTool();
     const ctx = toolContext(d);
-    tool.pointerDown(pointer(2.4, 3.4), ctx);
-    tool.pointerUp(pointer(2.4, 3.4), ctx);
+    tool.pointerDown(pointer(2.01, 3.01), ctx);
+    tool.pointerUp(pointer(2.01, 3.01), ctx);
     const px = readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data;
     expect([...px]).toEqual([255, 0, 0, 255]);
     expect(d.history.undoLabel).toBe('画笔');
@@ -49,5 +49,26 @@ describe('画笔盖印', () => {
     tool.pointerUp(pointer(5.2, 5.2), ctx);
     const px = readPixels(d.activeLayer!.surface, { x: 5, y: 5, width: 1, height: 1 }).data;
     expect(px[3]).toBe(0);
+    expect(d.history.canUndo).toBe(false);
+  });
+  it('快速横划覆盖起点到抬笔位置的每一个像素', () => {
+    const doc = createDocument({
+      name: 't',
+      width: 160,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const tool = new BrushTool();
+    const ctx = toolContext(doc);
+    tool.pointerDown(pointer(1.01, 3.01), ctx);
+    tool.pointerMove(pointer(45.03, 3.01), ctx);
+    tool.pointerUp(pointer(140.01, 3.01), ctx);
+    const row = readPixels(doc.activeLayer!.surface, { x: 0, y: 3, width: 160, height: 1 });
+    const alphas = [...row.data].filter((_, i) => i % 4 === 3);
+    expect(alphas.slice(1, 141)).toEqual(Array.from({ length: 140 }, () => 255));
+    expect(alphas[0]).toBe(0);
+    expect(alphas[141]).toBe(0);
+    expect(doc.history.undoCount).toBe(1);
   });
 });

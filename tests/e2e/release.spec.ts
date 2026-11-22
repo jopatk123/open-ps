@@ -309,6 +309,80 @@ test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await expect.poll(center).toEqual([255, 255, 255, 255]);
 });
 
+test('拖动图层时可预览，丢失指针捕获后恢复原位', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('80');
+  await dialog.locator('#new-height').fill('80');
+  await dialog.getByRole('button', { name: '确定' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  const screen = host.locator('canvas.screen');
+  const row = () =>
+    screen.evaluate((canvas: HTMLCanvasElement) => {
+      const pixels = canvas
+        .getContext('2d')!
+        .getImageData(0, Math.floor(canvas.height / 2), canvas.width, 1);
+      return Array.from(pixels.data).filter((_, i) => i % 4 === 0);
+    });
+  await expect.poll(async () => (await row()).includes(255)).toBe(true);
+  const left = (await row()).indexOf(255);
+  const atLeft = async () => (await row()).slice(left + 2, left + 18);
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
+  await host.evaluate((el) => {
+    el.addEventListener(
+      'gotpointercapture',
+      (event) => {
+        el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
+      },
+      { once: true },
+    );
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y);
+  await expect.poll(atLeft).toContain(205);
+  await expect(page.getByRole('tab')).not.toHaveText(/\*$/);
+  await host.evaluate((el) => el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))));
+  await page.mouse.move(x + 31, y);
+  await page.mouse.up();
+  await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
+  await expect(page.getByRole('tab')).not.toHaveText(/\*$/);
+});
+
+test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const fg = page.getByRole('button', { name: '设置前景色' });
+  await fg.click();
+  const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+  const hex = picker.getByLabel('#', { exact: true });
+  await hex.fill('');
+  await hex.pressSequentially('123abc');
+  await expect(hex).toHaveValue('123abc');
+  await picker.getByRole('button', { name: '确定' }).click();
+  await expect(fg).toHaveCSS('background-color', 'rgb(18, 58, 188)');
+
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('b');
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.down('Alt');
+  await expect(host).toHaveCSS('cursor', 'crosshair');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect(host).toHaveCSS('cursor', 'none');
+  await expect(fg).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.getByRole('tab')).not.toHaveText(/\*$/);
+});
+
 test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

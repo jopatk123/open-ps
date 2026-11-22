@@ -30,7 +30,7 @@ const fieldBg = computed(
     `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueToHex(hsb.value.h)}`,
 );
 
-function applyRgb(next: RGB) {
+function applyRgb(next: RGB, updateHex = true) {
   rgb.value = {
     r: Math.round(clamp(next.r, 0, 255)),
     g: Math.round(clamp(next.g, 0, 255)),
@@ -39,7 +39,7 @@ function applyRgb(next: RGB) {
   const nextHsb = rgbToHsb(rgb.value);
   if (nextHsb.s === 0) nextHsb.h = hsb.value.h;
   hsb.value = nextHsb;
-  hexText.value = rgbToHex(rgb.value).slice(1);
+  if (updateHex) hexText.value = rgbToHex(rgb.value).slice(1);
 }
 
 function applyHsb(next: HSB) {
@@ -53,10 +53,9 @@ function applyHsb(next: HSB) {
 }
 
 function onHexInput(value: string) {
-  hexText.value = value.replace(/^#/, '');
-  const parsed = normalizeHex(hexText.value);
-  if (!parsed) return;
-  applyRgb(hexToRgb(parsed));
+  hexText.value = value;
+  const parsed = normalizeHex(value);
+  if (parsed) applyRgb(hexToRgb(parsed), false);
 }
 
 function fieldPos(e: PointerEvent, el: HTMLElement): { s: number; b: number } {
@@ -72,36 +71,38 @@ function hueFromBar(e: PointerEvent, el: HTMLElement): number {
   return clamp((1 - (e.clientY - rect.top) / rect.height) * 360, 0, 359);
 }
 
-function dragOn(e: PointerEvent, el: HTMLElement, read: (ev: PointerEvent) => void) {
+function updateColorFromPointer(e: PointerEvent, area: 'hue' | 'field') {
+  const el = e.currentTarget as HTMLElement;
+  if (area === 'hue') {
+    applyHsb({ ...hsb.value, h: hueFromBar(e, el) });
+  } else {
+    applyHsb({ ...hsb.value, ...fieldPos(e, el) });
+  }
+}
+
+function onColorPointerDown(e: PointerEvent, area: 'hue' | 'field') {
+  if (e.button !== 0 || !e.isPrimary) return;
   e.preventDefault();
-  el.setPointerCapture(e.pointerId);
-  read(e);
-  const move = (ev: PointerEvent) => read(ev);
-  const up = () => {
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', up);
-  };
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', up);
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  updateColorFromPointer(e, area);
 }
 
-function onFieldDown(e: PointerEvent) {
-  const el = e.currentTarget as HTMLElement;
-  dragOn(e, el, (ev) => {
-    const pos = fieldPos(ev, el);
-    applyHsb({ ...hsb.value, s: pos.s, b: pos.b });
-  });
+function onColorPointerTrack(e: PointerEvent, area: 'hue' | 'field') {
+  if ((e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) {
+    updateColorFromPointer(e, area);
+  }
 }
 
-function onHueDown(e: PointerEvent) {
-  const el = e.currentTarget as HTMLElement;
-  dragOn(e, el, (ev) => applyHsb({ ...hsb.value, h: hueFromBar(ev, el) }));
-}
-
-function parseChannel(raw: string, max: number): number | null {
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  return clamp(n, 0, max);
+function onChannelChange(e: Event, ...[group, key]: ['hsb', keyof HSB] | ['rgb', keyof RGB]) {
+  const input = e.target as HTMLInputElement;
+  const n = input.value.trim() ? Number(input.value) : NaN;
+  if (group === 'hsb') {
+    if (Number.isFinite(n)) applyHsb({ ...hsb.value, [key]: n });
+    input.value = String(Math.round(hsb.value[key]));
+  } else {
+    if (Number.isFinite(n)) applyRgb({ ...rgb.value, [key]: n });
+    input.value = String(rgb.value[key]);
+  }
 }
 
 function onOk() {
@@ -118,13 +119,18 @@ function onOk() {
       <div
         class="field"
         :style="{ background: fieldBg }"
-        role="slider"
-        :aria-label="T.saturation"
-        @pointerdown="onFieldDown"
+        @pointerdown="onColorPointerDown($event, 'field')"
+        @pointermove="onColorPointerTrack($event, 'field')"
+        @pointerup="onColorPointerTrack($event, 'field')"
       >
         <span class="field-marker" :style="{ left: `${hsb.s}%`, top: `${100 - hsb.b}%` }" />
       </div>
-      <div class="hue" role="slider" :aria-label="T.hue" @pointerdown="onHueDown">
+      <div
+        class="hue"
+        @pointerdown="onColorPointerDown($event, 'hue')"
+        @pointermove="onColorPointerTrack($event, 'hue')"
+        @pointerup="onColorPointerTrack($event, 'hue')"
+      >
         <span class="hue-marker" :style="{ bottom: `${(hsb.h / 360) * 100}%` }" />
       </div>
       <div class="side">
@@ -139,68 +145,44 @@ function onOk() {
           <input
             class="ps-input"
             :value="Math.round(hsb.h)"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 360);
-                if (n !== null) applyHsb({ ...hsb, h: n % 360 });
-              }
-            "
+            :aria-label="T.channels.h"
+            @change="onChannelChange($event, 'hsb', 'h')"
           /><span>{{ T.degree }}</span>
           <span>{{ T.saturation }}</span>
           <input
             class="ps-input"
             :value="hsb.s"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 100);
-                if (n !== null) applyHsb({ ...hsb, s: n });
-              }
-            "
+            :aria-label="T.channels.s"
+            @change="onChannelChange($event, 'hsb', 's')"
           /><span>%</span>
           <span>{{ T.brightness }}</span>
           <input
             class="ps-input"
             :value="hsb.b"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 100);
-                if (n !== null) applyHsb({ ...hsb, b: n });
-              }
-            "
+            :aria-label="T.channels.v"
+            @change="onChannelChange($event, 'hsb', 'b')"
           /><span>%</span>
           <span class="gap" />
           <span>{{ T.red }}</span>
           <input
             class="ps-input"
             :value="rgb.r"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 255);
-                if (n !== null) applyRgb({ ...rgb, r: n });
-              }
-            "
+            :aria-label="T.channels.r"
+            @change="onChannelChange($event, 'rgb', 'r')"
           /><span />
           <span>{{ T.green }}</span>
           <input
             class="ps-input"
             :value="rgb.g"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 255);
-                if (n !== null) applyRgb({ ...rgb, g: n });
-              }
-            "
+            :aria-label="T.channels.g"
+            @change="onChannelChange($event, 'rgb', 'g')"
           /><span />
           <span>{{ T.blue }}</span>
           <input
             class="ps-input"
             :value="rgb.b"
-            @change="
-              (e) => {
-                const n = parseChannel((e.target as HTMLInputElement).value, 255);
-                if (n !== null) applyRgb({ ...rgb, b: n });
-              }
-            "
+            :aria-label="T.channels.b"
+            @change="onChannelChange($event, 'rgb', 'b')"
           /><span />
         </div>
         <label class="hex">

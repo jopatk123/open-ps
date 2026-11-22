@@ -87,7 +87,14 @@ export class DocumentView {
       livePatch: livePatch ?? undefined,
       overlayOnly,
       paintOverlay: (g, viewport) => {
-        if (this.doc.selection) drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset);
+        const live = this.livePaint;
+        const offset =
+          live?.type === 'movePixels'
+            ? { x: live.to.x - live.from.x, y: live.to.y - live.from.y }
+            : undefined;
+        if (this.doc.selection) {
+          drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset, offset);
+        }
         extra?.(g, viewport);
       },
     });

@@ -1,11 +1,11 @@
 /** 圆形笔尖在像素中心相对笔尖中心的覆盖度（0..1）。hardness 为 0..1。 */
 export function dabCoverage(dx: number, dy: number, radius: number, hardness: number): number {
   if (radius <= 0) return 0;
-  const dist = Math.hypot(dx, dy);
-  if (dist >= radius) return 0;
+  const distSquared = dx * dx + dy * dy;
+  if (distSquared >= radius * radius) return 0;
   const inner = radius * Math.max(0, Math.min(1, hardness));
-  if (dist <= inner || radius - inner < 1e-6) return 1;
-  const t = (dist - inner) / (radius - inner);
+  if (distSquared <= inner * inner || radius - inner < 1e-6) return 1;
+  const t = (Math.sqrt(distSquared) - inner) / (radius - inner);
   return 1 - t * t * (3 - 2 * t);
 }
 

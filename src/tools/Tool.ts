@@ -55,7 +55,6 @@ export interface ToolContext {
     kind: 'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
   ): void;
   execute(cmd: Command): void;
-  commit(cmd: Command): void;
   setForeground(hex: string): void;
   setLivePaint(paint: LivePaint | null): void;
   sampleColor(docX: number, docY: number): RGBA | null;
@@ -72,7 +71,6 @@ export interface Tool {
   pointerDown?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerMove?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerUp?(e: ToolPointerEvent, ctx: ToolContext): void;
-  pointerHover?(e: ToolPointerEvent, ctx: ToolContext): void;
   keyDown?(e: KeyboardEvent, ctx: ToolContext): boolean;
   drawOverlay?(g: CanvasRenderingContext2D, ctx: ToolContext): void;
 }

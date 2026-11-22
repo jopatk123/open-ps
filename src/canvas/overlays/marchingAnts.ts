@@ -1,4 +1,5 @@
 import type { Selection } from '../../document/Selection';
+import type { Point } from '../../lib/geometry';
 import type { Viewport } from '../Viewport';
 
 const cache = new WeakMap<Selection, Float32Array>();
@@ -52,6 +53,7 @@ export function drawMarchingAnts(
   sel: Selection,
   viewport: Viewport,
   dashOffset: number,
+  offset?: Point,
 ): void {
   if (sel.isEmpty()) return;
   const outline = selectionOutline(sel);
@@ -60,6 +62,12 @@ export function drawMarchingAnts(
   ctx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   ctx.translate(viewport.panX, viewport.panY);
   ctx.scale(viewport.zoom, viewport.zoom);
+  if (offset) {
+    ctx.beginPath();
+    ctx.rect(0, 0, viewport.docWidth, viewport.docHeight);
+    ctx.clip();
+    ctx.translate(offset.x, offset.y);
+  }
   ctx.beginPath();
   for (let i = 0; i < outline.length; i += 4) {
     ctx.moveTo(outline[i]!, outline[i + 1]!);

@@ -150,7 +150,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     hostCssHeight: 0,
     hostDpr: 1,
     toolManager: markRaw(new ToolManager()),
-    hoverDoc: null as Point | null,
+    hoverScreen: null as Point | null,
   }),
 
   getters: {
@@ -554,7 +554,11 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     refreshCursor() {
       const ctx = this.makeToolContext();
-      this.canvasCursor = ctx ? this.toolManager.cursor(ctx) : 'default';
+      const cursor = ctx ? this.toolManager.cursor(ctx) : 'default';
+      if (cursor !== this.canvasCursor) {
+        this.canvasCursor = cursor;
+        this.bumpOverlay();
+      }
     },
 
     tickAnts() {
@@ -578,7 +582,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         foreground: hexToRgba(shell.foregroundColor),
         spaceDown: shell.spaceDown,
         altDown: shell.altDown,
-        hover: this.hoverDoc,
+        hover: this.hoverScreen ? view.viewport.toDoc(this.hoverScreen) : null,
         requestRender: () => this.bumpView(),
         requestOverlay: () => this.bumpOverlay(),
         panBy: (dx, dy) => this.panBy(dx, dy),
@@ -586,7 +590,6 @@ export const useWorkspaceStore = defineStore('workspace', {
           commitSelection(doc, next, SELECT_LABEL[kind]);
         },
         execute: (cmd: Command) => doc.execute(cmd),
-        commit: (cmd: Command) => doc.commit(cmd),
         setForeground: (hex: string) => shell.setForeground(hex),
         setLivePaint: (paint: LivePaint | null) => {
           view.livePaint = paint;
@@ -618,33 +621,9 @@ export const useWorkspaceStore = defineStore('workspace', {
       return this.toolManager.keyDown(e, ctx);
     },
 
-    handleCanvasHover(input: {
-      screenX: number;
-      screenY: number;
-      pressure: number;
-      buttons: number;
-      shift: boolean;
-      alt: boolean;
-      ctrl: boolean;
-    }) {
-      this.syncTool();
-      const ctx = this.makeToolContext();
-      if (!ctx) return;
-      const screen = { x: input.screenX, y: input.screenY };
-      const docPt = ctx.viewport.toDoc(screen);
-      this.hoverDoc = docPt;
-      const e: ToolPointerEvent = {
-        screen,
-        doc: docPt,
-        pressure: input.pressure,
-        buttons: input.buttons,
-        shift: input.shift,
-        alt: input.alt,
-        ctrl: input.ctrl,
-        coalesced: [],
-      };
-      this.toolManager.pointerHover(e, { ...ctx, hover: docPt });
-      this.refreshCursor();
+    handleCanvasHover(screen: Point | null) {
+      this.hoverScreen = screen;
+      this.bumpOverlay();
     },
 
     handleCanvasPointer(
@@ -674,7 +653,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         ctrl: input.ctrl,
         coalesced: (input.coalesced ?? []).map((p) => ctx.viewport.toDoc(p)),
       };
-      this.hoverDoc = e.doc;
+      this.handleCanvasHover(e.screen);
       if (phase === 'down') {
         const captured = this.toolManager.pointerDown(pointerId, e, ctx);
         this.refreshCursor();
@@ -687,6 +666,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     cancelCanvasPointer() {
+      this.handleCanvasHover(null);
       this.toolManager.cancel(this.makeToolContext());
       this.refreshCursor();
     },

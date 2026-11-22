@@ -1,6 +1,6 @@
 import type { RGBA } from '../../lib/color';
 import type { Rect } from '../../lib/geometry';
-import type { PixelBlock } from '../../document/surface';
+import type { PixelBlock } from '../surface';
 
 /** 把覆盖度一次性以 stroke 不透明度叠到图层像素上（笔触内不累加）。 */
 export function blendCoverage(

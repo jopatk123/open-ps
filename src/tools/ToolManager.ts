@@ -53,8 +53,10 @@ export class ToolManager {
 
   cursor(ctx: ToolContext): string {
     if (this.#pan) return 'grabbing';
+    if (this.#eye) return this.#eyedropper.cursor(ctx);
+    if (this.#pointerId !== null) return this.#active.cursor(ctx);
     if (ctx.spaceDown) return 'grab';
-    if (this.#usingEyedropper(ctx)) return this.#eyedropper.cursor(ctx);
+    if (this.#usingEyedropper(ctx.altDown)) return this.#eyedropper.cursor(ctx);
     return this.#active.cursor(ctx);
   }
 
@@ -65,7 +67,7 @@ export class ToolManager {
       this.#pointerId = pointerId;
       return true;
     }
-    if (this.#usingEyedropper(ctx)) {
+    if (this.#usingEyedropper(e.alt)) {
       this.#eye = true;
       this.#eyedropper.pointerDown?.(e, ctx);
       this.#pointerId = pointerId;
@@ -106,11 +108,6 @@ export class ToolManager {
     this.#active.pointerUp?.(e, ctx);
   }
 
-  pointerHover(e: ToolPointerEvent, ctx: ToolContext): void {
-    if (this.#pointerId !== null) return;
-    this.#active.pointerHover?.(e, ctx);
-  }
-
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     return this.#active.keyDown?.(e, ctx) ?? false;
   }
@@ -118,6 +115,7 @@ export class ToolManager {
   cancel(ctx: ToolContext | null): void {
     this.#pointerId = null;
     this.#pan = null;
+    if (this.#eye) this.#eyedropper.deactivate();
     this.#eye = false;
     if (ctx) this.#active.deactivate?.(ctx);
   }
@@ -130,12 +128,13 @@ export class ToolManager {
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
-    if (this.#usingEyedropper(ctx) || this.#eye) return;
+    if (this.#pan || this.#eye) return;
+    if (this.#pointerId === null && (ctx.spaceDown || this.#usingEyedropper(ctx.altDown))) return;
     this.#active.drawOverlay?.(g, ctx);
   }
 
-  #usingEyedropper(ctx: ToolContext): boolean {
+  #usingEyedropper(altDown: boolean): boolean {
     if (this.#active.id === 'eyedropper') return true;
-    return ctx.altDown && (this.#active.id === 'brush' || this.#active.id === 'fill');
+    return altDown && (this.#active.id === 'brush' || this.#active.id === 'fill');
   }
 }

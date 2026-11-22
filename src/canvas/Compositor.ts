@@ -1,5 +1,6 @@
 import type { Document } from '../document/Document';
 import type { Layer } from '../document/Layer';
+import { eraseSprite, layerRect, stampSprite } from '../document/ops/floatPixels';
 import {
   clearRect,
   createSurface,
@@ -11,7 +12,7 @@ import {
   type SoftwareCanvas,
   type Surface,
 } from '../document/surface';
-import type { RGBA } from '../lib/color';
+import { blendCoverage } from '../document/ops/blendCoverage';
 import { intersectRect, rectIsEmpty, roundOutRect, unionRect, type Rect } from '../lib/geometry';
 import type { LivePaint } from './livePaint';
 
@@ -69,7 +70,7 @@ export class Compositor {
     return this.#cache;
   }
 
-  /** 在缓存之上重绘含实时笔触/浮动像素的局部，供屏幕投影叠在缓存上。 */
+  /** 重绘含临时编辑的局部，供屏幕投影替换对应的缓存区域。 */
   compositeLive(live: LivePaint): { surface: Surface; rect: Rect } | null {
     this.#ensureSize();
     const rect = intersectRect(roundOutRect(live.rect), {
@@ -113,112 +114,48 @@ export function compositeLayers(
   });
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
-    drawLayer(dest, layer, clip, originX, originY);
-    if (opts.live && opts.live.layerId === layer.id) {
-      drawLive(dest, opts.live, clip, originX, originY, layer.opacity);
-    }
+    const live = opts.live?.layerId === layer.id ? opts.live : undefined;
+    drawLayer(dest, layer, clip, destBounds, live);
   }
 }
 
-function drawLayer(dest: Surface, layer: Layer, clip: Rect, originX = 0, originY = 0): void {
-  const layerRect = {
-    x: layer.x,
-    y: layer.y,
-    width: layer.surface.width,
-    height: layer.surface.height,
-  };
-  const hit = intersectRect(layerRect, clip);
+function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?: LivePaint): void {
+  const rect = layerRect(layer);
+  if (live?.type === 'moveLayer') {
+    rect.x += live.offset.x;
+    rect.y += live.offset.y;
+  }
+  const hit = intersectRect(rect, clip);
   if (!hit) return;
-  if (isSoftwareCanvas(dest)) {
-    drawLayerSoftware(dest, layer, hit, originX, originY);
+  if ((live && live.type !== 'moveLayer') || isSoftwareCanvas(dest)) {
+    const block = readPixels(layer.surface, {
+      x: hit.x - rect.x,
+      y: hit.y - rect.y,
+      width: hit.width,
+      height: hit.height,
+    });
+    if (live?.type === 'brush') {
+      blendCoverage(block, hit, live.coverage, live.coverageRect, live.color, live.opacity);
+    } else if (live?.type === 'movePixels') {
+      eraseSprite(block, hit, live.pixels, live.from);
+      stampSprite(block, hit, live.pixels, live.to);
+    }
+    blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer.opacity);
     return;
   }
   const ctx = get2d(dest) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(clip.x - originX, clip.y - originY, clip.width, clip.height);
+  ctx.rect(clip.x - bounds.x, clip.y - bounds.y, clip.width, clip.height);
   ctx.clip();
   ctx.globalAlpha = layer.opacity;
-  ctx.drawImage(layer.surface as CanvasImageSource, layer.x - originX, layer.y - originY);
+  ctx.drawImage(layer.surface as CanvasImageSource, rect.x - bounds.x, rect.y - bounds.y);
   ctx.restore();
-}
-
-function drawLayerSoftware(dest: Surface, layer: Layer, hit: Rect, originX = 0, originY = 0): void {
-  if (!isSoftwareCanvas(dest)) return;
-  const srcRect = {
-    x: hit.x - layer.x,
-    y: hit.y - layer.y,
-    width: hit.width,
-    height: hit.height,
-  };
-  const img = readPixels(layer.surface, srcRect);
-  blendImageData(dest, img, hit.x - originX, hit.y - originY, layer.opacity);
-}
-
-function drawLive(
-  dest: Surface,
-  live: LivePaint,
-  clip: Rect,
-  originX: number,
-  originY: number,
-  layerOpacity: number,
-): void {
-  const hit = intersectRect(roundOutRect(live.rect), clip);
-  if (!hit) return;
-  if (live.type === 'brush') {
-    const block = coverageToPixels(live.coverage, live.rect, hit, live.color, live.opacity);
-    blendBlock(dest, block, hit.x - originX, hit.y - originY, layerOpacity);
-    return;
-  }
-  const src = {
-    x: hit.x - live.rect.x,
-    y: hit.y - live.rect.y,
-    width: hit.width,
-    height: hit.height,
-  };
-  const slice = sliceBlock(live.pixels, src);
-  blendBlock(dest, slice, hit.x - originX, hit.y - originY, layerOpacity);
-}
-
-function coverageToPixels(
-  coverage: Uint8Array,
-  rect: Rect,
-  hit: Rect,
-  color: RGBA,
-  opacity: number,
-): PixelBlock {
-  const data = new Uint8ClampedArray(hit.width * hit.height * 4);
-  const op = Math.max(0, Math.min(1, opacity));
-  for (let y = 0; y < hit.height; y++) {
-    for (let x = 0; x < hit.width; x++) {
-      const ci = (hit.y - rect.y + y) * rect.width + (hit.x - rect.x + x);
-      const a = Math.round(((coverage[ci] ?? 0) / 255) * op * color.a);
-      if (a <= 0) continue;
-      const i = (y * hit.width + x) * 4;
-      data[i] = color.r;
-      data[i + 1] = color.g;
-      data[i + 2] = color.b;
-      data[i + 3] = a;
-    }
-  }
-  return { data, width: hit.width, height: hit.height };
-}
-
-function sliceBlock(block: PixelBlock, rect: Rect): PixelBlock {
-  if (rect.x === 0 && rect.y === 0 && rect.width === block.width && rect.height === block.height) {
-    return block;
-  }
-  const data = new Uint8ClampedArray(rect.width * rect.height * 4);
-  for (let y = 0; y < rect.height; y++) {
-    const src = ((rect.y + y) * block.width + rect.x) * 4;
-    data.set(block.data.subarray(src, src + rect.width * 4), y * rect.width * 4);
-  }
-  return { data, width: rect.width, height: rect.height };
 }
 
 function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, alpha: number): void {
   if (isSoftwareCanvas(dest)) {
-    blendImageData(dest, img as ImageData, dx, dy, alpha);
+    blendImageData(dest, img, dx, dy, alpha);
     return;
   }
   const tmp = createSurface(img.width, img.height);
@@ -232,7 +169,7 @@ function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, alph
 
 function blendImageData(
   dest: SoftwareCanvas,
-  img: ImageData,
+  img: PixelBlock,
   dx: number,
   dy: number,
   alpha: number,

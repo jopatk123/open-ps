@@ -27,7 +27,8 @@ export class EyedropperTool implements Tool {
     pick(e, ctx);
   }
 
-  pointerUp(_e: ToolPointerEvent, _ctx: ToolContext): void {
+  pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
+    if (this.#down) pick(e, ctx);
     this.#down = false;
   }
 }

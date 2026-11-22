@@ -34,9 +34,6 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
     execute(cmd) {
       d.execute(cmd);
     },
-    commit(cmd) {
-      d.commit(cmd);
-    },
     setForeground() {},
     setLivePaint() {},
     sampleColor() {

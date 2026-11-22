@@ -21,7 +21,7 @@ export class CompositeCommand implements Command {
 
   constructor(label: string, parts: readonly Command[]) {
     this.label = label;
-    this.parts = parts;
+    this.parts = [...parts];
   }
 
   get byteSize(): number {
@@ -35,14 +35,21 @@ export class CompositeCommand implements Command {
     return 'pixels';
   }
 
+  get changesSelection(): boolean {
+    return this.parts.some((part) =>
+      part instanceof CompositeCommand ? part.changesSelection : part.affects === 'selection',
+    );
+  }
+
   get pixelDirty(): { layerId: LayerId; rect: Rect } | undefined {
-    const dirty = this.parts.map((p) => p.pixelDirty).filter((p) => p !== undefined);
-    const first = dirty[0];
-    if (!first) return undefined;
-    if (dirty.some((p) => p.layerId !== first.layerId)) return undefined;
-    let rect = first.rect;
-    for (const p of dirty.slice(1)) rect = unionRect(rect, p.rect);
-    return { layerId: first.layerId, rect };
+    let dirty: { layerId: LayerId; rect: Rect } | undefined;
+    for (const part of this.parts) {
+      if (part.affects === 'selection') continue;
+      const next = part.pixelDirty;
+      if (!next || (dirty && dirty.layerId !== next.layerId)) return undefined;
+      dirty = { layerId: next.layerId, rect: unionRect(dirty?.rect ?? null, next.rect) };
+    }
+    return dirty;
   }
 
   apply(doc: Document): void {
