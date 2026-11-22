@@ -47,7 +47,7 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: { surface: next.surface, x: next.x, y: next.y, text: layer.text },
+        after: next,
         label,
       }),
     );

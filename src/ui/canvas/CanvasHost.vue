@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
@@ -23,6 +23,7 @@ let captured: number | null = null;
 const cursor = computed(() => workspace.canvasCursor);
 const editor = computed(() => workspace.textEditorCss);
 const editorEl = ref<HTMLTextAreaElement | null>(null);
+const editorOffset = { left: '0%', center: '-50%', right: '-100%' };
 
 function onEditorInput(e: Event) {
   const target = e.target;
@@ -234,12 +235,11 @@ watch(
   { immediate: true },
 );
 watch(
-  () => workspace.textEditor,
-  async (session) => {
-    if (!session) return;
-    await nextTick();
-    editorEl.value?.focus();
+  () => workspace.textEditor?.anchor,
+  (anchor) => {
+    if (anchor) editorEl.value?.focus({ preventScroll: true });
   },
+  { flush: 'post' },
 );
 </script>
 
@@ -263,25 +263,32 @@ watch(
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />
-    <textarea
+    <div
       v-if="editor"
-      ref="editorEl"
-      class="text-editor"
-      :value="editor.content"
-      :aria-label="S.canvas.textEditor"
+      class="text-editor-box"
       :style="{
         left: `${editor.left}px`,
         top: `${editor.top}px`,
-        transform: `scale(${editor.zoom})`,
+        transform: `translateX(${editorOffset[editor.align]}) scale(${editor.zoom})`,
         transformOrigin: `${editor.align} top`,
         fontFamily: editor.fontFamily,
         fontSize: `${editor.fontSize}px`,
+        lineHeight: `${editor.lineHeight}px`,
         color: editor.color,
         textAlign: editor.align,
       }"
       @pointerdown.stop
-      @input="onEditorInput"
-    />
+    >
+      <span class="text-editor-measure" aria-hidden="true">{{ editor.content + '\u200b' }}</span>
+      <textarea
+        ref="editorEl"
+        class="text-editor"
+        :value="editor.content"
+        :aria-label="S.canvas.textEditor"
+        wrap="off"
+        @input="onEditorInput"
+      />
+    </div>
   </section>
 </template>
 
@@ -306,21 +313,36 @@ watch(
   pointer-events: none;
 }
 
-.text-editor {
+.text-editor-box {
   position: absolute;
   z-index: 2;
   min-width: 1em;
-  min-height: 1em;
+  width: max-content;
+  outline: 1px dashed #000;
+  white-space: pre;
+}
+
+.text-editor-measure {
+  visibility: hidden;
+}
+
+.text-editor {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  padding: 2px;
-  border: 1px dashed #000;
+  padding: 0;
+  border: 0;
   outline: none;
   background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
   caret-color: currentColor;
-  line-height: 1.2;
   white-space: pre;
   overflow: hidden;
   resize: none;
-  field-sizing: content;
 }
 </style>

@@ -118,6 +118,10 @@ test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => 
   const editor = page.getByLabel('文字编辑');
   await expect(editor).toBeVisible();
   await editor.fill('你好');
+  await page.getByRole('button', { name: '右对齐文本' }).click();
+  const draft = (await editor.boundingBox())!;
+  expect(Math.abs(draft.x + draft.width - (box!.x + box!.width / 2))).toBeLessThan(1);
+  await editor.focus();
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
     '你好',
@@ -133,6 +137,48 @@ test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => 
   await expect(
     page.getByRole('menu', { name: '图层' }).getByRole('menuitem', { name: '栅格化' }),
   ).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('文字栅格化确认后，画笔和选区拖动可以继续操作', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2);
+  const confirm = page.getByRole('dialog', { name: '栅格化' });
+  const editMenu = page.getByRole('menuitem', { name: '编辑', exact: true });
+  const drag = async (fromX: number, fromY: number, toX: number, toY: number) => {
+    await page.mouse.move(fromX, fromY);
+    await page.mouse.down();
+    await page.mouse.move(toX, toY);
+    await page.mouse.up();
+  };
+
+  await page.keyboard.press('t');
+  await page.mouse.click(x, y);
+  await page.getByLabel('文字编辑').fill('Text');
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('b');
+  await page.mouse.click(x + 4, y + 4);
+  await confirm.getByRole('button', { name: '确定' }).click();
+  await page.mouse.click(x + 7, y + 7);
+  for (const undo of [/^撤销 画笔/, /^撤销 画笔/, /^撤销 栅格化/]) {
+    await editMenu.click();
+    await expect(page.getByRole('menuitem', { name: undo })).toBeVisible();
+    await page.getByRole('menuitem', { name: undo }).click();
+  }
+
+  await page.keyboard.press('m');
+  await drag(x - 5, y - 5, x + 45, y + 30);
+  await page.keyboard.press('v');
+  await drag(x + 4, y + 4, x + 14, y + 4);
+  await confirm.getByRole('button', { name: '确定' }).click();
+  await drag(x + 4, y + 4, x + 14, y + 4);
+  await editMenu.click();
+  await expect(page.getByRole('menuitem', { name: /^撤销 移动/ })).toBeVisible();
 });
 
 test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输入', async ({ page, releaseUrl }) => {

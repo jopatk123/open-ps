@@ -40,14 +40,11 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
     const scaled = resamplePixels(src, width, height, opts.method);
     const surface = createSurface(width, height);
     writePixels(surface, scaled, 0, 0);
-    const text = layer.text
-      ? { ...layer.text, fontSizePx: Math.max(1, Math.round(layer.text.fontSizePx * sy)) }
-      : undefined;
     parts.push(
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: { surface, x, y, text },
+        after: { surface, x, y },
         label: opts.label,
       }),
     );

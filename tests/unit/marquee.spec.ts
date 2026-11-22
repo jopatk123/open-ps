@@ -60,6 +60,7 @@ function ctxOf(d: Document, space = false): ToolContext {
     },
     adjustBrush() {},
     reportFloodFillError() {},
+    reportLayerSurfaceTooLarge() {},
     historyLabel(kind) {
       return S.history[kind];
     },

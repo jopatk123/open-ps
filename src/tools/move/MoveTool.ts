@@ -45,10 +45,9 @@ export class MoveTool implements Tool {
   }
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
-    if (ctx.doc.selection && ctx.doc.activeLayer?.isText) {
-      if (!ctx.ensureRasterized(() => this.pointerDown(e, ctx))) return;
-    }
-    this.#drag = beginDrag(e.doc, ctx);
+    const drag = beginDrag(e.doc, ctx);
+    if (drag?.floating && !ctx.ensureRasterized(() => {})) return;
+    this.#drag = drag;
   }
 
   pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
@@ -101,7 +100,10 @@ export class MoveTool implements Tool {
     else return false;
     if (!this.#drag) {
       const drag = beginDrag({ x: 0, y: 0 }, ctx);
-      if (drag) commitDrag(drag, { x, y }, ctx);
+      if (drag) {
+        const nudge = () => commitDrag(drag, { x, y }, ctx);
+        if (!drag.floating || ctx.ensureRasterized(nudge)) nudge();
+      }
     }
     return true;
   }

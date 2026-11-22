@@ -60,10 +60,10 @@ const onBlur = () => {
 };
 
 const onPointerDownCapture = (e: PointerEvent) => {
-  if (!workspace.toolSession || shell.activeToolId !== 'text') return;
+  if (e.button !== 0 || !workspace.toolSession || shell.activeToolId !== 'text') return;
   const target = e.target;
   if (!(target instanceof Element)) return;
-  if (target.closest('textarea.text-editor, .options-bar, [role="dialog"]')) return;
+  if (target.closest('.canvas-host, .options-bar, [role="dialog"]')) return;
   workspace.commitToolSession();
 };
 

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
 import { rasterizeCommand } from '../../src/document/ops/rasterize';
 import { RGBA_WHITE } from '../../src/lib/color';
@@ -77,5 +77,31 @@ describe('文字工具', () => {
     d.undo();
     expect(layer.isText).toBe(true);
     expect(layer.text?.content).toBe('T');
+  });
+
+  it('超限时保留文字草稿和原图层，可缩短后再提交', () => {
+    const d = doc();
+    const reportLayerSurfaceTooLarge = vi.fn();
+    const ctx = toolContext(d, { reportLayerSurfaceTooLarge });
+    const tool = new TextTool();
+    tool.pointerDown(pointer(8, 6), ctx);
+    tool.setContent('原文', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const layer = d.activeLayer!;
+    const surface = layer.surface;
+    const revision = d.history.revision;
+
+    tool.pointerDown(pointer(8, 6), ctx);
+    tool.setContent('字'.repeat(9000), ctx);
+    expect(tool.commit(ctx)).toBe(false);
+    expect(reportLayerSurfaceTooLarge).toHaveBeenCalledOnce();
+    expect(tool.editing()).toBe(true);
+    expect(layer.surface).toBe(surface);
+    expect(layer.text?.content).toBe('原文');
+    expect(d.history.revision).toBe(revision);
+
+    tool.setContent('改过', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    expect(layer.text?.content).toBe('改过');
   });
 });

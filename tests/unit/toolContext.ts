@@ -44,6 +44,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
     },
     adjustBrush() {},
     reportFloodFillError() {},
+    reportLayerSurfaceTooLarge() {},
     historyLabel(kind) {
       return S.history[kind];
     },

@@ -398,7 +398,7 @@ interface ToolContext {
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
 
 大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
-| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面；新建为 `AddLayerCommand`，再编辑为 `SetLayerPropsCommand`（含新旧 surface 与 text）。 |
+| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面。新建使用 `AddLayerCommand`，再编辑使用 `ReplaceSurfaceCommand`，记录修改前后的像素、位置和文字信息。 |
 | 自由变换 | `transform/` 维护仿射矩阵（平移、等比/非等比缩放、旋转），overlay 画 8 手柄 + 旋转区；预览用 `setTransform`；提交时以 `imageSmoothingQuality = 'high'` 一次性重采样到新表面 → `ReplaceSurfaceCommand`。有选区时与移动工具一样先抬起像素。 |
 
 ## 9. Worker 边界

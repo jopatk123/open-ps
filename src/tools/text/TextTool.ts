@@ -4,6 +4,7 @@ import {
   snapshotSurface,
 } from '../../document/history/commands/ReplaceSurfaceCommand';
 import { Layer, type TextSource } from '../../document/Layer';
+import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { layerRect } from '../../document/ops/floatPixels';
 import { renderText, TEXT_PAD, textSurfaceOrigin } from '../../document/ops/renderText';
 import type { LayerId } from '../../lib/id';
@@ -17,7 +18,6 @@ type Session =
       anchor: Point;
       content: string;
       layerId: LayerId;
-      name: string;
       before: TextSource;
     };
 
@@ -39,6 +39,7 @@ export class TextTool implements Tool {
 
   deactivate(ctx: ToolContext): void {
     this.commit(ctx);
+    this.cancel(ctx);
   }
 
   commitSession(ctx: ToolContext): void {
@@ -57,6 +58,7 @@ export class TextTool implements Tool {
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     if (this.#session) this.commit(ctx);
+    if (this.#session) return;
     const hit = hitTextLayer(ctx, e.doc);
     if (hit) {
       this.#beginEdit(hit, ctx);
@@ -84,14 +86,42 @@ export class TextTool implements Tool {
     const session = this.#session;
     if (!session) return false;
     const source = currentSource(session.content, ctx);
-    if (session.kind === 'new') {
-      if (!source.content.trim()) {
+    const layer = session.kind === 'edit' ? ctx.doc.layerById(session.layerId) : undefined;
+    if (session.kind === 'edit') {
+      const before = session.before;
+      const sameColor =
+        source.color.r === before.color.r &&
+        source.color.g === before.color.g &&
+        source.color.b === before.color.b;
+      if (sameColor) source.color.a = before.color.a;
+      if (
+        !layer ||
+        (source.content === before.content &&
+          source.fontFamily === before.fontFamily &&
+          source.fontSizePx === before.fontSizePx &&
+          source.align === before.align &&
+          sameColor)
+      ) {
         this.cancel(ctx);
         return false;
       }
-      this.#clear(ctx);
-      const { surface, layout } = renderText(source);
-      const origin = textSurfaceOrigin(session.anchor, layout, source.align);
+    } else if (!source.content.trim()) {
+      this.cancel(ctx);
+      return false;
+    }
+
+    let rendered: ReturnType<typeof renderText>;
+    try {
+      rendered = renderText(source);
+    } catch (error) {
+      if (!(error instanceof LayerSurfaceSizeError)) throw error;
+      ctx.reportLayerSurfaceTooLarge(error.width, error.height);
+      return false;
+    }
+    const { surface, layout } = rendered;
+    const origin = textSurfaceOrigin(session.anchor, layout, source.align);
+    this.#clear(ctx);
+    if (session.kind === 'new') {
       const at = ctx.doc.layerIndex(ctx.doc.activeLayerId);
       ctx.execute(
         new AddLayerCommand({
@@ -113,30 +143,7 @@ export class TextTool implements Tool {
       ctx.requestRender();
       return true;
     }
-    const layer = ctx.doc.layerById(session.layerId);
-    if (!layer) {
-      this.cancel(ctx);
-      return false;
-    }
-    const { surface, layout } = renderText(source);
-    const origin = textSurfaceOrigin(session.anchor, layout, source.align);
-    const unchanged =
-      source.content === session.before.content &&
-      source.fontFamily === session.before.fontFamily &&
-      source.fontSizePx === session.before.fontSizePx &&
-      source.align === session.before.align &&
-      source.color.r === session.before.color.r &&
-      source.color.g === session.before.color.g &&
-      source.color.b === session.before.color.b &&
-      origin.x === layer.x &&
-      origin.y === layer.y &&
-      surface.width === layer.surface.width &&
-      surface.height === layer.surface.height;
-    this.#clear(ctx);
-    if (unchanged) {
-      ctx.requestRender();
-      return false;
-    }
+    if (!layer) return false;
     ctx.execute(
       new ReplaceSurfaceCommand({
         layerId: layer.id,
@@ -163,7 +170,6 @@ export class TextTool implements Tool {
     this.#session = {
       kind: 'edit',
       layerId: layer.id,
-      name: layer.name,
       before: { ...text, color: { ...text.color } },
       content: text.content,
       anchor: editAnchor(layer, text.align),

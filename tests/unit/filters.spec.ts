@@ -6,6 +6,7 @@ import { createDocument } from '../../src/document/createDocument';
 import { Selection } from '../../src/document/Selection';
 import { fillSurface, readPixels, writePixels, type PixelBlock } from '../../src/document/surface';
 import { FilterSession } from '../../src/app/filterSession';
+import { useUiStore } from '../../src/app/stores/ui';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { mixFilterPatch } from '../../src/filters/apply';
 import { handleFilterRequest } from '../../src/filters/dispatch';
@@ -242,6 +243,43 @@ describe('选区混合与一步撤销', () => {
     expect(workspace.filterSession).toBe(next);
     expect(doc.history.canUndo).toBe(false);
     workspace.cancelFilter();
+  });
+
+  it('文字图层的滤镜预览可取消，应用后一步撤销恢复文字和像素', async () => {
+    const { doc, layer } = impulseDocument();
+    layer.text = {
+      content: '字',
+      fontFamily: 'sans-serif',
+      fontSizePx: 12,
+      color: { r: 0, g: 0, b: 0, a: 255 },
+      align: 'left',
+    };
+    const pinia = createPinia();
+    const workspace = useWorkspaceStore(pinia);
+    const ui = useUiStore(pinia);
+    workspace.attachDocument(doc);
+    const bounds = { x: 0, y: 0, width: 6, height: 6 };
+    const before = readPixels(layer.surface, bounds).data;
+    const params = { kind: 'gaussianBlur', radius: 1 } as const;
+
+    workspace.openFilter('gaussianBlur');
+    ui.acceptConfirm();
+    expect(ui.dialog).toBe('gaussianBlur');
+    expect(workspace.beginFilter()).toBe(true);
+    await workspace.previewFilter(params);
+    workspace.cancelFilter();
+    expect(layer.text?.content).toBe('字');
+    expect(doc.history.canUndo).toBe(false);
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
+
+    expect(workspace.beginFilter()).toBe(true);
+    expect(await workspace.commitFilter(params)).toBe(true);
+    expect(layer.isText).toBe(false);
+    expect(readPixels(layer.surface, bounds).data).not.toEqual(before);
+    doc.undo();
+    expect(layer.text?.content).toBe('字');
+    expect(doc.history.canUndo).toBe(false);
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
   });
 
   it('图层与选区没有交集时完成提交且不创建历史记录', async () => {

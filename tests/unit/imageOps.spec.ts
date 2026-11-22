@@ -6,7 +6,7 @@ import {
   SetLayerPropsCommand,
   snapshotLayerProps,
 } from '../../src/document/history/commands/SetLayerPropsCommand';
-import { Layer } from '../../src/document/Layer';
+import { Layer, type TextSource } from '../../src/document/Layer';
 import { originShift } from '../../src/document/ops/canvasGeometry';
 import { canvasSizeCommand } from '../../src/document/ops/canvasSize';
 import { cropCommand } from '../../src/document/ops/crop';
@@ -37,6 +37,43 @@ function pixel(d: ReturnType<typeof doc>, x: number, y: number, layer = 0) {
 function paint(layer: Layer, x: number, y: number, color: [number, number, number, number]) {
   writePixels(layer.surface, { data: new Uint8ClampedArray(color), width: 1, height: 1 }, x, y);
 }
+
+it('替换文字图层像素后移除旧文字信息，撤销时恢复', () => {
+  const text: TextSource = {
+    content: '字',
+    fontFamily: 'sans-serif',
+    fontSizePx: 12,
+    color: RGBA_WHITE,
+    align: 'left',
+  };
+  const edits = [
+    (d: ReturnType<typeof doc>) => cropCommand(d, { x: 1, y: 1, width: 6, height: 4 }, '裁剪'),
+    (d: ReturnType<typeof doc>) =>
+      imageSizeCommand(d, { width: 12, height: 10, method: 'nearest', label: '图像大小' }),
+    (d: ReturnType<typeof doc>) =>
+      canvasSizeCommand(d, {
+        width: 12,
+        height: 10,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'white',
+        foreground: RGBA_WHITE,
+        label: '画布大小',
+      }),
+  ];
+  for (const edit of edits) {
+    const d = doc();
+    const layer = d.layers[0]!;
+    layer.text = text;
+    d.execute(edit(d)!);
+    expect(layer.text).toBeUndefined();
+    d.undo();
+    expect(layer.text).toEqual(text);
+    d.redo();
+    expect(layer.text).toBeUndefined();
+  }
+});
 
 describe('画布锚点位移', () => {
   it('左/中/右锚点对应扩展方向', () => {

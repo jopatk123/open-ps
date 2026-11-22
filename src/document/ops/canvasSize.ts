@@ -46,7 +46,7 @@ export function canvasSizeCommand(doc: Document, opts: CanvasSizeOpts): Command 
         new ReplaceSurfaceCommand({
           layerId: layer.id,
           before: snapshotSurface(layer),
-          after: { ...grown, text: layer.text },
+          after: grown,
           label: opts.label,
         }),
       );

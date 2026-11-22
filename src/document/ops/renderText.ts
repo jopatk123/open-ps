@@ -2,8 +2,8 @@ import { rgbaToCss } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import type { TextSource } from '../Layer';
 import { createSurface, get2d, type Surface } from '../surface';
+import { assertLayerSurfaceSize } from './canvasGeometry';
 
-export const TEXT_LINE_HEIGHT = 1.2;
 export const TEXT_PAD = 2;
 
 export interface TextLineLayout {
@@ -20,13 +20,19 @@ export interface TextLayout {
   lines: TextLineLayout[];
 }
 
+export function textLineHeight(fontSize: number): number {
+  return Math.max(1, Math.ceil(fontSize * 1.2));
+}
+
 export function layoutText(source: TextSource, measure: (line: string) => number): TextLayout {
   const lines = source.content.split('\n');
-  const lineHeight = Math.max(1, Math.ceil(source.fontSizePx * TEXT_LINE_HEIGHT));
+  const lineHeight = textLineHeight(source.fontSizePx);
+  const height = lines.length * lineHeight + TEXT_PAD * 2;
+  assertLayerSurfaceSize(1, height);
   const widths = lines.map((line) => measure(line));
-  const inner = Math.max(1, ...widths);
-  const height = Math.max(1, lines.length) * lineHeight + TEXT_PAD * 2;
+  const inner = widths.reduce((max, width) => Math.max(max, width), 1);
   const width = Math.ceil(inner) + TEXT_PAD * 2;
+  assertLayerSurfaceSize(width, height);
   return {
     width,
     height,

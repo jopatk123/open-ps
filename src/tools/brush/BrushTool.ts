@@ -43,10 +43,17 @@ export class BrushTool implements Tool {
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
     if (!layer) return;
-    if (!ctx.ensureRasterized(() => this.pointerDown(e, ctx))) return;
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
+    // 确认时原指针手势已结束，将触发确认的落点提交为单次点绘。
+    if (
+      !ctx.ensureRasterized(() => {
+        this.pointerDown(e, ctx);
+        this.pointerUp(e, ctx);
+      })
+    )
+      return;
     const stroke: Stroke = {
       layer,
       revision: history.revision,

@@ -11,6 +11,7 @@ import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canva
 import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
 import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
 import { rasterizeCommand } from '../../document/ops/rasterize';
+import { textLineHeight } from '../../document/ops/renderText';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -100,6 +101,7 @@ export interface TextEditorCss {
   align: TextSource['align'];
   fontFamily: string;
   fontSize: number;
+  lineHeight: number;
   color: string;
 }
 
@@ -220,6 +222,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         align: shell.toolOptions.text.align,
         fontFamily: shell.toolOptions.text.fontFamily,
         fontSize: shell.toolOptions.text.fontSize,
+        lineHeight: textLineHeight(shell.toolOptions.text.fontSize),
         color: shell.foregroundColor,
       };
     },
@@ -662,6 +665,8 @@ export const useWorkspaceStore = defineStore('workspace', {
         sampleColor: (x, y) => this.sampleColor(x, y),
         adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
         reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),
+        reportLayerSurfaceTooLarge: (width, height) =>
+          useUiStore().showToast(S.errors.layerSurfaceTooLarge(width, height)),
         historyLabel: (kind) => S.history[kind],
         setToolSession: (active) => {
           if (this.toolSession !== active) this.toolSession = active;
@@ -778,6 +783,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (doc) runModify(doc, op, px);
     },
     clearSelectedPixels() {
+      if (!this.activeDocument()?.selection) return;
       const run = () => {
         const doc = this.activeDocument();
         if (doc) runClear(doc);
@@ -803,23 +809,37 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (cmd) doc.execute(cmd);
     },
 
-    ensureRasterized(then: () => void): boolean {
-      const layer = this.activeDocument()?.activeLayer;
-      if (!layer?.isText) return true;
+    confirmRasterization(then: () => void, rasterize: boolean): boolean {
+      const doc = this.activeDocument();
+      const layer = doc?.activeLayer;
+      if (!doc || !layer?.isText) return true;
+      const revision = doc.history.revision;
       useUiStore().askConfirm({
         title: S.dialogs.rasterize.title,
         message: S.dialogs.rasterize.message,
         onOk: () => {
-          this.rasterizeActiveLayer();
+          if (
+            this.activeDocument() !== doc ||
+            doc.activeLayer !== layer ||
+            doc.history.revision !== revision
+          ) {
+            return;
+          }
+          if (rasterize) this.rasterizeActiveLayer();
           then();
         },
       });
       return false;
     },
 
+    ensureRasterized(then: () => void): boolean {
+      return this.confirmRasterization(then, true);
+    },
+
     openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>) {
       const open = () => useUiStore().openDialog(id);
-      if (!this.ensureRasterized(open)) return;
+      // FilterSession 在提交像素补丁时移除文字元数据，并随同一条记录撤销。
+      if (!this.confirmRasterization(open, false)) return;
       open();
     },
 

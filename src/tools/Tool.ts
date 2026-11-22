@@ -64,6 +64,7 @@ export interface ToolContext {
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
   reportFloodFillError(): void;
+  reportLayerSurfaceTooLarge(width: number, height: number): void;
   historyLabel(
     kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill' | 'crop' | 'type' | 'editText',
   ): string;
