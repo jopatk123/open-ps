@@ -119,7 +119,7 @@
 - **目标**：成为可用的看图/转格式工具，并尽早验证 Toy 平台约束。
 - **状态**：已落地（本步）。
 - **范围**：`src/export/`（`importImage` / `encode` / `download`）；打开对话框（拖放 + 选择文件 + 多选）、全窗口拖放打开、尺寸上限提示；导出对话框（格式、品质、预估大小、下载、iframe 降级）；`Ctrl+S` / `Shift+Ctrl+S`；导出后清 `dirty`；离开页面提醒。对照 Toy FAQ / 官方技能把限制回写 PRODUCT §10；入口 1MiB 由 CI 检查。试用包未上传账号（打包 ≠ 发布）。
-- **验收**：PNG/JPEG 合成路径有单元测试（JPEG 透明铺白）；打开失败有中文提示；e2e 覆盖打开 PNG 并下载导出。EXIF 走 `createImageBitmap(..., { imageOrientation: 'from-image' })`。iframe 下载降级在嵌入环境显示预览。
+- **验收**：PNG/JPEG 合成路径有单元测试（JPEG 透明铺白）；打开失败有中文提示。e2e 验证打开 PNG、下载三种格式并检查文件签名，也覆盖受限 iframe 的预览和保存确认。EXIF 走 `createImageBitmap(..., { imageOrientation: 'from-image' })`。
 
 ## Step 6 — 选区核心 + 选择工具 M + 选择菜单
 

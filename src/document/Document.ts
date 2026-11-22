@@ -63,9 +63,9 @@ export class Document {
     return this.history.dirty;
   }
 
-  /** 导出成功后清未保存标记（不入历史）。 */
-  markClean(): void {
-    this.history.markClean();
+  /** 记录已导出的修订（不入历史）。 */
+  markClean(revision: number): void {
+    this.history.markClean(revision);
     this.events.emit('history');
   }
 

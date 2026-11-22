@@ -7,6 +7,15 @@ export default defineConfig({
   use: { trace: 'retain-on-failure', serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'firefox', use: { browserName: 'firefox' } },
+    {
+      name: 'firefox',
+      use: {
+        browserName: 'firefox',
+        launchOptions: {
+          // Firefox 可在保存 WebP 后打开新标签，测试需捕获下载事件来验证文件内容。
+          firefoxUserPrefs: { 'browser.download.viewableInternally.enabledTypes': '' },
+        },
+      },
+    },
   ],
 });

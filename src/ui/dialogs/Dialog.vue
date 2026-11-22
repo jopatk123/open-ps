@@ -3,9 +3,10 @@ import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import { S } from '../../app/strings';
 import Icon from '../icons/Icon.vue';
 
-const props = withDefaults(defineProps<{ title: string; okDisabled?: boolean }>(), {
-  okDisabled: false,
-});
+const props = withDefaults(
+  defineProps<{ title: string; okDisabled?: boolean; okText?: string }>(),
+  { okDisabled: false, okText: S.dialogs.ok },
+);
 const emit = defineEmits<{ ok: []; cancel: [] }>();
 
 const titleId = useId();
@@ -147,7 +148,7 @@ onBeforeUnmount(() => {
             :disabled="okDisabled"
             @click="ok"
           >
-            {{ S.dialogs.ok }}
+            {{ okText }}
           </button>
           <button type="button" class="ps-btn" data-dialog-cancel @click="emit('cancel')">
             {{ S.dialogs.cancel }}

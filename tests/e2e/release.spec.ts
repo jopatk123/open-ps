@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { expect, type Response } from '@playwright/test';
 import { test } from './releaseServer';
@@ -207,7 +208,7 @@ const DOT_PNG = Buffer.from(
   'base64',
 );
 
-test('打开图片并导出 PNG', async ({ page, releaseUrl }) => {
+test('打开图片并导出 PNG、JPEG 和 WebP', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
@@ -219,15 +220,90 @@ test('打开图片并导出 PNG', async ({ page, releaseUrl }) => {
   await expect(page.getByRole('tab')).toHaveText(/dot @ .+% \(背景, RGB\/8\)/);
   await expect(page.getByText('1 × 1 像素')).toBeVisible();
 
-  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /导出/ }).click();
+  const fileMenu = page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true });
+  const exportItem = page
+    .getByRole('menu', { name: '文件' })
+    .getByRole('menuitem', { name: /导出/ });
   const exp = page.getByRole('dialog', { name: '导出（另存为）' });
-  await expect(exp).toBeVisible();
-  await expect(exp.locator('#export-name')).toHaveValue('dot');
-  const downloadPromise = page.waitForEvent('download');
-  await exp.getByRole('button', { name: '确定' }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('dot.png');
-  await expect(page.getByRole('dialog', { name: '导出（另存为）' })).toBeHidden();
+  for (const [format, extension, signature, offset] of [
+    ['png', 'png', '89504e470d0a1a0a', 0],
+    ['jpeg', 'jpg', 'ffd8ff', 0],
+    ['webp', 'webp', '57454250', 8],
+  ] as const) {
+    await fileMenu.click();
+    await exportItem.click();
+    await expect(exp.locator('#export-name')).toHaveValue('dot');
+    await exp.locator('#export-format').selectOption(format);
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 5000 }),
+      exp.getByRole('button', { name: '确定' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`dot.${extension}`);
+    const bytes = await readFile(await download.path());
+    expect(bytes.subarray(offset, offset + signature.length / 2).toString('hex')).toBe(signature);
+    await expect(exp).toBeHidden();
+  }
   await expect(page.getByRole('tab')).toHaveText(/dot @ .+% \(背景, RGB\/8\)$/);
+});
+
+test('把图片拖到打开对话框的标题也能导入', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
+  const dialog = page.getByRole('dialog', { name: '打开' });
+  await dialog.getByText('打开', { exact: true }).evaluate(
+    (title, bytes) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array(bytes)], '拖入.png', { type: 'image/png' }));
+      title.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    },
+    [...DOT_PNG],
+  );
+  await expect(page.getByRole('tab')).toHaveText(/^拖入 @ /);
+  await expect(dialog).toBeHidden();
+});
+
+test('受限 iframe 的导出预览允许右键另存为，确认保存后才清除未保存标记', async ({
+  page,
+  releaseUrl,
+}) => {
+  const host = new URL('embed-test', releaseUrl);
+  await page.route(host.href, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<iframe sandbox="allow-scripts allow-same-origin" src="${releaseUrl.href}" width="1000" height="700"></iframe>`,
+    }),
+  );
+  await page.goto(host.href);
+  const frame = page.frameLocator('iframe');
+  const fileMenu = frame.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true });
+  const newItem = frame.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ });
+  const exportItem = frame
+    .getByRole('menu', { name: '文件' })
+    .getByRole('menuitem', { name: /导出/ });
+  const dialog = frame.getByRole('dialog', { name: '导出（另存为）' });
+  const preview = dialog.getByRole('img', { name: '导出预览' });
+  const tab = frame.getByRole('tab');
+
+  await fileMenu.click();
+  await newItem.click();
+  await frame.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await frame.getByRole('button', { name: '创建新图层' }).click();
+  await expect(tab).toHaveText(/\*$/);
+
+  for (const action of ['取消', '已保存']) {
+    await fileMenu.click();
+    await exportItem.click();
+    await dialog.getByRole('button', { name: '确定' }).click();
+    await expect(preview).toBeVisible();
+    const allowsContextMenu = await preview.evaluate((img) =>
+      img.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    );
+    expect(allowsContextMenu).toBe(true);
+    await expect(tab).toHaveText(/\*$/);
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  await expect(tab).not.toHaveText(/\*$/);
 });

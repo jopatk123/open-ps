@@ -458,7 +458,7 @@ type CafResponse =
 - 导出：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
 - 下载：`URL.createObjectURL` + `<a download>`；若检测到失败（iframe sandbox 禁止下载），在导出对话框中显示结果图片并提示"右键另存为"。
 - 文档名：打开时取文件名（去扩展名）；导出默认文件名 = 文档名 + 扩展名。
-- v1 没有工程文件格式；`dirty` 在成功导出后清零。
+- v1 没有工程文件格式。导出记录来源文档的已编码修订。下载请求发出后更新保存状态，预览降级路径等待用户点击「已保存」。
 
 ## 12. UI 外壳（`src/ui/`）
 

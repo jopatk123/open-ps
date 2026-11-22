@@ -14,20 +14,25 @@ export function isEmbeddedFrame(): boolean {
  */
 export function triggerDownload(blob: Blob, filename: string): boolean {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return false;
-  const url = URL.createObjectURL(blob);
+  let url: string | undefined;
+  let anchor: HTMLAnchorElement | undefined;
   try {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.rel = 'noopener';
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    url = URL.createObjectURL(blob);
+    anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.rel = 'noopener';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
     return true;
   } catch {
     return false;
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 2_000);
+    anchor?.remove();
+    if (url) {
+      const objectUrl = url;
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 2_000);
+    }
   }
 }

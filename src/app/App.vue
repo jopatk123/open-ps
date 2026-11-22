@@ -40,12 +40,10 @@ const preventNav = (e: DragEvent) => e.preventDefault();
 
 const onDrop = (e: DragEvent) => {
   e.preventDefault();
-  if (ui.dialog && ui.dialog !== 'open') return;
+  if (ui.isModalOpen) return;
   const files = [...(e.dataTransfer?.files ?? [])];
   if (files.length === 0) return;
-  void workspace.openFiles(files).then((opened) => {
-    if (opened > 0 && ui.dialog === 'open') ui.closeDialog();
-  });
+  void workspace.openFiles(files);
 };
 
 const onBeforeUnload = (e: BeforeUnloadEvent) => {

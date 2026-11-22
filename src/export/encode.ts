@@ -30,7 +30,10 @@ export async function encodeDocument(
   const surface = flattenDocument(doc, opts.format);
   const type = EXPORT_MIME[opts.format];
   const quality = opts.format === 'png' ? undefined : encoderQuality(opts.quality);
-  return surfaceToBlob(surface, type, quality);
+  const blob = await surfaceToBlob(surface, type, quality);
+  // 不支持的格式可能被浏览器静默替换成 PNG。
+  if (blob.type !== type) throw new EncodeError();
+  return blob;
 }
 
 export async function surfaceToBlob(

@@ -39,7 +39,13 @@ function onPick(e: Event) {
 </script>
 
 <template>
-  <Dialog :title="T.title" :ok-disabled="busy" @ok="emit('close')" @cancel="emit('close')">
+  <Dialog
+    :title="T.title"
+    :ok-disabled="busy"
+    @ok="emit('close')"
+    @cancel="emit('close')"
+    @drop.prevent="onDrop"
+  >
     <div class="open-form">
       <div
         class="drop-zone"
@@ -47,7 +53,6 @@ function onPick(e: Event) {
         @dragenter.prevent="dragOver = true"
         @dragover.prevent="dragOver = true"
         @dragleave="dragOver = false"
-        @drop.prevent="onDrop"
       >
         <span>{{ T.dropHint }}</span>
         <button type="button" class="ps-btn" :disabled="busy" @click="picker?.click()">

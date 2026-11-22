@@ -42,6 +42,10 @@ export class History {
     return this.#revision !== this.#cleanRevision;
   }
 
+  get revision(): number {
+    return this.#revision;
+  }
+
   get undoCount(): number {
     return this.#undo.length;
   }
@@ -50,8 +54,8 @@ export class History {
     return bytesOf(this.#undo) + bytesOf(this.#redo);
   }
 
-  markClean(): void {
-    this.#cleanRevision = this.#revision;
+  markClean(revision = this.#revision): void {
+    this.#cleanRevision = revision;
   }
 
   execute(doc: Document, cmd: Command): void {

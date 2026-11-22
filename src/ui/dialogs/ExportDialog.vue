@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useUiStore } from '../../app/stores/ui';
-import { useWorkspaceStore } from '../../app/stores/workspace';
+import { useWorkspaceStore, type EncodedExport } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { formatByteSize } from '../../lib/format';
 import Dialog from './Dialog.vue';
@@ -18,27 +18,25 @@ type FormatId = (typeof FORMATS)[number]['id'];
 
 const workspace = useWorkspaceStore();
 const ui = useUiStore();
+const documentId = workspace.activeSummary?.id;
 const fileName = ref(workspace.activeSummary?.name ?? S.tabs.untitled(1));
 const format = ref<FormatId>('png');
 const quality = ref(90);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);
 
 const estimated = ref<string>(T.estimatedUnknown);
-const estimating = ref(false);
 const exporting = ref(false);
 const previewUrl = ref<string | null>(null);
-const showFallback = ref(false);
+const pendingSave = shallowRef<EncodedExport | null>(null);
+const fieldsDisabled = computed(() => exporting.value || pendingSave.value !== null);
+let disposed = false;
 let estimateSeq = 0;
 let estimateTimer: ReturnType<typeof setTimeout> | undefined;
-let cached: { key: string; blob: Blob } | null = null;
+let cached: { key: string; promise: Promise<EncodedExport> } | null = null;
 
 function clampQuality() {
   const q = Number(quality.value);
   quality.value = Number.isFinite(q) ? Math.max(0, Math.min(100, Math.round(q))) : 90;
-}
-
-function cacheKey() {
-  return `${format.value}:${current.value.lossy ? quality.value : 'lossless'}`;
 }
 
 function revokePreview() {
@@ -46,34 +44,38 @@ function revokePreview() {
   previewUrl.value = null;
 }
 
-async function encodeCurrent(): Promise<Blob> {
-  const key = cacheKey();
-  if (cached?.key === key) return cached.blob;
-  const blob = await workspace.encodeActive({
-    format: format.value,
-    quality: quality.value,
-  });
-  cached = { key, blob };
-  return blob;
+async function encodeCurrent(): Promise<EncodedExport> {
+  if (!documentId) throw new Error('no-document');
+  const revision = workspace.exportRevision(documentId);
+  if (revision === undefined) throw new Error('no-document');
+  const key = `${revision}:${format.value}:${current.value.lossy ? quality.value : 'lossless'}`;
+  if (cached?.key === key) return cached.promise;
+  const promise = workspace
+    .encodeForExport(documentId, {
+      format: format.value,
+      quality: quality.value,
+    })
+    .catch((error: unknown) => {
+      if (cached?.promise === promise) cached = null;
+      throw error;
+    });
+  cached = { key, promise };
+  return promise;
 }
 
 function scheduleEstimate() {
-  cached = null;
-  estimating.value = true;
   estimated.value = T.estimating;
   clearTimeout(estimateTimer);
   const seq = ++estimateSeq;
   estimateTimer = setTimeout(() => {
     void (async () => {
       try {
-        const blob = await encodeCurrent();
+        const { blob } = await encodeCurrent();
         if (seq !== estimateSeq) return;
         estimated.value = formatByteSize(blob.size);
       } catch {
         if (seq !== estimateSeq) return;
         estimated.value = T.estimatedUnknown;
-      } finally {
-        if (seq === estimateSeq) estimating.value = false;
       }
     })();
   }, 160);
@@ -83,30 +85,33 @@ watch([format, quality], scheduleEstimate, { immediate: true });
 
 async function submit() {
   if (exporting.value) return;
-  if (showFallback.value) {
+  if (pendingSave.value) {
+    workspace.confirmExport(pendingSave.value);
     emit('close');
     return;
   }
   exporting.value = true;
   try {
     clampQuality();
-    const blob = await encodeCurrent();
-    const result = workspace.exportBlob(blob, fileName.value, format.value);
-    if (result.fallback) {
-      revokePreview();
-      previewUrl.value = URL.createObjectURL(blob);
-      showFallback.value = true;
-    } else {
+    const name = fileName.value;
+    const file = await encodeCurrent();
+    if (disposed) return;
+    if (workspace.downloadExport(file, name)) {
+      workspace.confirmExport(file);
       emit('close');
+    } else {
+      previewUrl.value = URL.createObjectURL(file.blob);
+      pendingSave.value = file;
     }
   } catch {
-    ui.showToast(S.errors.exportFailed);
+    if (!disposed) ui.showToast(S.errors.exportFailed);
   } finally {
     exporting.value = false;
   }
 }
 
 onBeforeUnmount(() => {
+  disposed = true;
   clearTimeout(estimateTimer);
   estimateSeq += 1;
   revokePreview();
@@ -114,16 +119,33 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Dialog :title="T.title" :ok-disabled="exporting" @ok="submit" @cancel="emit('close')">
+  <Dialog
+    :title="T.title"
+    :ok-disabled="exporting"
+    :ok-text="pendingSave ? T.saved : S.dialogs.ok"
+    @ok="submit"
+    @cancel="emit('close')"
+  >
     <div class="ps-form export-form">
       <label class="ps-form-label" for="export-name">{{ T.fileName }}</label>
       <span class="ps-form-row">
-        <input id="export-name" v-model="fileName" class="ps-input name" type="text" />
+        <input
+          id="export-name"
+          v-model="fileName"
+          class="ps-input name"
+          type="text"
+          :disabled="fieldsDisabled"
+        />
         <span class="ext">{{ current.ext }}</span>
       </span>
 
       <label class="ps-form-label" for="export-format">{{ T.format }}</label>
-      <select id="export-format" v-model="format" class="ps-select format">
+      <select
+        id="export-format"
+        v-model="format"
+        class="ps-select format"
+        :disabled="fieldsDisabled"
+      >
         <option v-for="f in FORMATS" :key="f.id" :value="f.id">{{ f.label }}</option>
       </select>
 
@@ -136,7 +158,7 @@ onBeforeUnmount(() => {
           max="100"
           class="slider"
           :aria-label="T.quality"
-          :disabled="!current.lossy"
+          :disabled="fieldsDisabled || !current.lossy"
         />
         <input
           id="export-quality"
@@ -145,7 +167,7 @@ onBeforeUnmount(() => {
           type="number"
           min="0"
           max="100"
-          :disabled="!current.lossy"
+          :disabled="fieldsDisabled || !current.lossy"
           @change="clampQuality"
         />
       </span>
@@ -154,9 +176,9 @@ onBeforeUnmount(() => {
       <span>{{ estimated }}</span>
     </div>
     <p class="note">{{ T.note }}</p>
-    <div v-if="showFallback && previewUrl" class="fallback">
+    <div v-if="previewUrl" class="fallback">
       <p class="note">{{ T.saveAsHint }}</p>
-      <img class="preview" :src="previewUrl" :alt="T.preview" />
+      <img class="preview" :src="previewUrl" :alt="T.preview" @contextmenu.stop />
     </div>
   </Dialog>
 </template>

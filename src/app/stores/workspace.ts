@@ -58,6 +58,13 @@ export interface DocumentSummary {
 
 export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
 
+export interface EncodedExport {
+  documentId: DocumentId;
+  revision: number;
+  format: ExportFormat;
+  blob: Blob;
+}
+
 type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
 
 function opacity100(opacity: number): number {
@@ -230,17 +237,29 @@ export const useWorkspaceStore = defineStore('workspace', {
       return opened;
     },
 
-    async encodeActive(opts: { format: ExportFormat; quality: number }): Promise<Blob> {
-      const doc = this.activeDocument();
-      if (!doc) throw new Error('no-document');
-      return encodeDocument(doc, opts);
+    exportRevision(id: DocumentId): number | undefined {
+      return this.documents.get(id)?.history.revision;
     },
 
-    exportBlob(blob: Blob, fileName: string, format: ExportFormat): { fallback: boolean } {
-      const filename = exportFileName(fileName, format);
-      const downloaded = triggerDownload(blob, filename);
-      this.activeDocument()?.markClean();
-      return { fallback: isEmbeddedFrame() || !downloaded };
+    async encodeForExport(
+      id: DocumentId,
+      opts: { format: ExportFormat; quality: number },
+    ): Promise<EncodedExport> {
+      const doc = this.documents.get(id);
+      if (!doc) throw new Error('no-document');
+      const revision = doc.history.revision;
+      const blob = await encodeDocument(doc, opts);
+      return { documentId: id, revision, format: opts.format, blob };
+    },
+
+    /** 顶层窗口发出下载请求后可直接记录保存，嵌入环境仍需用户确认。 */
+    downloadExport(file: EncodedExport, name: string): boolean {
+      const dispatched = triggerDownload(file.blob, exportFileName(name, file.format));
+      return dispatched && !isEmbeddedFrame();
+    },
+
+    confirmExport(file: EncodedExport) {
+      this.documents.get(file.documentId)?.markClean(file.revision);
     },
 
     attachDocument(doc: Document) {

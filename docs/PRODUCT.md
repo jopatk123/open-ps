@@ -249,7 +249,7 @@ Chrome / Edge / Firefox 不允许网页拦截：`Ctrl+N`、`Ctrl+Shift+N`、`Ctr
 - 产物：`vite build` 输出的 `dist/` 打包为 `open-ps-<版本号>.zip`，`index.html` 位于 zip 根目录。
 - 所有资源路径为相对路径（`base: './'`），可部署在任意子路径。
 - 零外部请求：不加载 CDN、字体、统计脚本；Worker 与图标都打进包内。
-- 以 iframe 嵌入时：键盘快捷键需要先点击画面获得焦点；导出先尝试 `<a download>`，若检测到嵌入环境或下载调用失败，对话框内显示结果图并提示「右键另存为」。
+- 以 iframe 嵌入时：键盘快捷键需要先点击画面获得焦点；导出先尝试 `<a download>`。嵌入环境或下载调用失败时，对话框内显示可右键另存为的结果图。用户点击「已保存」后清除对应导出修订的未保存标记。
 - 包体目标：首屏 JS + CSS（gzip 后）< 300KB，不含 Worker。
 - CI 用 Chromium 和 Firefox 从子路径加载解压后的 ZIP，检查首屏资源可加载、无外部请求，首屏 JS 和 CSS 合计 gzip 体积小于 300,000 字节，且入口 `index.html` 未压缩体积 ≤ 1,048,576 字节（Toy 硬限制）。
 
