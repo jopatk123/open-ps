@@ -197,11 +197,11 @@ function fillPolygonMask(docW: number, docH: number, points: readonly Point[]): 
       const a = points[i]!;
       const b = points[(i + 1) % n]!;
       if (a.y === b.y) continue;
-      const aAbove = a.y > sy;
-      const bAbove = b.y > sy;
-      if (aAbove === bAbove) continue;
-      const t = (sy - a.y) / (b.y - a.y);
-      xs.push(a.x + t * (b.x - a.x));
+      const ascending = a.y < b.y;
+      const low = ascending ? a : b;
+      const high = ascending ? b : a;
+      if (sy < low.y || sy >= high.y) continue;
+      xs.push(low.x + ((sy - low.y) * (high.x - low.x)) / (high.y - low.y));
     }
     if (xs.length < 2) continue;
     xs.sort((p, q) => p - q);

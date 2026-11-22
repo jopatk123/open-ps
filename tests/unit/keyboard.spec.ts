@@ -42,6 +42,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
 describe('全局键盘分发', () => {
   let blocked = false;
   let isMac = false;
+  let hasSelection = false;
   const setTool = vi.fn();
   const resetForeground = vi.fn();
   const setSpaceDown = vi.fn();
@@ -58,24 +59,26 @@ describe('全局键盘分发', () => {
   beforeEach(() => {
     blocked = false;
     isMac = false;
+    hasSelection = false;
     setTool.mockReset();
     resetForeground.mockReset();
     runCommand.mockReset();
     setSpaceDown.mockReset();
     handleToolKey.mockReset();
     handleToolKey.mockReturnValue(false);
-    handler = (e) =>
-      createKeyDownHandler({
-        commands: COMMANDS,
-        isMac,
-        getContext: () => context(),
-        isBlocked: () => blocked,
-        runCommand,
-        setTool,
-        resetForeground,
-        setSpaceDown,
-        handleToolKey,
-      })(e);
+    handler = createKeyDownHandler({
+      commands: COMMANDS,
+      get isMac() {
+        return isMac;
+      },
+      getContext: () => context({ hasSelection }),
+      isBlocked: () => blocked,
+      runCommand,
+      setTool,
+      resetForeground,
+      setSpaceDown,
+      handleToolKey,
+    });
     document.addEventListener('keydown', handler);
   });
 
@@ -164,21 +167,17 @@ describe('全局键盘分发', () => {
   });
 
   it('钢笔未处理 Backspace 时仍可清除选区', () => {
-    handleToolKey.mockReturnValue(false);
-    document.removeEventListener('keydown', handler);
-    handler = (e) =>
-      createKeyDownHandler({
-        commands: COMMANDS,
-        isMac,
-        getContext: () => context({ hasSelection: true }),
-        isBlocked: () => blocked,
-        runCommand,
-        setTool,
-        resetForeground,
-        setSpaceDown,
-        handleToolKey,
-      })(e);
-    document.addEventListener('keydown', handler);
+    hasSelection = true;
+    press('Backspace');
+    expect(runCommand.mock.calls[0]?.[0].id).toBe('edit.clear');
+  });
+
+  it('删完锚点后的 Backspace 重复事件不会执行清除命令', () => {
+    hasSelection = true;
+    handleToolKey.mockReturnValueOnce(true);
+    press('Backspace');
+    expect(press('Backspace', { repeat: true }).defaultPrevented).toBe(true);
+    expect(runCommand).not.toHaveBeenCalled();
     press('Backspace');
     expect(runCommand.mock.calls[0]?.[0].id).toBe('edit.clear');
   });

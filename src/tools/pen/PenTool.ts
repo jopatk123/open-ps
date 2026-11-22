@@ -66,10 +66,7 @@ export class PenTool implements Tool {
     );
     this.#reset();
     ctx.setToolSession(false);
-    if (!next.isEmpty()) {
-      const combined = combineSelection(ctx.doc.selection, next, mode);
-      ctx.commitSelection(combined, combined ? mode : 'deselect');
-    }
+    ctx.commitSelection(combineSelection(ctx.doc.selection, next, mode), mode);
     ctx.requestOverlay();
     return true;
   }
@@ -124,12 +121,8 @@ export class PenTool implements Tool {
     g.lineWidth = 1;
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    strokePoly(g, pts, closing);
-    if (!this.#closed && hover && pts.length > 0) {
-      const last = pts[pts.length - 1]!;
-      const rubber = closing ? pts[0]! : hover;
-      strokeSegment(g, last, rubber);
-    }
+    const preview = !closing && hover ? [...pts, hover] : pts;
+    strokePoly(g, preview, closing);
     g.fillStyle = '#ffffff';
     g.strokeStyle = '#000000';
     g.setLineDash([]);
@@ -178,13 +171,6 @@ function strokePoly(g: CanvasRenderingContext2D, pts: Point[], closed: boolean):
   g.moveTo(pts[0]!.x, pts[0]!.y);
   for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]!.x, pts[i]!.y);
   if (closed && pts.length >= 2) g.closePath();
-  dashStroke(g);
-}
-
-function strokeSegment(g: CanvasRenderingContext2D, a: Point, b: Point): void {
-  g.beginPath();
-  g.moveTo(a.x, a.y);
-  g.lineTo(b.x, b.y);
   dashStroke(g);
 }
 

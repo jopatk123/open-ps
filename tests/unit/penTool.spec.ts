@@ -37,6 +37,16 @@ describe('多边形选区', () => {
       ]).isEmpty(),
     ).toBe(true);
   });
+
+  it('斜向共线的锚点不会留下落在边上的像素', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+      { x: 11, y: 11 },
+    ];
+    expect(Selection.fromPolygon(12, 12, points).isEmpty()).toBe(true);
+    expect(Selection.fromPolygon(12, 12, points.reverse()).isEmpty()).toBe(true);
+  });
 });
 
 describe('钢笔工具', () => {
@@ -92,7 +102,7 @@ describe('钢笔工具', () => {
     expect(d.selection?.contains(12, 12)).toBe(true);
   });
 
-  it('Ctrl+Enter 与按钮提交均为替换', () => {
+  it('Ctrl+Enter 按替换模式建立选区', () => {
     const d = doc();
     d.selection = Selection.fromRect(20, 20, { x: 0, y: 0, width: 6, height: 6 });
     const ctx = toolContext(d);
@@ -108,6 +118,23 @@ describe('钢笔工具', () => {
     ).toBe(true);
     expect(d.selection?.contains(1, 1)).toBe(false);
     expect(d.selection?.contains(12, 4)).toBe(true);
+  });
+
+  it('交叉模式用画布外路径提交时清除原选区，可撤销', () => {
+    const d = doc();
+    const original = Selection.fromRect(20, 20, { x: 0, y: 0, width: 6, height: 6 });
+    d.selection = original;
+    const ctx = toolContext(d);
+    const tool = new PenTool();
+    tool.pointerDown(pointer(-12, -12), ctx);
+    tool.pointerDown(pointer(-2, -12), ctx);
+    tool.pointerDown(pointer(-12, -2), ctx);
+    expect(
+      tool.keyDown({ code: 'Enter', shiftKey: true, altKey: true } as KeyboardEvent, ctx),
+    ).toBe(true);
+    expect(d.selection).toBeNull();
+    d.undo();
+    expect(d.selection).toBe(original);
   });
 
   it('切换文档时丢弃未完成路径', () => {

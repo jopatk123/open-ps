@@ -178,6 +178,12 @@ export class ToolManager {
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
+    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    if (enter && (e.altKey || e.ctrlKey || e.metaKey)) {
+      if (this.#transform || (this.#active.id !== 'pen' && this.#active.id !== 'text')) {
+        return false;
+      }
+    }
     if (this.#transform) {
       const handled = this.#transform.keyDown(e, ctx);
       if (this.#transform.closed) this.#transform = null;
@@ -185,9 +191,7 @@ export class ToolManager {
       return handled;
     }
     const handled = this.#active.keyDown?.(e, ctx) ?? false;
-    if (handled && (this.#active instanceof CropTool || this.#active instanceof PenTool)) {
-      this.#dropPointer();
-    }
+    if (handled && this.#active instanceof CropTool) this.#dropPointer();
     return handled;
   }
 

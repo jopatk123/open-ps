@@ -52,17 +52,21 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；空格抓手；无修饰键字母 → 切换工具；`D` → 前景色复位。
  */
 export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
+  let toolHandledBackspace = false;
+
   return (e) => {
+    const backspace = e.code === 'Backspace';
+    if (backspace && !e.repeat) toolHandledBackspace = false;
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (deps.isBlocked()) return;
+    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    const primaryModifier = e.ctrlKey || e.metaKey;
+    const ctrlEnter = enter && primaryModifier && !e.altKey && !e.shiftKey;
     if (isEditableTarget(e.target)) {
-      const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
-      const commit = enter && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-      if ((e.code === 'Escape' || commit) && deps.handleToolKey?.(e)) e.preventDefault();
+      if ((e.code === 'Escape' || ctrlEnter) && deps.handleToolKey?.(e)) e.preventDefault();
       return;
     }
 
-    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
     const modeKey = enter || e.code === 'Escape';
     if (
       enter &&
@@ -72,27 +76,20 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       return;
     }
 
-    if (modeKey && !e.ctrlKey && !e.metaKey && !e.altKey && deps.handleToolKey?.(e)) {
+    const modeShortcut =
+      ctrlEnter || (!primaryModifier && (enter || (e.code === 'Escape' && !e.altKey)));
+    if (modeShortcut && deps.handleToolKey?.(e)) {
       e.preventDefault();
       return;
     }
 
-    const ctrlEnter = enter && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-    if (ctrlEnter && deps.handleToolKey?.(e)) {
-      e.preventDefault();
-      return;
-    }
-
-    if (
-      e.code === 'Backspace' &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      !e.shiftKey &&
-      deps.handleToolKey?.(e)
-    ) {
-      e.preventDefault();
-      return;
+    if (backspace && !primaryModifier && !e.altKey && !e.shiftKey) {
+      // 锚点删完后，同一次长按仍归工具处理，避免落到清除像素命令。
+      if (deps.handleToolKey?.(e)) toolHandledBackspace = true;
+      if (toolHandledBackspace) {
+        e.preventDefault();
+        return;
+      }
     }
 
     for (const c of deps.commands) {

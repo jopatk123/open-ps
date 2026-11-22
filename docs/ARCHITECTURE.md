@@ -331,10 +331,9 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
 
 - `ctrl` 在 macOS 上自动匹配 `metaKey`；菜单显示按 CS5 顺序 `Shift+Alt+Ctrl+键`。
 - 键盘分发顺序：
-  1. `event.isComposing` 或焦点在 `input` / `textarea` / `contenteditable` → 只处理 `Esc`、`Enter`（以及文字工具的 `Ctrl+Enter`）。
-  2. 有模态对话框 → 交给对话框（`Enter` 确定 / `Esc` 取消）。
-  3. 有进行中的模式（裁剪、自由变换、钢笔、文字编辑）→ 先交给该模式（`Enter` / `Esc` / `Backspace`）。
-     焦点在按钮等可激活控件时，`Enter` 交给该控件。
+  1. 输入法组字时跳过全局快捷键。有模态对话框或菜单打开时，按键交给对应控件。
+  2. 焦点在可编辑控件时，仅将 `Esc` 与 `Ctrl+Enter` / `⌘+Enter` 交给当前工具判断。焦点在按钮等可激活控件时，`Enter` 交给该控件。
+  3. 裁剪、自由变换、钢笔和文字编辑模式优先处理各自的提交、取消快捷键。钢笔支持以 `Shift` / `Alt` 修饰 `Enter` 来合并选区。钢笔接管 `Backspace` 后，同一次长按始终跳过清除像素命令。
   4. 匹配命令注册表（带修饰键的组合）。
   5. 当前工具的按键（`[`、`]`、方向键…）。
   6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。

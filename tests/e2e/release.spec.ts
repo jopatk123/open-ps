@@ -105,7 +105,7 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await expect(layers.getByRole('option')).toHaveText(['背景']);
 });
 
-test('钢笔折线可转为选区', async ({ page, releaseUrl }) => {
+test('钢笔折线可用选项栏和快捷键建立及合并选区', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
@@ -121,17 +121,88 @@ test('钢笔折线可转为选区', async ({ page, releaseUrl }) => {
   const box = (await canvas.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
-  await page.mouse.click(x, y);
-  await page.mouse.click(x + 90, y);
-  await page.mouse.click(x, y + 90);
+  const drawTriangle = async (offset = 0) => {
+    await page.mouse.click(x + offset, y);
+    await page.mouse.click(x + offset + 90, y);
+    await page.mouse.click(x + offset, y + 90);
+    await expect(makeSel).toBeEnabled();
+  };
+  const selectMenu = page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true });
+  const deselect = page.getByRole('menu', { name: '选择' }).getByRole('menuitem', {
+    name: /取消选择/,
+  });
+  const expectSelection = async (exists: boolean) => {
+    await selectMenu.click();
+    await expect(deselect).toHaveAttribute('aria-disabled', String(!exists));
+    await page.keyboard.press('Escape');
+  };
+
+  await drawTriangle();
+  await makeSel.click();
+  await expect(makeSel).toBeDisabled();
+  await expectSelection(true);
+
+  await drawTriangle();
+  await page.keyboard.press('Alt+Enter');
+  await expect(makeSel).toBeDisabled();
+  await expectSelection(false);
+
+  await drawTriangle();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(makeSel).toBeDisabled();
+  await expectSelection(true);
+
+  await drawTriangle(-120);
+  await page.keyboard.press('Shift+Alt+Enter');
+  await expect(makeSel).toBeDisabled();
+  await expectSelection(false);
+
+  await drawTriangle();
+  await page.keyboard.press('Enter');
+  await expect(makeSel).toBeDisabled();
+  await expectSelection(true);
+});
+
+test('长按 Backspace 删完钢笔锚点后保留选区内的像素', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('p');
+  const host = page.getByLabel('画布');
+  const box = (await host.boundingBox())!;
+  const x = Math.floor(box.width / 2);
+  const y = Math.floor(box.height / 2);
+  await page.mouse.click(box.x + x - 20, box.y + y - 20);
+  await page.mouse.click(box.x + x + 80, box.y + y - 20);
+  await page.mouse.click(box.x + x - 20, box.y + y + 80);
+  const makeSel = page.getByRole('button', { name: '建立选区' });
   await expect(makeSel).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect(makeSel).toBeDisabled();
-  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: '智能填充' })).not.toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+
+  const pixel = () =>
+    host
+      .locator('canvas.screen')
+      .evaluate(
+        (canvas: HTMLCanvasElement, { x, y }) =>
+          Array.from(
+            canvas.getContext('2d')!.getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1)
+              .data,
+          ),
+        { x, y },
+      );
+  const white = [255, 255, 255, 255];
+  await expect.poll(pixel).toEqual(white);
+  await page.mouse.click(box.x + x, box.y + y);
+  await page.keyboard.down('Backspace');
+  await page.keyboard.down('Backspace');
+  await page.keyboard.up('Backspace');
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  expect(await pixel()).toEqual(white);
+
+  await page.keyboard.press('Backspace');
+  await expect.poll(pixel).not.toEqual(white);
 });
 
 test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => {
