@@ -322,6 +322,42 @@ test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async
   await expect.poll(center).toEqual([255, 255, 255, 255]);
 });
 
+test('发布包在大图上通过 Worker 建立选区和填充', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('2100');
+  await dialog.locator('#new-height').fill('2000');
+  await dialog.getByRole('button', { name: '确定' }).click();
+
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const clickCenter = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const pixels = (layer: 'overlay' | 'screen') =>
+    host.locator(`canvas.${layer}`).evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext('2d')!;
+      if (canvas.classList.contains('overlay')) {
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((value) => value > 0);
+      }
+      return Array.from(
+        ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data,
+      );
+    });
+
+  await page.keyboard.press('w');
+  const worker = page.waitForEvent('worker');
+  await clickCenter();
+  await worker;
+  await expect.poll(() => pixels('overlay')).toBe(true);
+
+  await page.keyboard.press('g');
+  await clickCenter();
+  await expect.poll(() => pixels('screen')).toEqual([0, 0, 0, 255]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => pixels('screen')).toEqual([255, 255, 255, 255]);
+});
+
 test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

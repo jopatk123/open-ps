@@ -13,16 +13,24 @@ export class Selection {
   readonly height: number;
   readonly mask: Uint8Array;
   readonly bounds: Rect;
+  readonly isRectangular: boolean;
 
-  private constructor(width: number, height: number, mask: Uint8Array, bounds: Rect) {
+  private constructor(
+    width: number,
+    height: number,
+    mask: Uint8Array,
+    bounds: Rect,
+    isRectangular: boolean,
+  ) {
     this.width = width;
     this.height = height;
     this.mask = mask;
     this.bounds = bounds;
+    this.isRectangular = isRectangular;
   }
 
   static empty(docW: number, docH: number): Selection {
-    return new Selection(docW, docH, new Uint8Array(docW * docH), EMPTY);
+    return new Selection(docW, docH, new Uint8Array(docW * docH), EMPTY, false);
   }
 
   static fromRect(docW: number, docH: number, rect: Rect): Selection {
@@ -35,14 +43,16 @@ export class Selection {
     if (x1 <= x0 || y1 <= y0) return Selection.empty(docW, docH);
     const mask = new Uint8Array(docW * docH);
     for (let y = y0; y < y1; y++) mask.fill(255, y * docW + x0, y * docW + x1);
-    return new Selection(docW, docH, mask, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+    const bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    return new Selection(docW, docH, mask, bounds, true);
   }
 
   static fromMask(docW: number, docH: number, mask: Uint8Array): Selection {
     if (mask.length !== docW * docH) {
       throw new Error('选区 mask 尺寸必须等于文档宽高');
     }
-    return new Selection(docW, docH, mask, computeBounds(mask, docW, docH));
+    const { bounds, isRectangular } = measureMask(mask, docW, docH);
+    return new Selection(docW, docH, mask, bounds, isRectangular);
   }
 
   isEmpty(): boolean {
@@ -134,21 +144,28 @@ export function normalizeRect(rect: Rect): Rect {
   return { x, y, width: Math.abs(rect.width), height: Math.abs(rect.height) };
 }
 
-function computeBounds(mask: Uint8Array, w: number, h: number): Rect {
+function measureMask(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+): { bounds: Rect; isRectangular: boolean } {
   let minX = w;
   let minY = h;
   let maxX = -1;
   let maxY = -1;
+  let count = 0;
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
       if (!mask[row + x]) continue;
+      count++;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
   }
-  if (maxX < 0) return EMPTY;
-  return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+  if (count === 0) return { bounds: EMPTY, isRectangular: false };
+  const bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+  return { bounds, isRectangular: count === bounds.width * bounds.height };
 }

@@ -29,6 +29,7 @@ describe('Selection', () => {
     const sel = rectSel(20, 12, 1, 1, 10, 6);
     const edges = [1, 1, 11, 1, 1, 7, 11, 7, 1, 1, 1, 7, 11, 1, 11, 7];
     expect([...selectionOutline(sel)]).toEqual(edges);
+    expect([...selectionOutline(Selection.fromMask(20, 12, sel.mask))]).toEqual(edges);
     expect([...selectionOutline(sel.invert())]).toEqual([
       0, 0, 20, 0, 1, 1, 11, 1, 1, 7, 11, 7, 0, 12, 20, 12, 0, 0, 0, 12, 1, 1, 1, 7, 11, 1, 11, 7,
       20, 0, 20, 12,

@@ -60,4 +60,12 @@ describe('魔棒工具', () => {
     expect(d.selection).toBeNull();
     expect(d.history.canUndo).toBe(false);
   });
+
+  it('图层偏移后将命中区域裁剪到文档内', () => {
+    const d = blobDoc();
+    d.activeLayer!.x = -2;
+    d.activeLayer!.y = 2;
+    new MagicWandTool().pointerDown(pointer(0.5, 3.5), toolContext(d));
+    expect(d.selection?.bounds).toEqual({ x: 0, y: 3, width: 1, height: 2 });
+  });
 });

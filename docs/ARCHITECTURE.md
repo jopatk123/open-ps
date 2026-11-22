@@ -395,6 +395,8 @@ interface ToolContext {
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` → `Selection.fromPolygon`（离屏 canvas `fill()` 后读 alpha 转 mask）→ `combine`。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架；笔尖内容来自"按下时当前图层的快照"偏移取样（避免自我复制反馈）；`对齐` 决定偏移是否跨笔触保持。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
+
+大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面；新建为 `AddLayerCommand`，再编辑为 `SetLayerPropsCommand`（含新旧 surface 与 text）。 |
 | 自由变换 | `transform/` 维护仿射矩阵（平移、等比/非等比缩放、旋转），overlay 画 8 手柄 + 旋转区；预览用 `setTransform`；提交时以 `imageSmoothingQuality = 'high'` 一次性重采样到新表面 → `ReplaceSurfaceCommand`。有选区时与移动工具一样先抬起像素。 |
 
@@ -406,7 +408,7 @@ interface ToolContext {
 - 消息全部带 `jobId`；像素以 `ArrayBuffer` **transfer**（不拷贝）传递；返回同样 transfer 回来。
 - 进度消息 `{ type: 'progress', jobId, value: 0..1 }`；主线程用统一的进度对话框显示（`app/stores/ui`）。
 - 取消：主线程直接 `worker.terminate()` 并在下次需要时重建。算法不需要支持协作式取消。
-- 只发送**需要的区域**：选区包围盒（加边距）与图层表面的交集，而不是整张图。
+- 局部滤镜只发送需要的区域，即选区包围盒（加边距）与图层表面的交集。洪水填充需读取整个目标图层，因为连通路径可能经过选区外。
 - Worker 内只用纯函数，不触 DOM；`filters/*.ts` 的同一份函数在单元测试中直接调用。
 - 打包：使用 Vite 的 `new Worker(new URL('./x.worker.ts', import.meta.url), { type: 'module' })`。若 Toy 环境不允许 module Worker 或跨源加载 Worker，改用 `?worker&inline`（Blob URL）作为构建开关，业务代码不变。
 

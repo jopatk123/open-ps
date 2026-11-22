@@ -61,6 +61,7 @@ export interface ToolContext {
   setLivePaint(paint: LivePaint | null): void;
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
+  reportFloodFillError(): void;
   historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill'): string;
 }
 

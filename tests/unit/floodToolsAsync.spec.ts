@@ -1,0 +1,121 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { Selection } from '../../src/document/Selection';
+import { runFloodFill } from '../../src/filters/client';
+import { FillTool } from '../../src/tools/fill/FillTool';
+import { MagicWandTool } from '../../src/tools/magicWand/MagicWandTool';
+import { ToolManager } from '../../src/tools/ToolManager';
+import { pointer, toolContext } from './toolContext';
+
+vi.mock('../../src/filters/client');
+
+function pendingMask() {
+  let resolve!: (mask: Uint8Array) => void;
+  const promise = new Promise<Uint8Array>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe.each([
+  { name: '填充', FloodTool: FillTool },
+  { name: '魔棒', FloodTool: MagicWandTool },
+])('$name 异步任务', ({ FloodTool }) => {
+  function setup() {
+    const doc = createDocument({
+      name: 't',
+      width: 2,
+      height: 2,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const tool = new FloodTool();
+    const ctx = toolContext(doc);
+    return { doc, tool, ctx };
+  }
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([
+    [
+      '目标图层像素变更',
+      ({ doc }: ReturnType<typeof setup>) => {
+        doc.notifyPixels(doc.activeLayer!.id, { x: 0, y: 0, width: 1, height: 1 });
+      },
+    ],
+    [
+      '选区变更',
+      ({ ctx }: ReturnType<typeof setup>) => {
+        ctx.commitSelection(
+          Selection.fromRect(2, 2, { x: 1, y: 1, width: 1, height: 1 }),
+          'replace',
+        );
+      },
+    ],
+  ])('%s后丢弃旧结果', async (_, change) => {
+    const pending = pendingMask();
+    vi.mocked(runFloodFill).mockReturnValue(pending.promise);
+    const { doc, tool, ctx } = setup();
+    tool.pointerDown(pointer(0, 0), ctx);
+    expect(tool.busy()).toBe(true);
+
+    change({ doc, tool, ctx });
+    const revision = doc.history.revision;
+    expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
+    pending.resolve(new Uint8Array(4).fill(255));
+    await pending.promise;
+    expect(doc.history.revision).toBe(revision);
+    expect(tool.busy()).toBe(false);
+  });
+
+  it('切换工具后取消 Worker，并允许重新发起任务', async () => {
+    const pending = pendingMask();
+    vi.mocked(runFloodFill).mockReturnValueOnce(pending.promise);
+    vi.mocked(runFloodFill).mockReturnValueOnce(new Uint8Array(4).fill(255));
+    const { doc, tool, ctx } = setup();
+    tool.pointerDown(pointer(0, 0), ctx);
+    tool.deactivate();
+    expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
+    pending.resolve(new Uint8Array(4).fill(255));
+    await pending.promise;
+    expect(doc.history.canUndo).toBe(false);
+
+    tool.pointerDown(pointer(0, 0), ctx);
+    expect(doc.history.undoCount).toBe(1);
+  });
+
+  it('Worker 失败时提示并释放工具', async () => {
+    const failure = new Error('Worker 启动失败');
+    const pending = Promise.reject(failure);
+    vi.mocked(runFloodFill).mockReturnValue(pending);
+    const { doc, tool, ctx } = setup();
+    const reportError = vi.spyOn(ctx, 'reportFloodFillError');
+    tool.pointerDown(pointer(0, 0), ctx);
+    await expect(pending).rejects.toBe(failure);
+    expect(reportError).toHaveBeenCalledOnce();
+    expect(tool.busy()).toBe(false);
+    expect(doc.history.canUndo).toBe(false);
+  });
+
+  it('等待 Worker 时仍可用空格拖动画布', async () => {
+    const pending = pendingMask();
+    vi.mocked(runFloodFill).mockReturnValue(pending.promise);
+    const { tool, ctx } = setup();
+    const manager = new ToolManager();
+    manager.setActive(tool.id, ctx);
+    const panBy = vi.spyOn(ctx, 'panBy');
+    manager.pointerDown(1, pointer(0, 0), ctx);
+    manager.pointerUp(1, pointer(0, 0), ctx);
+
+    ctx.spaceDown = true;
+    expect(manager.pointerDown(1, pointer(0, 0), ctx)).toBe(true);
+    manager.pointerMove(1, pointer(3, 4), ctx);
+    manager.pointerUp(1, pointer(3, 4), ctx);
+    expect(panBy).toHaveBeenCalledWith(3, 4);
+
+    pending.resolve(new Uint8Array(4).fill(255));
+    await pending.promise;
+    expect(ctx.doc.history.undoCount).toBe(1);
+  });
+});

@@ -236,6 +236,7 @@ export const S = {
     unsupportedFile: (name: string) => `无法打开「${name}」：不支持的文件格式。`,
     decodeFailed: (name: string) => `无法打开「${name}」：图片无法解码。`,
     exportFailed: '导出失败，请换一种格式重试。',
+    floodFillFailed: '无法完成颜色选取或填充，请重试。',
   },
 } as const;
 

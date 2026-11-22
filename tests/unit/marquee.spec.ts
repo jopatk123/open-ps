@@ -58,6 +58,7 @@ function ctxOf(d: Document, space = false): ToolContext {
       return null;
     },
     adjustBrush() {},
+    reportFloodFillError() {},
     historyLabel(kind) {
       return S.history[kind];
     },

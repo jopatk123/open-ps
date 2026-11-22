@@ -16,27 +16,28 @@ function inBrowserCanvas(): boolean {
 
 function getWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL('./filters.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = (event: MessageEvent<FilterResponse>) => {
+  const instance = new Worker(new URL('./filters.worker.ts', import.meta.url), { type: 'module' });
+  instance.onmessage = (event: MessageEvent<FilterResponse>) => {
+    if (worker !== instance) return;
     const msg = event.data;
     if (msg.type === 'progress') return;
     const job = pending.get(msg.jobId);
     if (!job) return;
-    pending.delete(msg.jobId);
     if (msg.type === 'error') job.reject(new Error(msg.message));
     else job.resolve(new Uint8Array(msg.mask ?? new ArrayBuffer(0)));
   };
-  worker.onerror = (event) => {
+  instance.onerror = (event) => {
+    if (worker !== instance) return;
     const err = new Error(event.message || '滤镜 Worker 失败');
     failAll(err);
     resetWorker();
   };
-  return worker;
+  worker = instance;
+  return instance;
 }
 
 function failAll(err: Error): void {
   for (const job of pending.values()) job.reject(err);
-  pending.clear();
 }
 
 function resetWorker(): void {
@@ -44,14 +45,10 @@ function resetWorker(): void {
   worker = null;
 }
 
-export function cancelFilterJobs(): void {
-  if (!worker && pending.size === 0) return;
-  failAll(new Error('cancelled'));
-  resetWorker();
-}
+type FloodFillSnapshot = FloodFillInput & { data: Uint8ClampedArray<ArrayBuffer> };
 
-function floodFillOnWorker(input: FloodFillInput): Promise<Uint8Array> {
-  const pixels = copyBuffer(input.data);
+function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promise<Uint8Array> {
+  const pixels = input.data.buffer;
   const jobId = nextJob++;
   const request: FilterRequest = {
     type: 'floodFill',
@@ -65,18 +62,43 @@ function floodFillOnWorker(input: FloodFillInput): Promise<Uint8Array> {
     contiguous: input.contiguous,
   };
   return new Promise((resolve, reject) => {
-    pending.set(jobId, { resolve, reject });
-    getWorker().postMessage(request, [pixels]);
+    signal.throwIfAborted();
+    const cleanup = () => {
+      pending.delete(jobId);
+      signal.removeEventListener('abort', abort);
+    };
+    const abort = () => {
+      cleanup();
+      if (pending.size === 0) resetWorker();
+      reject(signal.reason);
+    };
+    pending.set(jobId, {
+      resolve: (mask) => {
+        cleanup();
+        resolve(mask);
+      },
+      reject: (error) => {
+        cleanup();
+        reject(error);
+      },
+    });
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      getWorker().postMessage(request, [pixels]);
+    } catch (error) {
+      cleanup();
+      if (pending.size === 0) resetWorker();
+      reject(error);
+    }
   });
 }
 
-function copyBuffer(data: Uint8ClampedArray | Uint8Array): ArrayBuffer {
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-}
-
-/** 小图同步；大图且浏览器可用 Worker 时 offload。 */
-export function runFloodFill(input: FloodFillInput): Uint8Array | Promise<Uint8Array> {
+/** 小图同步；大图把 readPixels 刚生成的完整缓冲区转移给 Worker。 */
+export function runFloodFill(
+  input: FloodFillSnapshot,
+  signal: AbortSignal,
+): Uint8Array | Promise<Uint8Array> {
   const count = input.width * input.height;
   if (!shouldOffloadFloodFill(count) || !inBrowserCanvas()) return floodFillMask(input);
-  return floodFillOnWorker(input);
+  return floodFillOnWorker(input, signal);
 }

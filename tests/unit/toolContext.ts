@@ -42,6 +42,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
       return null;
     },
     adjustBrush() {},
+    reportFloodFillError() {},
     historyLabel(kind) {
       return S.history[kind];
     },

@@ -598,6 +598,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         },
         sampleColor: (x, y) => this.sampleColor(x, y),
         adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
+        reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),
         historyLabel: (kind) => S.history[kind],
       };
     },

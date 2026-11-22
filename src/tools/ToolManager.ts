@@ -65,12 +65,13 @@ export class ToolManager {
   }
 
   pointerDown(pointerId: number, e: ToolPointerEvent, ctx: ToolContext): boolean {
-    if (this.#pointerId !== null || this.#active.busy()) return false;
+    if (this.#pointerId !== null) return false;
     if (ctx.spaceDown) {
       this.#pan = { x: e.screen.x, y: e.screen.y };
       this.#pointerId = pointerId;
       return true;
     }
+    if (this.#active.busy()) return false;
     if (this.#usingEyedropper(e.alt)) {
       this.#eye = true;
       this.#eyedropper.pointerDown?.(e, ctx);

@@ -9,7 +9,12 @@ export function selectionOutline(sel: Selection): Float32Array {
   const hit = cache.get(sel);
   if (hit) return hit;
   const segs: number[] = [];
-  if (!sel.isEmpty()) {
+  if (sel.isRectangular) {
+    const { x, y, width, height } = sel.bounds;
+    const right = x + width;
+    const bottom = y + height;
+    segs.push(x, y, right, y, x, bottom, right, bottom, x, y, x, bottom, right, y, right, bottom);
+  } else if (!sel.isEmpty()) {
     appendBoundaryRuns(sel, segs, true);
     appendBoundaryRuns(sel, segs, false);
   }
