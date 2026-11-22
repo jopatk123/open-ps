@@ -18,7 +18,7 @@ export function makeLevel(image: FillImage): Level {
   return { ...image, holes };
 }
 
-export function reduce(image: FillImage, scale: number): FillImage {
+export function reduce(image: FillImage, scale: number, holeIf: 'any' | 'all' = 'any'): FillImage {
   const width = Math.ceil(image.width / scale);
   const height = Math.ceil(image.height / scale);
   const pixels = new Uint8ClampedArray(width * height * 4);
@@ -37,7 +37,7 @@ export function reduce(image: FillImage, scale: number): FillImage {
         for (let sx = x * scale; sx < xEnd; sx++) {
           const p = sy * image.width + sx;
           if (image.mask[p]) {
-            mask[i] = 1;
+            if (holeIf === 'any') mask[i] = 1;
             continue;
           }
           const offset = p * 4;
@@ -49,6 +49,7 @@ export function reduce(image: FillImage, scale: number): FillImage {
           b += image.pixels[offset + 2]! * a;
         }
       }
+      if (holeIf === 'all' && !count) mask[i] = 1;
       if (!count) continue;
       pixels[i * 4 + 3] = alpha / count;
       if (!alpha) continue;

@@ -41,6 +41,10 @@ const keyDeps = {
 const dispatchKeydown = createKeyDownHandler(keyDeps);
 function onKeydown(e: KeyboardEvent) {
   if (e.code === 'Escape' && !e.isComposing && !keyDeps.isBlocked() && caf.job) {
+    if (keyDeps.handleToolKey(e)) {
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
     caf.cancel();
     return;

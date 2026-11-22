@@ -31,11 +31,12 @@ function restoreDetail(
       const t = fx - x0;
       const u = fy - y0;
       const target = Math.floor(y / scale) * coarseWidth + Math.floor(x / scale);
-      const match = matches[target]!;
-      const sx = x + ((match % coarseWidth) - (target % coarseWidth)) * scale;
-      const sy = y + (((match / coarseWidth) | 0) - ((target / coarseWidth) | 0)) * scale;
+      const matched = level.mask[target] ? matches[target]! : target;
+      const sx = x + ((matched % coarseWidth) - (target % coarseWidth)) * scale;
+      const sy = y + (((matched / coarseWidth) | 0) - ((target / coarseWidth) | 0)) * scale;
       const sample = sy * width + sx;
-      const hasDetail = sx >= 0 && sx < width && sy >= 0 && sy < height && !mask[sample];
+      const hasDetail =
+        !!level.mask[target] && sx >= 0 && sx < width && sy >= 0 && sy < height && !mask[sample];
       for (let c = 0; c < 4; c++) {
         const a = linearChannel(blended, (y0 * coarseWidth + x0) * 4, c);
         const b = linearChannel(blended, (y0 * coarseWidth + x1) * 4, c);
@@ -43,7 +44,7 @@ function restoreDetail(
         const e = linearChannel(blended, (y1 * coarseWidth + x1) * 4, c);
         const base = (a + t * (b - a)) * (1 - u) + (d + t * (e - d)) * u;
         const detail = hasDetail
-          ? linearChannel(pixels, sample * 4, c) - linearChannel(level.pixels, match * 4, c)
+          ? linearChannel(pixels, sample * 4, c) - linearChannel(level.pixels, matched * 4, c)
           : 0;
         values[c] = base + detail;
       }
@@ -56,9 +57,33 @@ function restoreDetail(
   onProgress(1);
 }
 
+function pickWorkingLevel(
+  image: FillImage,
+  maxWorkPixels: number,
+): { scale: number; finest: Level } | null {
+  let scale = 1;
+  while (Math.ceil(image.width / scale) * Math.ceil(image.height / scale) > maxWorkPixels) {
+    scale *= 2;
+  }
+  while (scale > 1) {
+    const strict = makeLevel(reduce(image, scale));
+    if (!strict.holes.length) return { scale: 1, finest: makeLevel(image) };
+    if (strict.holes.length < strict.mask.length) return { scale, finest: strict };
+    const kept = makeLevel(reduce(image, scale, 'all'));
+    if (kept.holes.length === kept.mask.length) return null;
+    if (kept.holes.length) return { scale, finest: kept };
+    scale /= 2;
+  }
+  const finest = makeLevel(image);
+  if (!finest.holes.length) return { scale: 1, finest };
+  if (finest.holes.length === finest.mask.length) return null;
+  return { scale: 1, finest };
+}
+
 export function contentAwareFill(
   image: FillImage,
   onProgress: (value: number) => void = () => {},
+  maxWorkPixels = MAX_WORK_PIXELS,
 ): Uint8ClampedArray<ArrayBuffer> | null {
   const area = image.width * image.height;
   if (
@@ -69,13 +94,10 @@ export function contentAwareFill(
   ) {
     throw new RangeError('智能填充像素块尺寸无效');
   }
-  let scale = 1;
-  while (Math.ceil(image.width / scale) * Math.ceil(image.height / scale) > MAX_WORK_PIXELS) {
-    scale *= 2;
-  }
-  const finest = makeLevel(scale === 1 ? image : reduce(image, scale));
+  const working = pickWorkingLevel(image, maxWorkPixels);
+  if (!working) return null;
+  const { scale, finest } = working;
   if (!finest.holes.length) return image.pixels;
-  if (finest.holes.length === finest.mask.length) return null;
   onProgress(0.04);
   const synthesis = findCoherentPatch(finest) ?? synthesizePyramid(finest, onProgress);
   unpremultiply(synthesis.guide, finest.holes);

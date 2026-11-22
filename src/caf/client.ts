@@ -1,6 +1,10 @@
 import type { FillImage } from './pyramid';
 import type { CafRequest, CafResponse } from './protocol';
 
+function copyBuffer(data: Uint8Array | Uint8ClampedArray): ArrayBuffer {
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+}
+
 export async function runContentAwareFill(
   { width, height, pixels, mask }: FillImage,
   signal: AbortSignal,
@@ -8,7 +12,7 @@ export async function runContentAwareFill(
 ): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./caf.worker.ts', import.meta.url), { type: 'module' });
-  const request: CafRequest = { width, height, pixels: pixels.buffer, mask: mask.buffer };
+  const request: CafRequest = { width, height, pixels: copyBuffer(pixels), mask: copyBuffer(mask) };
   let abort: () => void = () => {};
   try {
     return await new Promise((resolve, reject) => {

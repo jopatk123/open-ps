@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blendEdges, encodeColor, linearChannel } from '../../src/caf/blend';
 import { contentAwareFill } from '../../src/caf/fill';
-import { makeLevel } from '../../src/caf/pyramid';
+import { makeLevel, reduce } from '../../src/caf/pyramid';
 import { scene } from '../fixtures/caf/scenes';
 
 function difference(actual: Uint8ClampedArray, expected: Uint8ClampedArray, pixel: number): number {
@@ -105,6 +105,23 @@ describe('智能填充', () => {
     expect(contentAwareFill(fixture)).toEqual(fixture.expected);
     fixture.mask.fill(1);
     expect(contentAwareFill(fixture)).toBeNull();
+  });
+
+  it('降采样后若整层变洞，则保留含原图像素的格子，而不是误判无来源', () => {
+    const fixture = scene(
+      8,
+      8,
+      () => [40, 90, 130, 255],
+      (_x, y) => y < 7,
+    );
+    expect([...reduce(fixture, 2).mask].every(Boolean)).toBe(true);
+    expect([...reduce(fixture, 2, 'all').mask].some((value) => !value)).toBe(true);
+    const output = contentAwareFill(fixture, () => {}, 16);
+    expect(output).not.toBeNull();
+    expect(output!.slice(7 * 8 * 4, 8 * 8 * 4)).toEqual(fixture.expected.slice(7 * 8 * 4));
+    expect(output!.slice(3 * 8 * 4, 3 * 8 * 4 + 4)).not.toEqual(
+      new Uint8ClampedArray([248, 7, 177, 255]),
+    );
   });
 
   it('受限分辨率计算后仍保留原尺寸的高频纹理和选区外像素', () => {
