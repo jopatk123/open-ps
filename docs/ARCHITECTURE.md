@@ -61,10 +61,15 @@ open-ps/
 │  │  ├─ morphology.ts        # 选区扩展/收缩
 │  │  ├─ filters.worker.ts
 │  │  └─ client.ts            # 主线程侧：任务派发、进度、取消
-│  ├─ caf/                    # 智能填充（PatchMatch），后续迁入（§9）
-│  │  ├─ caf.worker.ts        # 迁移自仓库外备份，算法不改
+│  ├─ caf/                    # 智能填充（§10）
+│  │  ├─ fill.ts              # 多尺度填充调度
+│  │  ├─ patchMatch.ts        # 块搜索与纹理重建
+│  │  ├─ coherentPatch.ts     # 高置信度纹理块匹配
+│  │  ├─ blend.ts             # 泊松边缘融合
+│  │  ├─ pyramid.ts           # 图像与选区降采样
+│  │  ├─ caf.worker.ts
 │  │  ├─ protocol.ts          # 主线程 ↔ Worker 消息类型
-│  │  └─ client.ts            # 裁剪区域、发送、回填、取消
+│  │  └─ client.ts            # 发送、进度、取消
 │  ├─ export/                 # 文件进出
 │  │  ├─ importImage.ts       # File → ImageBitmap → 新文档
 │  │  ├─ encode.ts            # 合成 → Blob（PNG/JPEG/WebP）
@@ -404,9 +409,8 @@ interface ToolContext {
 
 ### 9.1 通用约定
 
-- 每类 Worker 一个实例，懒加载创建：`filters.worker.ts`（模糊、锐化、形态学、大图洪水填充）、`caf.worker.ts`（智能填充）。
-- 消息全部带 `jobId`；像素以 `ArrayBuffer` **transfer**（不拷贝）传递；返回同样 transfer 回来。
-- 进度消息 `{ type: 'progress', jobId, value: 0..1 }`；主线程用统一的进度对话框显示（`app/stores/ui`）。
+- `filters.worker.ts` 复用实例并以 `jobId` 关联请求；`caf.worker.ts` 每次任务独立创建，完成或取消后释放。
+- 像素和选区缓冲区通过 `ArrayBuffer` **transfer** 传递。进度统一用 `0..1` 表示，由各自的 UI 展示。
 - 取消：主线程直接 `worker.terminate()` 并在下次需要时重建。算法不需要支持协作式取消。
 - 局部滤镜只发送需要的区域，即选区包围盒（加边距）与图层表面的交集。洪水填充需读取整个目标图层，因为连通路径可能经过选区外。
 - Worker 内只用纯函数，不触 DOM；`filters/*.ts` 的同一份函数在单元测试中直接调用。
@@ -432,30 +436,15 @@ type FilterResponse =
 - 选区限制：Worker 返回整个区域的结果，主线程按选区 mask 混合回图层（未选中区域保持原像素），然后 `PixelPatchCommand`。
 - 预览：对话框打开时以当前视口覆盖的完整像素为写入范围，参数变化时取消旧计算并防抖约 150ms。关闭预览或取消对话框时，取消计算并还原预览像素。确定时处理整个目标区域，无像素改动时直接关闭对话框。
 
-## 10. 智能填充（CAF）迁移计划（`src/caf/`）
+## 10. 智能填充（CAF）
 
-现状：PatchMatch Worker（约 14KB，多尺度）已经在仓库外验证可用，源码备份在仓库外。**v1 不重写、不调参、不引入 ONNX**，只做迁移和协议适配。
+1. `app/contentAwareFill.ts` 读取选区包围盒及周围上下文，与当前图层表面求交，将 RGBA 像素和二值选区转交 Worker。取样边距为选区长边的一半，限制在 64–512 像素。
+2. Worker 内优先尝试完整纹理块匹配，以选区外的可见像素评估源块。找不到足够相似的源块时，使用多尺度 PatchMatch，按色差、可见梯度和源块重叠投票重建选区。源块避开选区。处理区域超过 524,288 像素时，先缩小搜索和融合的工作区域，再用原尺寸的源块细节重建输出。
+3. 融合阶段在线性光、预乘 alpha 空间解带保真项的泊松方程。选区外原图固定为边界，选区内以合成块的梯度引导，保真项限制整体颜色漂移。
+4. Worker 通过 `progress`、`done`、`unavailable` 或 `error` 返回状态。成功时将像素缓冲区 transfer 回主线程，由 workspace 以一条 `PixelPatchCommand` 提交。任务期间可平移缩放，用户取消、离开文档或源数据发生编辑时终止 Worker。文字图层在确认后随像素补丁一起栅格化并可一步撤销。
+5. `tests/fixtures/caf/` 提供确定性的回归样图，单元测试校验接缝与像素；发布包测试验证真实 Worker、取消和撤销。
 
-迁移步骤（ROADMAP 中对应的 Step）：
-
-1. 将备份源码原样拷入 `src/caf/caf.worker.ts`（必要时只做 TS 类型标注，算法逻辑不改），在 PR 中注明来源与版本。
-2. 编写 `protocol.ts` 描述它**现有**的消息格式；若现有格式与下方目标不同，由 `client.ts` 做适配，不改 Worker。
-3. `client.ts` 负责：
-   - 计算区域：选区包围盒向外扩展边距（暂定 `max(64, 0.5 × 包围盒长边)`，与图层表面求交）；
-   - 读出该区域 RGBA 与对应 mask（1 = 待填充）；
-   - transfer 给 Worker，转发进度；
-   - 结果只在 mask 内写回当前图层，生成 `PixelPatchCommand`（标签"智能填充"）。
-4. 用 3–5 张固定测试图做回归（结果对比基线截图 + 耗时记录），存放在 `tests/fixtures/caf/`。
-
-目标协议（适配后主线程视角）：
-
-```ts
-type CafRequest = { type: 'run'; jobId: number; width: number; height: number; pixels: ArrayBuffer; mask: ArrayBuffer };
-type CafResponse =
-  | { type: 'progress'; jobId: number; value: number }
-  | { type: 'done'; jobId: number; pixels: ArrayBuffer }
-  | { type: 'error'; jobId: number; message: string };
-```
+本机 Node 24.22.2 的合成样图耗时参考（预热后 3 次取中位数，包含匹配、融合和原尺寸重建）。256 × 256 渐变图的 63 × 63 选区约 23 ms，512 × 512 纹理图的 119 × 91 选区约 54 ms，1536 × 1024 渐变纹理图的 419 × 299 选区约 183 ms。浏览器端完整流程还包含裁剪、Worker 启动及写回。
 
 ## 11. 文件进出（`src/export/`）
 
@@ -479,7 +468,7 @@ type CafResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。随功能落地加入绘制、魔棒、智能填充。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 

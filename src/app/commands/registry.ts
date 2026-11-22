@@ -14,11 +14,8 @@ function cmd(
   return { id, label: S.commands[id], menu, shortcuts, run, enabled };
 }
 
-const comingSoon = (ctx: AppContext) => ctx.comingSoon();
-
 /**
  * 菜单与快捷键的唯一来源（ARCHITECTURE §7）。文案、顺序与键位以 PRODUCT §6.1 为准。
- * 尚未落地的命令 `run()` 打开空对话框或提示"该功能将在后续版本提供"。
  * 浏览器保留键（PRODUCT §8.3）一律不注册。
  */
 export const COMMANDS: readonly AppCommand[] = [
@@ -65,8 +62,8 @@ export const COMMANDS: readonly AppCommand[] = [
       { code: 'F5', shift: true },
       { code: 'Backspace', shift: true },
     ],
-    comingSoon,
-    hasSelection,
+    (ctx) => ctx.startContentAwareFill(),
+    (ctx) => hasSelection(ctx) && ctx.activeLayerIndex >= 0 && !ctx.contentAwareFillBusy,
   ),
   {
     id: 'edit.clear',

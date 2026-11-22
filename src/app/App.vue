@@ -5,10 +5,12 @@ import { COMMANDS } from './commands/registry';
 import { createKeyDownHandler, createKeyUpHandler } from './keyboard';
 import { useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
+import { useContentAwareFillStore } from './stores/contentAwareFill';
 import { useWorkspaceStore } from './stores/workspace';
 import type { ToolId } from './toolDefs';
 import { IS_MAC } from '../lib/platform';
 import CanvasHost from '../ui/canvas/CanvasHost.vue';
+import ContentAwareFillProgress from '../ui/dialogs/ContentAwareFillProgress.vue';
 import DialogHost from '../ui/dialogs/DialogHost.vue';
 import DocumentTabs from '../ui/shell/DocumentTabs.vue';
 import MenuBar from '../ui/shell/MenuBar.vue';
@@ -21,6 +23,7 @@ import Toolbar from '../ui/shell/Toolbar.vue';
 const shell = useShellStore();
 const ui = useUiStore();
 const workspace = useWorkspaceStore();
+const caf = useContentAwareFillStore();
 const { ctx, runCommand } = useAppContext();
 
 const keyDeps = {
@@ -35,7 +38,15 @@ const keyDeps = {
   setAltDown: (down: boolean) => shell.setAltDown(down),
   handleToolKey: (e: KeyboardEvent) => workspace.handleToolKey(e),
 };
-const onKeydown = createKeyDownHandler(keyDeps);
+const dispatchKeydown = createKeyDownHandler(keyDeps);
+function onKeydown(e: KeyboardEvent) {
+  if (e.code === 'Escape' && !e.isComposing && !keyDeps.isBlocked() && caf.job) {
+    e.preventDefault();
+    caf.cancel();
+    return;
+  }
+  dispatchKeydown(e);
+}
 const onKeyup = createKeyUpHandler(keyDeps);
 
 const preventNav = (e: DragEvent) => e.preventDefault();
@@ -97,6 +108,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  caf.cancel();
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   window.removeEventListener('blur', onBlur);
@@ -118,6 +130,7 @@ onBeforeUnmount(() => {
       <StatusBar />
     </main>
     <PanelDock class="area-dock" />
+    <ContentAwareFillProgress />
     <DialogHost />
     <Toast />
   </div>

@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia';
 import type { DialogId, MenuId } from '../commands/types';
-import { S } from '../strings';
 
 const TOAST_MS = 2400;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,9 +53,6 @@ export const useUiStore = defineStore('ui', {
       toastTimer = setTimeout(() => {
         this.toast = null;
       }, TOAST_MS);
-    },
-    comingSoon() {
-      this.showToast(S.comingSoon);
     },
   },
 });

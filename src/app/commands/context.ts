@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { useUiStore } from '../stores/ui';
+import { useContentAwareFillStore } from '../stores/contentAwareFill';
 import { useWorkspaceStore } from '../stores/workspace';
 import { isEnabled } from './registry';
 import type { AppCommand, AppContext } from './types';
@@ -7,6 +8,7 @@ import type { AppCommand, AppContext } from './types';
 /** 由 store 组装命令上下文（响应式），供菜单与键盘分发共用。 */
 export function useAppContext() {
   const workspace = useWorkspaceStore();
+  const caf = useContentAwareFillStore();
   const ui = useUiStore();
 
   const ctx = computed<AppContext>(() => {
@@ -17,6 +19,7 @@ export function useAppContext() {
     return {
       hasDocument: !!tab,
       hasSelection: !!tab?.hasSelection,
+      contentAwareFillBusy: !!caf.job,
       canUndo: !!tab?.canUndo,
       canRedo: !!tab?.canRedo,
       undoLabel: tab?.undoLabel,
@@ -28,7 +31,7 @@ export function useAppContext() {
       activeLayerVisible: !!active?.visible,
       layerBelowVisible: !!below?.visible,
       openDialog: (id) => ui.openDialog(id),
-      comingSoon: () => ui.comingSoon(),
+      startContentAwareFill: () => workspace.startContentAwareFill(),
       undo: () => workspace.undo(),
       redo: () => workspace.redo(),
       newLayer: () => workspace.createLayer(),

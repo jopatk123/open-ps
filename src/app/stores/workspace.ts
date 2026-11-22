@@ -45,6 +45,7 @@ import {
   modifySelection as runModify,
 } from '../selectionActions';
 import { S } from '../strings';
+import { useContentAwareFillStore } from './contentAwareFill';
 import { useShellStore } from './shell';
 import { useUiStore } from './ui';
 
@@ -240,6 +241,7 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     activateTab(id: DocumentId) {
       if (id === this.activeDocumentId || !this.documents.has(id)) return;
+      useContentAwareFillStore().cancel();
       if (this.filterSession) {
         this.cancelFilter();
         useUiStore().closeDialog();
@@ -269,6 +271,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     closeDocument(id: DocumentId) {
+      if (this.activeDocumentId === id) useContentAwareFillStore().cancel();
       if (this.filterSession?.doc.id === id) {
         this.cancelFilter();
         useUiStore().closeDialog();
@@ -757,6 +760,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.hoverScreen = e.screen;
       this.bumpOverlay();
       if (phase === 'down') {
+        if (!ctx.spaceDown) useContentAwareFillStore().cancel();
         const captured = this.toolManager.pointerDown(pointerId, e, ctx);
         this.refreshCursor();
         return captured;
@@ -851,6 +855,17 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     ensureRasterized(then: () => void): boolean {
       return this.confirmRasterization(then, true);
+    },
+
+    startContentAwareFill() {
+      const run = () => {
+        this.commitLayerOpacity();
+        this.cancelCanvasPointer();
+        this.cancelToolSession();
+        const doc = this.activeDocument();
+        if (doc) void useContentAwareFillStore().run(doc);
+      };
+      if (this.confirmRasterization(run, false)) run();
     },
 
     openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>) {
@@ -956,6 +971,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     beginFreeTransform() {
+      useContentAwareFillStore().cancel();
       this.commitLayerOpacity();
       this.cancelFilter();
       this.syncTool();
@@ -994,6 +1010,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     beginFilter(): boolean {
+      useContentAwareFillStore().cancel();
       this.cancelFilter();
       this.commitLayerOpacity();
       this.cancelCanvasPointer();

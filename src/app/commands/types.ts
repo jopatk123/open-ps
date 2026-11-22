@@ -27,6 +27,7 @@ export type DialogId =
 export interface AppContext {
   hasDocument: boolean;
   hasSelection: boolean;
+  contentAwareFillBusy: boolean;
   canUndo: boolean;
   canRedo: boolean;
   undoLabel?: string;
@@ -39,8 +40,7 @@ export interface AppContext {
   activeLayerVisible: boolean;
   layerBelowVisible: boolean;
   openDialog(id: DialogId): void;
-  /** 弹出"该功能将在后续版本提供"提示 */
-  comingSoon(): void;
+  startContentAwareFill(): void;
   undo(): void;
   redo(): void;
   newLayer(): void;

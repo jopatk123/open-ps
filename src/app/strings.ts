@@ -4,7 +4,6 @@
 
 export const S = {
   appName: 'open-ps',
-  comingSoon: '该功能将在后续版本提供',
 
   history: {
     undo: (action: string) => `撤销 ${action}`,
@@ -303,6 +302,8 @@ export const S = {
     exportFailed: '导出失败，请换一种格式重试。',
     floodFillFailed: '无法完成颜色选取或填充，请重试。',
     filterFailed: '无法完成特效，请重试。',
+    cafFailed: '无法完成智能填充，请重试。',
+    cafNoSource: '附近没有足够的可用像素，请缩小选区后重试。',
     layerSurfaceTooLarge: (w: number, h: number) =>
       `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },
