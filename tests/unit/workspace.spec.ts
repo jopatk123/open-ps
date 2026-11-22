@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
+import { useShellStore } from '../../src/app/stores/shell';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { encodeDocument } from '../../src/export/encode';
 import {
@@ -52,6 +53,40 @@ describe('workspace store', () => {
   it('透明背景底层命名为图层 1', () => {
     seed(s, 'transparent');
     expect(names(s)).toEqual(['图层 1']);
+  });
+
+  it('切换文档会取消拖动，旧指针松开时不会提交到新文档', () => {
+    seed(s);
+    const first = s.activeDocument()!;
+    seed(s);
+    const second = s.activeDocument()!;
+    useShellStore().setTool('marquee');
+    s.setHostSize(1920, 1080, 1);
+    s.activateTab(first.id);
+    const pointer = {
+      screenX: 100,
+      screenY: 100,
+      pressure: 0.5,
+      buttons: 1,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    };
+    expect(s.handleCanvasPointer('down', 1, pointer)).toBe(true);
+    s.handleCanvasPointer('move', 1, { ...pointer, screenX: 150, screenY: 150 });
+    s.activateTab(second.id);
+    s.handleCanvasPointer('up', 1, { ...pointer, screenX: 150, screenY: 150, buttons: 0 });
+    expect(first.selection).toBeNull();
+    expect(second.selection).toBeNull();
+
+    const viewport = s.activeView()!.viewport;
+    const start = viewport.toScreen({ x: 100.25, y: 100.25 });
+    const end = viewport.toScreen({ x: 149.75, y: 149.75 });
+    expect(
+      s.handleCanvasPointer('down', 2, { ...pointer, screenX: start.x, screenY: start.y }),
+    ).toBe(true);
+    s.handleCanvasPointer('up', 2, { ...pointer, screenX: end.x, screenY: end.y, buttons: 0 });
+    expect(second.selection?.bounds).toEqual({ x: 100, y: 100, width: 50, height: 50 });
   });
 
   it('关闭干净标签不确认；有修改时弹出确认', () => {

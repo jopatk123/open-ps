@@ -163,7 +163,8 @@ export type Surface = OffscreenCanvas | HTMLCanvasElement;
 export function createSurface(w: number, h: number): Surface;      // 优先 OffscreenCanvas
 export function get2d(s: Surface): OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 export function readPixels(s: Surface, rect: Rect): ImageData;
-export function writePixels(s: Surface, data: ImageData, x: number, y: number): void;
+export type PixelBlock = Pick<ImageData, 'data' | 'width' | 'height'>;
+export function writePixels(s: Surface, data: PixelBlock, x: number, y: number): void;
 ```
 
 - 2D 上下文统一以 `{ willReadFrequently: true }` 创建会降低绘制性能，因此**只在需要频繁读的临时表面上开启**，图层表面默认不开。
@@ -188,7 +189,7 @@ export class Selection {
 ```
 
 - **不可变值对象**：每次修改产生新的 `Selection`，因此历史记录只需保存前后两个引用。
-- 文档尺寸的 `Uint8Array`（4000×3000 约 12MB）可接受；扩展/缩小在 Worker 中做（`filters/morphology.ts`，距离变换或逐像素膨胀/腐蚀）。
+- 文档尺寸的 `Uint8Array`（4000×3000 约 12MB）计入历史预算。`filters/morphology.ts` 当前在主线程使用曼哈顿距离变换，缩小时将画布外视为未选中区域。
 - 绘画类工具使用选区时，从 mask 生成一张 alpha 遮罩表面（缓存，选区变化时失效），以 `destination-in` 裁剪笔触。
 - 蚂蚁线：从 mask 提取边界线段（缓存），在 overlay 层以虚线绘制，`lineDashOffset` 约每 120ms 推进一次。
 
@@ -267,13 +268,13 @@ export class History {
 
 规则：
 
-- 新命令入栈时清空 redo 栈；总 `byteSize` 超预算时从最旧处丢弃。
+- 新命令入栈时清空 redo 栈；总 `byteSize` 超预算时从最旧处丢弃。内容修订号保留在当前状态和每个历史步骤中，历史淘汰和选区变化均不改变当前内容修订号。
 - **一步用户操作 = 一个命令**。复合操作用 `CompositeCommand([...])` 包起来（例如"向下合并" = 修改下层像素 + 删除上层）。
 - 主要命令类型：
 
 | 命令 | 保存内容 | 用于 |
 | --- | --- | --- |
-| `PixelPatchCommand` | 图层 id + 脏矩形 + 前后两份 `ImageData` | 画笔、仿制、填充、删除、Alt+Backspace、滤镜、智能填充 |
+| `PixelPatchCommand` | 图层 id + 脏矩形 + 前后两份像素数据 | 画笔、仿制、填充、删除、Alt+Backspace、滤镜、智能填充 |
 | `ReplaceSurfaceCommand` | 图层 id + 前后 `surface` 与偏移 | 自由变换、图像大小、裁剪（每层一个，组合成 Composite） |
 | `AddLayerCommand` / `RemoveLayerCommand` | 图层对象 + 下标 | 新建、复制、删除、合并 |
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |

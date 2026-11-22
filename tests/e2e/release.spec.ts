@@ -195,6 +195,92 @@ test('矩形选区、反选与取消选择', async ({ page, releaseUrl }) => {
   await expect(deselect).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('丢失指针捕获时取消框选，下一次拖动仍可提交', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('m');
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await host.evaluate((el) => {
+    el.addEventListener(
+      'gotpointercapture',
+      (event) => {
+        el.releasePointerCapture((event as PointerEvent).pointerId);
+      },
+      { once: true },
+    );
+  });
+  async function drag() {
+    await page.mouse.move(x - 30, y - 20);
+    await page.mouse.down();
+    await page.mouse.move(x, y);
+    await page.mouse.move(x + 30, y + 20);
+    await page.mouse.up();
+  }
+
+  await drag();
+  const selection = page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true });
+  const deselect = page
+    .getByRole('menu', { name: '选择' })
+    .getByRole('menuitem', { name: /取消选择/ });
+  await selection.click();
+  await expect(deselect).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await drag();
+  await selection.click();
+  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('清除与填充只改变选区内的像素，并支持撤销', async ({ page, releaseUrl }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('m');
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = Math.floor(box.width / 2);
+  const y = Math.floor(box.height / 2);
+  await page.mouse.move(box.x + x - 30, box.y + y - 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + x + 30, box.y + y + 30);
+  await page.mouse.up();
+
+  const colors = () =>
+    host.locator('canvas.screen').evaluate(
+      (canvas: HTMLCanvasElement, { x, y }) => {
+        const ctx = canvas.getContext('2d')!;
+        const pixel = (offset: number) =>
+          Array.from(
+            ctx.getImageData((x + offset) * devicePixelRatio, y * devicePixelRatio, 1, 1).data,
+          );
+        return [-8, -4, 0, 4, 8, 50].map(pixel);
+      },
+      { x, y },
+    );
+  const white = [255, 255, 255, 255];
+  const original = Array.from({ length: 6 }, () => white);
+  await expect.poll(colors).toEqual(original);
+  await page.keyboard.press('Delete');
+  await expect.poll(colors).not.toEqual(original);
+  const cleared = await colors();
+  expect(cleared.at(-1)).toEqual(white);
+  await page.keyboard.press('Alt+Backspace');
+  const black = [0, 0, 0, 255];
+  await expect.poll(colors).toEqual([black, black, black, black, black, white]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(colors).toEqual(cleared);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(colors).toEqual(original);
+  expect(pageErrors).toEqual([]);
+});
+
 test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

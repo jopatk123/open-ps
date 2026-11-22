@@ -11,6 +11,8 @@ export type Surface = OffscreenCanvas | HTMLCanvasElement | SoftwareCanvas;
 export type Surface2D =
   OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | SoftwareContext;
 
+export type PixelBlock = Pick<ImageData, 'data' | 'width' | 'height'>;
+
 export class SoftwareCanvas {
   width: number;
   height: number;
@@ -52,7 +54,7 @@ export class SoftwareContext {
     return { data: extractRect(this.canvas, x, y, w, h), width: w, height: h } as ImageData;
   }
 
-  putImageData(data: ImageData, x: number, y: number): void {
+  putImageData(data: PixelBlock, x: number, y: number): void {
     blitRaw(this.canvas, data.data, data.width, data.height, x, y);
   }
 }
@@ -136,8 +138,14 @@ export function readPixels(s: Surface, rect: Rect): ImageData {
   return ctx.getImageData(r.x, r.y, Math.max(1, r.width), Math.max(1, r.height));
 }
 
-export function writePixels(s: Surface, data: ImageData, x: number, y: number): void {
-  get2d(s).putImageData(data, x, y);
+export function writePixels(s: Surface, data: PixelBlock, x: number, y: number): void {
+  if (isSoftwareCanvas(s)) {
+    s.getContext('2d').putImageData(data, x, y);
+    return;
+  }
+  const image =
+    data instanceof ImageData ? data : new ImageData(data.data, data.width, data.height);
+  get2d(s).putImageData(image, x, y);
 }
 
 export function clearRect(s: Surface, rect: Rect): void {

@@ -8,27 +8,43 @@ export function selectionOutline(sel: Selection): Float32Array {
   const hit = cache.get(sel);
   if (hit) return hit;
   const segs: number[] = [];
-  const { width: w, height: h, mask, bounds } = sel;
-  const x0 = bounds.x;
-  const y0 = bounds.y;
-  const x1 = bounds.x + bounds.width;
-  const y1 = bounds.y + bounds.height;
-  const selected = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return false;
-    return mask[y * w + x] !== 0;
-  };
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      if (!selected(x, y)) continue;
-      if (!selected(x, y - 1)) segs.push(x, y, x + 1, y);
-      if (!selected(x, y + 1)) segs.push(x, y + 1, x + 1, y + 1);
-      if (!selected(x - 1, y)) segs.push(x, y, x, y + 1);
-      if (!selected(x + 1, y)) segs.push(x + 1, y, x + 1, y + 1);
-    }
+  if (!sel.isEmpty()) {
+    appendBoundaryRuns(sel, segs, true);
+    appendBoundaryRuns(sel, segs, false);
   }
   const arr = new Float32Array(segs);
   cache.set(sel, arr);
   return arr;
+}
+
+/** 合并同一条边上的相邻线段，让虚线相位沿整段连续推进。 */
+function appendBoundaryRuns(sel: Selection, segments: number[], horizontal: boolean): void {
+  const { x, y, width, height } = sel.bounds;
+  const alongStart = horizontal ? x : y;
+  const alongEnd = alongStart + (horizontal ? width : height);
+  const acrossStart = horizontal ? y : x;
+  const acrossEnd = acrossStart + (horizontal ? height : width);
+  for (let across = acrossStart; across <= acrossEnd; across++) {
+    let start = alongStart;
+    let side = 0;
+    for (let along = alongStart; along <= alongEnd; along++) {
+      let next = 0;
+      if (along < alongEnd) {
+        const before = horizontal
+          ? sel.contains(along, across - 1)
+          : sel.contains(across - 1, along);
+        const after = horizontal ? sel.contains(along, across) : sel.contains(across, along);
+        next = Number(after) - Number(before);
+      }
+      if (side === next) continue;
+      if (side !== 0) {
+        if (horizontal) segments.push(start, across, along, across);
+        else segments.push(across, start, across, along);
+      }
+      start = along;
+      side = next;
+    }
+  }
 }
 
 export function drawMarchingAnts(

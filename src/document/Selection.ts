@@ -26,6 +26,7 @@ export class Selection {
   }
 
   static fromRect(docW: number, docH: number, rect: Rect): Selection {
+    if (rect.width === 0 || rect.height === 0) return Selection.empty(docW, docH);
     const n = normalizeRect(rect);
     const x0 = Math.max(0, Math.floor(n.x));
     const y0 = Math.max(0, Math.floor(n.y));
@@ -52,7 +53,7 @@ export class Selection {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     if (ix < 0 || iy < 0 || ix >= this.width || iy >= this.height) return false;
-    return this.mask[iy * this.width + ix] !== 0;
+    return (this.mask[iy * this.width + ix] ?? 0) !== 0;
   }
 
   combine(other: Selection, mode: SelectionMode): Selection {

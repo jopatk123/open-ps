@@ -11,7 +11,6 @@ export function commitSelection(doc: Document, next: Selection | null, label: st
   if ((doc.selection === null && after === null) || doc.selection?.equals(after) === true) {
     return false;
   }
-  if (after === null && doc.selection === null) return false;
   doc.execute(new SetSelectionCommand({ before: doc.selection, after, label }));
   return true;
 }

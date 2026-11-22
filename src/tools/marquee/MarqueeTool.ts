@@ -1,5 +1,5 @@
 import { Selection, type SelectionMode } from '../../document/Selection';
-import type { Point, Rect } from '../../lib/geometry';
+import { intersectRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
 const MIN_DRAG = 1;
@@ -11,6 +11,7 @@ type Drag =
       current: Point;
       mode: SelectionMode;
       square: boolean;
+      shiftForMode: boolean;
       last: Point;
     }
   | { kind: 'move'; start: Selection; grabbed: Point; last: Point };
@@ -52,6 +53,7 @@ export class MarqueeTool implements Tool {
   }
 
   deactivate(ctx: ToolContext): void {
+    if (!this.#drag) return;
     this.#drag = null;
     ctx.requestOverlay();
   }
@@ -71,6 +73,7 @@ export class MarqueeTool implements Tool {
       current: { ...e.doc },
       mode: keyed ? modeFromPointer(e, fallback) : fallback,
       square: false,
+      shiftForMode: e.shift,
       last: { ...e.doc },
     };
     ctx.requestOverlay();
@@ -84,18 +87,7 @@ export class MarqueeTool implements Tool {
       ctx.requestOverlay();
       return;
     }
-    if (ctx.spaceDown) {
-      const dx = e.doc.x - drag.last.x;
-      const dy = e.doc.y - drag.last.y;
-      drag.origin.x += dx;
-      drag.origin.y += dy;
-      drag.current.x += dx;
-      drag.current.y += dy;
-    } else {
-      drag.current = { ...e.doc };
-    }
-    drag.square = e.shift && drag.mode !== 'add' && drag.mode !== 'intersect';
-    drag.last = { ...e.doc };
+    updateCreateDrag(drag, e, ctx.spaceDown);
     ctx.requestOverlay();
   }
 
@@ -103,17 +95,15 @@ export class MarqueeTool implements Tool {
     const drag = this.#drag;
     this.#drag = null;
     if (!drag) return;
+    ctx.requestOverlay();
     if (drag.kind === 'move') {
       const dx = Math.round(e.doc.x - drag.grabbed.x);
       const dy = Math.round(e.doc.y - drag.grabbed.y);
-      if (dx === 0 && dy === 0) {
-        ctx.requestOverlay();
-        return;
-      }
+      if (dx === 0 && dy === 0) return;
       ctx.commitSelection(drag.start.translate(dx, dy), 'move');
       return;
     }
-    drag.square = e.shift && drag.mode !== 'add' && drag.mode !== 'intersect';
+    updateCreateDrag(drag, e, ctx.spaceDown);
     this.#commitCreate(drag, ctx);
   }
 
@@ -121,10 +111,14 @@ export class MarqueeTool implements Tool {
     const drag = this.#drag;
     if (!drag) return;
     if (drag.kind === 'move') {
-      const dx = drag.last.x - drag.grabbed.x;
-      const dy = drag.last.y - drag.grabbed.y;
-      const preview = drag.start.translate(dx, dy);
-      if (!preview.isEmpty()) drawDocRect(g, ctx, preview.bounds);
+      const dx = Math.round(drag.last.x - drag.grabbed.x);
+      const dy = Math.round(drag.last.y - drag.grabbed.y);
+      const bounds = drag.start.bounds;
+      const preview = intersectRect(
+        { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
+        { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height },
+      );
+      if (preview) drawDocRect(g, ctx, preview);
       return;
     }
     const rect = createRect(drag.origin, drag.current, drag.square);
@@ -136,7 +130,6 @@ export class MarqueeTool implements Tool {
     const rect = createRect(drag.origin, drag.current, drag.square);
     if (Math.abs(rect.width) < MIN_DRAG && Math.abs(rect.height) < MIN_DRAG) {
       if (drag.mode === 'replace') ctx.commitSelection(null, 'deselect');
-      else ctx.requestOverlay();
       return;
     }
     const next = Selection.fromRect(ctx.doc.width, ctx.doc.height, rect);
@@ -146,13 +139,28 @@ export class MarqueeTool implements Tool {
       : drag.mode === 'subtract' || drag.mode === 'intersect'
         ? null
         : next;
-    if (drag.mode !== 'replace' && current && combined?.equals(current)) {
-      ctx.requestOverlay();
-      return;
-    }
-    const kind = drag.mode === 'replace' ? 'replace' : drag.mode;
-    ctx.commitSelection(combined && !combined.isEmpty() ? combined : null, kind);
+    ctx.commitSelection(combined, drag.mode);
   }
+}
+
+function updateCreateDrag(
+  drag: Extract<Drag, { kind: 'create' }>,
+  e: ToolPointerEvent,
+  spaceDown: boolean,
+): void {
+  if (spaceDown) {
+    const dx = e.doc.x - drag.last.x;
+    const dy = e.doc.y - drag.last.y;
+    drag.origin.x += dx;
+    drag.origin.y += dy;
+    drag.current.x += dx;
+    drag.current.y += dy;
+  } else {
+    drag.current = { ...e.doc };
+  }
+  if (!e.shift) drag.shiftForMode = false;
+  drag.square = e.shift && !drag.shiftForMode;
+  drag.last = { ...e.doc };
 }
 
 function drawDocRect(g: CanvasRenderingContext2D, ctx: ToolContext, rect: Rect): void {

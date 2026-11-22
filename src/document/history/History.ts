@@ -8,6 +8,8 @@ interface HistoryEntry {
   command: Command;
   before: number;
   after: number;
+  contentBefore: number;
+  contentAfter: number;
 }
 
 export class History {
@@ -88,7 +90,7 @@ export class History {
     this.#undo.pop();
     this.#redo.push(entry);
     this.#revision = entry.before;
-    this.#syncContentRevision();
+    this.#contentRevision = entry.contentBefore;
   }
 
   redo(doc: Document): void {
@@ -98,7 +100,7 @@ export class History {
     this.#redo.pop();
     this.#undo.push(entry);
     this.#revision = entry.after;
-    this.#syncContentRevision();
+    this.#contentRevision = entry.contentAfter;
   }
 
   clear(): void {
@@ -109,21 +111,18 @@ export class History {
 
   private push(cmd: Command): void {
     const after = this.#nextRevision++;
-    this.#undo.push({ command: cmd, before: this.#revision, after });
+    const contentAfter = cmd.affects === 'selection' ? this.#contentRevision : after;
+    this.#undo.push({
+      command: cmd,
+      before: this.#revision,
+      after,
+      contentBefore: this.#contentRevision,
+      contentAfter,
+    });
     this.#redo.length = 0;
     this.#revision = after;
+    this.#contentRevision = contentAfter;
     this.evict();
-    this.#syncContentRevision();
-  }
-
-  #syncContentRevision(): void {
-    for (let i = this.#undo.length - 1; i >= 0; i--) {
-      if (this.#undo[i]!.command.affects !== 'selection') {
-        this.#contentRevision = this.#undo[i]!.after;
-        return;
-      }
-    }
-    this.#contentRevision = 0;
   }
 
   private evict(): void {

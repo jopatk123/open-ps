@@ -1,9 +1,9 @@
 import type { RGBA } from '../../lib/color';
 import { intersectRect, type Rect } from '../../lib/geometry';
 import type { Document } from '../Document';
-import { PixelPatchCommand, type PixelBlock } from '../history/commands/PixelPatchCommand';
+import { PixelPatchCommand } from '../history/commands/PixelPatchCommand';
 import type { Layer } from '../Layer';
-import { readPixels } from '../surface';
+import { readPixels, type PixelBlock } from '../surface';
 import type { Selection } from '../Selection';
 
 function cloneBlock(block: PixelBlock): PixelBlock {
@@ -29,18 +29,12 @@ function targetRect(layer: Layer, selection: Selection | null): Rect | null {
 }
 
 function paintMasked(
-  layer: Layer,
+  before: PixelBlock,
   selection: Selection | null,
   rect: Rect,
   paint: (data: Uint8ClampedArray, i: number) => void,
 ): PixelBlock {
-  const local = {
-    x: rect.x - layer.x,
-    y: rect.y - layer.y,
-    width: rect.width,
-    height: rect.height,
-  };
-  const after = cloneBlock(readPixels(layer.surface, local));
+  const after = cloneBlock(before);
   const { data, width } = after;
   for (let y = 0; y < rect.height; y++) {
     const docY = rect.y + y;
@@ -72,8 +66,8 @@ export function createPixelEdit(
     width: rect.width,
     height: rect.height,
   };
-  const before = cloneBlock(readPixels(layer.surface, local));
-  const after = paintMasked(layer, opts.selection, rect, opts.paint);
+  const before = readPixels(layer.surface, local);
+  const after = paintMasked(before, opts.selection, rect, opts.paint);
   if (samePixels(before, after)) return null;
   return new PixelPatchCommand({
     layerId: layer.id,

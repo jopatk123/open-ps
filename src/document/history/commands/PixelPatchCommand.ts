@@ -2,14 +2,8 @@ import type { Rect } from '../../../lib/geometry';
 import type { LayerId } from '../../../lib/id';
 import type { TextSource } from '../../Layer';
 import type { Document } from '../../Document';
-import { writePixels } from '../../surface';
+import { writePixels, type PixelBlock } from '../../surface';
 import type { Command, CommandAffects } from '../Command';
-
-export interface PixelBlock {
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
-}
 
 export class PixelPatchCommand implements Command {
   readonly label: string;
@@ -50,7 +44,7 @@ export class PixelPatchCommand implements Command {
     const layer = doc.layerById(this.pixelDirty.layerId);
     if (!layer) return;
     const { x, y } = this.pixelDirty.rect;
-    writePixels(layer.surface, block as ImageData, x - layer.x, y - layer.y);
+    writePixels(layer.surface, block, x - layer.x, y - layer.y);
     if (!this.#text) return;
     if (applying) delete layer.text;
     else layer.text = { ...this.#text };

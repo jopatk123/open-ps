@@ -4,7 +4,9 @@ import { Document } from '../../src/document/Document';
 import type { Command } from '../../src/document/history/Command';
 import { CompositeCommand } from '../../src/document/history/Command';
 import { History } from '../../src/document/history/History';
+import { SetSelectionCommand } from '../../src/document/history/commands/SetSelectionCommand';
 import { Layer } from '../../src/document/Layer';
+import { Selection } from '../../src/document/Selection';
 
 class StubCommand implements Command {
   readonly log: string[];
@@ -99,6 +101,35 @@ describe('History', () => {
     expect(h.undoLabel).toBe('2');
     h.undo(doc);
     expect(h.canUndo).toBe(false);
+  });
+
+  it('淘汰内容修改后，保留内容版本及导出状态，选区撤销和重做均不改变它', () => {
+    const doc = emptyDoc(70);
+    doc.execute(new StubCommand('内容修改', 10));
+    const savedRevision = doc.history.contentRevision;
+    const selection = Selection.fromRect(2, 2, { x: 0, y: 0, width: 1, height: 1 });
+    doc.execute(new SetSelectionCommand({ before: null, after: selection, label: '选择' }));
+    expect(doc.history.usedBytes).toBe(68);
+    expect(doc.history.undoCount).toBe(1);
+    expect(doc.history.contentRevision).toBe(savedRevision);
+    expect(doc.dirty).toBe(true);
+
+    doc.markClean(savedRevision);
+    doc.undo();
+    expect(doc.history.contentRevision).toBe(savedRevision);
+    expect(doc.dirty).toBe(false);
+    doc.redo();
+    expect(doc.history.contentRevision).toBe(savedRevision);
+    expect(doc.dirty).toBe(false);
+  });
+
+  it('单步超过预算时，仍可识别并保存已应用的内容修改', () => {
+    const doc = emptyDoc(10);
+    doc.execute(new StubCommand('大图像素修改', 11));
+    expect(doc.history.canUndo).toBe(false);
+    expect(doc.dirty).toBe(true);
+    doc.history.markClean();
+    expect(doc.dirty).toBe(false);
   });
 
   it('CompositeCommand 正序 apply、逆序 revert', () => {

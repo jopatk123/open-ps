@@ -8,7 +8,7 @@ const host = ref<HTMLElement | null>(null);
 const screen = ref<HTMLCanvasElement | null>(null);
 const overlay = ref<HTMLCanvasElement | null>(null);
 
-const GRAB_POINTER_BUTTON = 0;
+const PRIMARY_POINTER_BUTTON = 0;
 const PINCH_STEP_RATIO = 1.15;
 const ANTS_MS = 120;
 let gestureScale: number | null = null;
@@ -16,9 +16,9 @@ let observer: ResizeObserver | undefined;
 let resolution: MediaQueryList | undefined;
 let measuredDpr = 0;
 let raf = 0;
-let overlayRaf = 0;
+let needsFullPaint = false;
 let antsTimer = 0;
-let captured = 0;
+let captured: number | null = null;
 
 const cursor = computed(() => workspace.canvasCursor);
 
@@ -35,9 +35,10 @@ function measure() {
   workspace.setHostSize(el.clientWidth, el.clientHeight, dpr);
 }
 
-function paint(overlayOnly = false) {
+function paint() {
   raf = 0;
-  overlayRaf = 0;
+  const overlayOnly = !needsFullPaint;
+  needsFullPaint = false;
   const a = screen.value;
   const b = overlay.value;
   if (!a || !b || !workspace.activeSummary) return;
@@ -45,13 +46,12 @@ function paint(overlayOnly = false) {
 }
 
 function schedulePaint() {
-  if (raf) return;
-  raf = requestAnimationFrame(() => paint(false));
+  needsFullPaint = true;
+  scheduleOverlay();
 }
 
 function scheduleOverlay() {
-  if (raf || overlayRaf) return;
-  overlayRaf = requestAnimationFrame(() => paint(true));
+  if (!raf) raf = requestAnimationFrame(paint);
 }
 
 function toInput(e: PointerEvent) {
@@ -90,42 +90,41 @@ function onWheel(e: WheelEvent) {
 
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
-  if (e.button !== GRAB_POINTER_BUTTON || !workspace.activeDocumentId || !el) return;
+  if (e.button !== PRIMARY_POINTER_BUTTON || captured !== null || !el) return;
   const ev = toInput(e);
-  if (!ev) return;
+  if (!ev || !workspace.handleCanvasPointer('down', e.pointerId, ev)) return;
   el.setPointerCapture(e.pointerId);
   captured = e.pointerId;
-  workspace.handleCanvasPointer('down', e.pointerId, ev);
   e.preventDefault();
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (captured !== e.pointerId && !e.buttons) return;
+  if (captured !== e.pointerId) return;
   const ev = toInput(e);
   if (!ev) return;
   workspace.handleCanvasPointer('move', e.pointerId, ev);
 }
 
 function onPointerEnd(e: PointerEvent) {
+  if (captured !== e.pointerId) return;
   const ev = toInput(e);
   if (ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
-  if (captured === e.pointerId) {
-    captured = 0;
-    if (host.value?.hasPointerCapture(e.pointerId)) host.value.releasePointerCapture(e.pointerId);
-  }
+  releaseCapture();
 }
 
 function onPointerCancel(e: PointerEvent) {
-  workspace.handleCanvasPointer('cancel', e.pointerId, {
-    screenX: 0,
-    screenY: 0,
-    pressure: 0,
-    buttons: 0,
-    shift: false,
-    alt: false,
-    ctrl: false,
-  });
-  if (captured === e.pointerId) captured = 0;
+  if (captured === e.pointerId) cancelPointer();
+}
+
+function releaseCapture() {
+  const id = captured;
+  captured = null;
+  if (id !== null && host.value?.hasPointerCapture(id)) host.value.releasePointerCapture(id);
+}
+
+function cancelPointer() {
+  workspace.cancelCanvasPointer();
+  releaseCapture();
 }
 
 function onGestureStart(e: Event) {
@@ -175,6 +174,7 @@ onMounted(() => {
     observer.observe(el);
   }
   window.addEventListener('resize', measure);
+  window.addEventListener('blur', cancelPointer);
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('gesturestart', onGestureStart, { passive: false });
   el.addEventListener('gesturechange', onGestureChange, { passive: false });
@@ -185,18 +185,26 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   resolution?.removeEventListener('change', measure);
   window.removeEventListener('resize', measure);
+  window.removeEventListener('blur', cancelPointer);
+  cancelPointer();
   stopAnts();
   host.value?.removeEventListener('wheel', onWheel);
   host.value?.removeEventListener('gesturestart', onGestureStart);
   host.value?.removeEventListener('gesturechange', onGestureChange);
   host.value?.removeEventListener('gestureend', onGestureEnd);
   if (raf) cancelAnimationFrame(raf);
-  if (overlayRaf) cancelAnimationFrame(overlayRaf);
 });
 
 watch([() => workspace.activeDocumentId, () => workspace.viewEpoch], schedulePaint);
 watch(() => workspace.overlayEpoch, scheduleOverlay);
-watch(() => workspace.activeDocumentId, onGestureEnd, { flush: 'sync' });
+watch(
+  () => workspace.activeDocumentId,
+  () => {
+    onGestureEnd();
+    releaseCapture();
+  },
+  { flush: 'sync' },
+);
 watch(
   () => workspace.activeSummary?.hasSelection,
   (on) => (on ? startAnts() : stopAnts()),
@@ -219,7 +227,7 @@ watch(
     @pointermove="onPointerMove"
     @pointerup="onPointerEnd"
     @pointercancel="onPointerCancel"
-    @lostpointercapture="onPointerEnd"
+    @lostpointercapture="onPointerCancel"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { selectionOutline } from '../../src/canvas/overlays/marchingAnts';
 import { createDocument } from '../../src/document/createDocument';
 import { SetSelectionCommand } from '../../src/document/history/commands/SetSelectionCommand';
 import { Selection } from '../../src/document/Selection';
@@ -21,6 +22,17 @@ describe('Selection', () => {
     expect(b.contains(2, 2)).toBe(true);
     expect(b.contains(4, 3)).toBe(true);
     expect(b.contains(5, 3)).toBe(false);
+    expect(rectSel(8, 6, 2.5, 2, 0, 3).isEmpty()).toBe(true);
+  });
+
+  it('矩形的蚂蚁线每条边连续，反选后仍保留内部边界', () => {
+    const sel = rectSel(20, 12, 1, 1, 10, 6);
+    const edges = [1, 1, 11, 1, 1, 7, 11, 7, 1, 1, 1, 7, 11, 1, 11, 7];
+    expect([...selectionOutline(sel)]).toEqual(edges);
+    expect([...selectionOutline(sel.invert())]).toEqual([
+      0, 0, 20, 0, 1, 1, 11, 1, 1, 7, 11, 7, 0, 12, 20, 12, 0, 0, 0, 12, 1, 1, 1, 7, 11, 1, 11, 7,
+      20, 0, 20, 12,
+    ]);
   });
 
   it('combine 四种模式与反选、平移', () => {
@@ -75,6 +87,12 @@ describe('形态学与像素修补', () => {
     const contracted = morphSelection(expanded, 'contract', 1);
     expect(contracted.contains(3, 3)).toBe(true);
     expect(contracted.contains(2, 3)).toBe(false);
+  });
+
+  it('从画布边缘缩小覆盖整张图的选区', () => {
+    const full = rectSel(6, 5, 0, 0, 6, 5);
+    expect(morphSelection(full, 'contract', 1).bounds).toEqual({ x: 1, y: 1, width: 4, height: 3 });
+    expect(morphSelection(full, 'contract', 3).isEmpty()).toBe(true);
   });
 
   it('清除与填充选区像素可撤销', () => {

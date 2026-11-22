@@ -15,7 +15,7 @@ export class SetSelectionCommand implements Command {
   }
 
   get byteSize(): number {
-    return 64;
+    return 64 + (this.#before?.mask.byteLength ?? 0) + (this.#after?.mask.byteLength ?? 0);
   }
 
   apply(doc: Document): void {

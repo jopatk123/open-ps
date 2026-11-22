@@ -142,7 +142,6 @@ export const useWorkspaceStore = defineStore('workspace', {
     opacityGesture: null as OpacityGesture | null,
     viewEpoch: 0,
     overlayEpoch: 0,
-    pointerEpoch: 0,
     canvasCursor: 'default',
     hostCssWidth: 0,
     hostCssHeight: 0,
@@ -181,6 +180,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     activateTab(id: DocumentId) {
       if (id === this.activeDocumentId || !this.documents.has(id)) return;
       this.commitLayerOpacity();
+      this.cancelCanvasPointer();
       this.activeDocumentId = id;
       this.activeView()?.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
       this.bumpView();
@@ -206,6 +206,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     closeDocument(id: DocumentId) {
       const i = this.summaries.findIndex((t) => t.id === id);
       if (i < 0) return;
+      if (this.activeDocumentId === id) this.cancelCanvasPointer();
       if (this.opacityGesture?.documentId === id) this.opacityGesture = null;
       this.unsubscribers.get(id)?.();
       this.unsubscribers.delete(id);
@@ -547,11 +548,6 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.overlayEpoch += 1;
     },
 
-    bumpPointer() {
-      this.pointerEpoch += 1;
-      this.refreshCursor();
-    },
-
     refreshCursor() {
       const ctx = this.makeToolContext();
       this.canvasCursor = ctx ? this.toolManager.cursor(ctx) : 'default';
@@ -583,7 +579,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     handleCanvasPointer(
-      phase: 'down' | 'move' | 'up' | 'cancel',
+      phase: 'down' | 'move' | 'up',
       pointerId: number,
       input: {
         screenX: number;
@@ -609,14 +605,18 @@ export const useWorkspaceStore = defineStore('workspace', {
       };
       if (phase === 'down') {
         const captured = this.toolManager.pointerDown(pointerId, e, ctx);
-        this.bumpPointer();
+        this.refreshCursor();
         return captured;
       }
       if (phase === 'move') this.toolManager.pointerMove(pointerId, e, ctx);
-      else if (phase === 'up') this.toolManager.pointerUp(pointerId, e, ctx);
-      else this.toolManager.cancel(ctx);
-      this.bumpPointer();
-      return this.toolManager.busy();
+      else this.toolManager.pointerUp(pointerId, e, ctx);
+      this.refreshCursor();
+      return false;
+    },
+
+    cancelCanvasPointer() {
+      this.toolManager.cancel(this.makeToolContext());
+      this.refreshCursor();
     },
 
     syncTool() {
@@ -624,8 +624,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     releaseHand() {
-      this.toolManager.releaseHand(this.makeToolContext());
-      this.bumpPointer();
+      this.toolManager.releaseHand();
+      this.refreshCursor();
     },
 
     deselect() {

@@ -104,4 +104,15 @@ describe('选择工具', () => {
     tool.pointerUp(ev(4, 3), ctx);
     expect(d.selection?.bounds).toEqual({ x: 3, y: 2, width: 4, height: 4 });
   });
+
+  it('以松手位置提交，拖动中按 Shift 约束选框为正方形', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    ctx.options.marquee.mode = 'add';
+    tool.pointerDown(ev(1, 1), ctx);
+    tool.pointerMove(ev(3, 2, { shift: true }), ctx);
+    tool.pointerUp(ev(5, 2, { shift: true }), ctx);
+    expect(d.selection?.bounds).toEqual({ x: 1, y: 1, width: 4, height: 4 });
+  });
 });
