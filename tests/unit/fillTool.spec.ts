@@ -87,6 +87,7 @@ describe('填充工具', () => {
         magicWand: { mode: 'new', tolerance: 32, contiguous: true },
         brush: { size: 1, hardness: 100, opacity: 100 },
         eyedropper: { sampleSize: 'point', sample: 'current' },
+        clone: { size: 1, hardness: 100, opacity: 100, aligned: true },
         fill: { tolerance: 32, contiguous: true, opacity: 50 },
         text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
       },

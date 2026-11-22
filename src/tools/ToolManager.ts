@@ -1,4 +1,5 @@
 import { BrushTool } from './brush/BrushTool';
+import { CloneTool } from './clone/CloneTool';
 import { CropTool } from './crop/CropTool';
 import { EyedropperTool } from './eyedropper/EyedropperTool';
 import { FillTool } from './fill/FillTool';
@@ -42,6 +43,7 @@ export class ToolManager {
         if (id === 'fill') return [id, new FillTool()];
         if (id === 'crop') return [id, new CropTool()];
         if (id === 'text') return [id, new TextTool()];
+        if (id === 'clone') return [id, new CloneTool()];
         return [id, new IdleTool(id)];
       }),
     );

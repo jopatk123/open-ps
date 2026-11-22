@@ -628,6 +628,54 @@ test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await expect.poll(center).toEqual([255, 255, 255, 255]);
 });
 
+test('仿制工具把取样像素复制到落点并可撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('80');
+  await dialog.locator('#new-height').fill('80');
+  await dialog.getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('b');
+  const host = page.getByRole('region', { name: '画布' });
+  const screen = host.locator('canvas.screen');
+  const box = (await host.boundingBox())!;
+  const shift = 22;
+  const sample = (cssDx: number) =>
+    screen.evaluate(
+      (canvas: HTMLCanvasElement, args: { dx: number; hostWidth: number }) => {
+        const x =
+          Math.floor(canvas.width / 2) + Math.round(args.dx * (canvas.width / args.hostWidth));
+        const y = Math.floor(canvas.height / 2);
+        return Array.from(canvas.getContext('2d')!.getImageData(x, y, 1, 1).data);
+      },
+      { dx: cssDx, hostWidth: box.width },
+    );
+  const y = box.y + box.height / 2;
+  await page.mouse.click(box.x + box.width / 2, y);
+  await expect.poll(() => sample(0)).toEqual([0, 0, 0, 255]);
+
+  await page.keyboard.press('s');
+  await expect(
+    page.getByRole('toolbar').getByRole('button', { name: '仿制工具 (S)' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('checkbox', { name: '对齐' })).toBeChecked();
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.keyboard.down('Alt');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await page.mouse.click(box.x + box.width / 2 + shift, y);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '撤销 仿制' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => sample(shift)).toEqual([0, 0, 0, 255]);
+  expect(await sample(0)).toEqual([0, 0, 0, 255]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => sample(shift)).toEqual([255, 255, 255, 255]);
+  await expect.poll(() => sample(0)).toEqual([0, 0, 0, 255]);
+});
+
 test('拖动图层时可预览，丢失指针捕获后恢复原位', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

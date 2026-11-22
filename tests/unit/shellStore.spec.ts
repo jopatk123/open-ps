@@ -16,4 +16,13 @@ describe('shell store（工具与前景色）', () => {
     s.resetForeground();
     expect(s.foregroundColor).toBe('#000000');
   });
+
+  it('[ ] 在仿制工具下调仿制笔尖，不改画笔', () => {
+    s.setTool('clone');
+    s.adjustBrush(5, -10);
+    expect(s.toolOptions.clone.size).toBe(25);
+    expect(s.toolOptions.clone.hardness).toBe(90);
+    expect(s.toolOptions.brush.size).toBe(20);
+    expect(s.toolOptions.brush.hardness).toBe(100);
+  });
 });

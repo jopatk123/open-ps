@@ -1,6 +1,6 @@
 # open-ps 产品说明（PRODUCT）
 
-> 状态：与 Step 12 实现同步。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
+> 状态：与 Step 13 实现同步。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
 > 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 ## 1. 一句话定位

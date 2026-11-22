@@ -25,6 +25,7 @@ export const S = {
     moveLayer: '移动',
     movePixels: '移动',
     brush: '画笔',
+    clone: '仿制',
     clear: '清除',
     fill: '填充',
     crop: '裁剪',

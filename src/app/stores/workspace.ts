@@ -644,6 +644,7 @@ export const useWorkspaceStore = defineStore('workspace', {
           magicWand: { ...shell.toolOptions.magicWand },
           brush: { ...shell.toolOptions.brush },
           eyedropper: { ...shell.toolOptions.eyedropper },
+          clone: { ...shell.toolOptions.clone },
           fill: { ...shell.toolOptions.fill },
           text: { ...shell.toolOptions.text },
         },

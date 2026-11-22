@@ -119,4 +119,38 @@ describe('Compositor', () => {
     ]);
     c.dispose();
   });
+
+  it('仿制预览按快照插值且不写入缓存', () => {
+    const layer = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
+    writePixels(
+      layer.surface,
+      { data: new Uint8ClampedArray([255, 0, 0, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    const doc = new Document({ name: 't', width: 2, height: 2, layers: [layer] });
+    const c = new Compositor(doc);
+    c.composite();
+    const source = readPixels(layer.surface, { x: 0, y: 0, width: 2, height: 2 });
+    const live: LivePaint = {
+      type: 'clone',
+      layerId: layer.id,
+      rect: { x: 1, y: 0, width: 1, height: 1 },
+      coverageRect: { x: 1, y: 0, width: 1, height: 1 },
+      coverage: new Uint8Array([255]),
+      source,
+      sourceOrigin: { x: 0, y: 0 },
+      offset: { x: -1, y: 0 },
+      opacity: 1,
+    };
+    const patch = c.compositeLive(live);
+    expect(patch).not.toBeNull();
+    expect([...readPixels(patch!.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 0, 0, 255,
+    ]);
+    expect([...readPixels(c.cache, { x: 1, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 255, 255, 255,
+    ]);
+    c.dispose();
+  });
 });

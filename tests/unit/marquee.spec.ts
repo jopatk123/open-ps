@@ -31,6 +31,7 @@ function ctxOf(d: Document, space = false): ToolContext {
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { size: 20, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'all' },
+      clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
       fill: { tolerance: 32, contiguous: true, opacity: 100 },
       text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
     },

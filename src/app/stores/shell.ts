@@ -58,7 +58,7 @@ export const useShellStore = defineStore('shell', {
       this.altDown = down;
     },
     adjustBrush(sizeDelta: number, hardnessDelta: number) {
-      const b = this.toolOptions.brush;
+      const b = this.activeToolId === 'clone' ? this.toolOptions.clone : this.toolOptions.brush;
       b.size = Math.max(1, Math.min(1000, b.size + sizeDelta));
       b.hardness = Math.max(0, Math.min(100, b.hardness + hardnessDelta));
     },

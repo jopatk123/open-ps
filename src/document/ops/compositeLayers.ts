@@ -13,7 +13,7 @@ import {
   type SoftwareCanvas,
   type Surface,
 } from '../surface';
-import { blendCoverage } from './blendCoverage';
+import { blendCloneCoverage, blendCoverage } from './blendCoverage';
 import { eraseSprite, layerRect, stampSprite } from './floatPixels';
 
 /** 文档图层在指针操作期间的临时预览。 */
@@ -26,6 +26,17 @@ export type LivePaint =
       /** 与 coverageRect 同尺寸，0..255 覆盖度；笔触内不叠加 */
       coverage: Uint8Array;
       color: RGBA;
+      opacity: number;
+    }
+  | {
+      type: 'clone';
+      layerId: LayerId;
+      rect: Rect;
+      coverageRect: Rect;
+      coverage: Uint8Array;
+      source: PixelBlock;
+      sourceOrigin: Point;
+      offset: Point;
       opacity: number;
     }
   | {
@@ -90,6 +101,17 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
     });
     if (live?.type === 'brush') {
       blendCoverage(block, hit, live.coverage, live.coverageRect, live.color, live.opacity);
+    } else if (live?.type === 'clone') {
+      blendCloneCoverage(
+        block,
+        hit,
+        live.coverage,
+        live.coverageRect,
+        live.source,
+        live.sourceOrigin,
+        live.offset,
+        live.opacity,
+      );
     } else if (live?.type === 'movePixels') {
       eraseSprite(block, hit, live.pixels, live.from);
       stampSprite(block, hit, live.pixels, live.to);

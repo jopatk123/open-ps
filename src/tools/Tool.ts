@@ -28,6 +28,7 @@ export interface ToolOptionsSnapshot {
   magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
   brush: { size: number; hardness: number; opacity: number };
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
+  clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
   text: { fontFamily: string; fontSize: number; align: TextSource['align'] };
 }
@@ -66,7 +67,7 @@ export interface ToolContext {
   reportFloodFillError(): void;
   reportLayerSurfaceTooLarge(width: number, height: number): void;
   historyLabel(
-    kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill' | 'crop' | 'type' | 'editText',
+    kind: 'brush' | 'clone' | 'moveLayer' | 'movePixels' | 'fill' | 'crop' | 'type' | 'editText',
   ): string;
   setToolSession(active: boolean): void;
   setTextEditor(session: TextEditorSession | null): void;

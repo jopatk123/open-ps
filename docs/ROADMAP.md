@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 12 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 13 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -166,6 +166,7 @@
 
 ## Step 13 — 仿制 S
 
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
 - **范围**：`Alt+点击` 取样、对齐/非对齐、复用画笔盖印框架、取样快照避免反馈。
 - **验收**：与 PS 仿制图章行为一致的基本场景。
 

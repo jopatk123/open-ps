@@ -8,7 +8,8 @@ import { intersectRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolOptionsSnapshot, ToolPointerEvent } from '../Tool';
 import { blendCoverage } from '../../document/ops/blendCoverage';
 import { CoverageMap } from './CoverageMap';
-import { brushRadius, brushSpacing } from './dab';
+import { brushRadius } from './dab';
+import { walkStroke } from './walkStroke';
 
 interface Stroke {
   layer: Layer;
@@ -20,6 +21,7 @@ interface Stroke {
   coverage: CoverageMap;
   last: Point;
   carry: number;
+  size: number;
 }
 
 export class BrushTool implements Tool {
@@ -56,6 +58,7 @@ export class BrushTool implements Tool {
       coverage: new CoverageMap(),
       last: e.doc,
       carry: 0,
+      size: ctx.options.brush.size,
     };
     stamp(stroke, e.doc);
     if (layer.isText) {
@@ -75,8 +78,8 @@ export class BrushTool implements Tool {
       this.deactivate(ctx);
       return;
     }
-    for (const point of e.coalesced) walk(stroke, point);
-    walk(stroke, e.doc);
+    for (const point of e.coalesced) walkStroke(stroke, point, (at) => stamp(stroke, at));
+    walkStroke(stroke, e.doc, (at) => stamp(stroke, at));
     publish(stroke, ctx);
   }
 
@@ -84,7 +87,7 @@ export class BrushTool implements Tool {
     const stroke = this.#stroke;
     this.deactivate(ctx);
     if (!stroke || !isCurrent(stroke, ctx)) return;
-    walk(stroke, e.doc);
+    walkStroke(stroke, e.doc, (at) => stamp(stroke, at));
     if (stroke.carry > 0) stamp(stroke, e.doc);
     const patch = strokePatch(stroke, ctx);
     if (patch) ctx.execute(patch);
@@ -120,22 +123,6 @@ export class BrushTool implements Tool {
 
 function isCurrent(stroke: Stroke, ctx: ToolContext): boolean {
   return ctx.doc.activeLayer === stroke.layer && ctx.doc.history.revision === stroke.revision;
-}
-
-function walk(stroke: Stroke, to: Point): void {
-  const from = stroke.last;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return;
-  const spacing = brushSpacing(stroke.options.size);
-  let step = spacing - stroke.carry;
-  for (; step <= distance; step += spacing) {
-    const t = step / distance;
-    stamp(stroke, { x: from.x + dx * t, y: from.y + dy * t });
-  }
-  stroke.carry = distance - (step - spacing);
-  stroke.last = to;
 }
 
 function stamp(stroke: Stroke, at: Point): void {
