@@ -4,6 +4,8 @@ import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
 import { ResizeCanvasCommand } from '../history/commands/ResizeCanvasCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
+import { SetSelectionCommand } from '../history/commands/SetSelectionCommand';
+import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
 import type { Layer } from '../Layer';
 import { createSurface, readPixels, writePixels } from '../surface';
 import { layerRect } from './floatPixels';
@@ -22,12 +24,25 @@ export function normalizeCropRect(rect: Rect, docW: number, docH: number): Rect 
 export function cropCommand(doc: Document, rect: Rect, label: string): Command | null {
   const crop = normalizeCropRect(rect, doc.width, doc.height);
   if (!crop || validateDocumentSize(crop.width, crop.height)) return null;
-  if (crop.x === 0 && crop.y === 0 && crop.width === doc.width && crop.height === doc.height) {
-    return null;
-  }
   const parts: Command[] = [];
   for (const layer of doc.layers) {
-    const next = cropLayer(layer, crop);
+    const bounds = layerRect(layer);
+    const hit = intersectRect(bounds, crop);
+    if (hit?.width === bounds.width && hit.height === bounds.height) {
+      if (crop.x !== 0 || crop.y !== 0) {
+        const before = snapshotLayerProps(layer);
+        parts.push(
+          new SetLayerPropsCommand({
+            layerId: layer.id,
+            before,
+            after: { ...before, x: layer.x - crop.x, y: layer.y - crop.y },
+            label,
+          }),
+        );
+      }
+      continue;
+    }
+    const next = cropLayer(layer, crop, hit);
     parts.push(
       new ReplaceSurfaceCommand({
         layerId: layer.id,
@@ -36,6 +51,11 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
         label,
       }),
     );
+  }
+  if (parts.length === 0 && crop.width === doc.width && crop.height === doc.height) {
+    return doc.selection
+      ? new SetSelectionCommand({ before: doc.selection, after: null, label })
+      : null;
   }
   parts.push(
     new ResizeCanvasCommand({
@@ -50,8 +70,8 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
 function cropLayer(
   layer: Layer,
   crop: Rect,
+  hit: Rect | null,
 ): { surface: ReturnType<typeof createSurface>; x: number; y: number } {
-  const hit = intersectRect(layerRect(layer), crop);
   if (!hit) return { surface: createSurface(1, 1), x: 0, y: 0 };
   const pixels = readPixels(layer.surface, {
     x: hit.x - layer.x,

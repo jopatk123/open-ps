@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { Compositor, compositeLayers } from '../../src/canvas/Compositor';
+import { Compositor } from '../../src/canvas/Compositor';
 import { Document } from '../../src/document/Document';
 import { Layer } from '../../src/document/Layer';
 import {
@@ -11,7 +11,7 @@ import {
   writePixels,
 } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
-import type { LivePaint } from '../../src/canvas/livePaint';
+import { compositeLayers, type LivePaint } from '../../src/document/ops/compositeLayers';
 
 describe('Compositor', () => {
   it('自下而上合成，隐藏层跳过，不透明度做 src-over', () => {

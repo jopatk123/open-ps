@@ -4,6 +4,7 @@ import { CompositeCommand, type Command } from '../history/Command';
 import { ResizeCanvasCommand } from '../history/commands/ResizeCanvasCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
 import { createSurface, readPixels, writePixels } from '../surface';
+import { assertLayerSurfaceSize } from './canvasGeometry';
 import { resamplePixels, type ResampleMethod } from './resample';
 
 export interface ImageSizeOpts {
@@ -20,20 +21,24 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
   if (nextW === doc.width && nextH === doc.height) return null;
   const sx = nextW / doc.width;
   const sy = nextH / doc.height;
+  const sizes = doc.layers.map((layer) => {
+    const x = Math.round(layer.x * sx);
+    const y = Math.round(layer.y * sy);
+    const width = Math.max(1, Math.round((layer.x + layer.surface.width) * sx) - x);
+    const height = Math.max(1, Math.round((layer.y + layer.surface.height) * sy) - y);
+    assertLayerSurfaceSize(width, height);
+    return { layer, x, y, width, height };
+  });
   const parts: Command[] = [];
-  for (const layer of doc.layers) {
-    const tw = Math.max(1, Math.round(layer.surface.width * sx));
-    const th = Math.max(1, Math.round(layer.surface.height * sy));
-    const nx = Math.round(layer.x * sx);
-    const ny = Math.round(layer.y * sy);
+  for (const { layer, x, y, width, height } of sizes) {
     const src = readPixels(layer.surface, {
       x: 0,
       y: 0,
       width: layer.surface.width,
       height: layer.surface.height,
     });
-    const scaled = resamplePixels(src, tw, th, opts.method);
-    const surface = createSurface(tw, th);
+    const scaled = resamplePixels(src, width, height, opts.method);
+    const surface = createSurface(width, height);
     writePixels(surface, scaled, 0, 0);
     const text = layer.text
       ? { ...layer.text, fontSizePx: Math.max(1, Math.round(layer.text.fontSizePx * sy)) }
@@ -42,7 +47,7 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: { surface, x: nx, y: ny, text },
+        after: { surface, x, y, text },
         label: opts.label,
       }),
     );

@@ -1,7 +1,7 @@
 import { Emitter } from '../lib/emitter';
 import type { Rect } from '../lib/geometry';
 import { createId, type DocumentId, type LayerId } from '../lib/id';
-import { CompositeCommand, type Command } from './history/Command';
+import type { Command } from './history/Command';
 import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
 import type { Layer } from './Layer';
@@ -172,7 +172,7 @@ export class Document {
       if (dirty) this.events.emit('pixels', dirty);
       else this.events.emit('structure');
     }
-    if (kind === 'selection' || (cmd instanceof CompositeCommand && cmd.changesSelection)) {
+    if (kind === 'selection' || cmd.changesSelection) {
       this.events.emit('selection');
     }
     this.events.emit('history');

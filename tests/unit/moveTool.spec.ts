@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { LivePaint } from '../../src/canvas/livePaint';
+import type { LivePaint } from '../../src/document/ops/compositeLayers';
 import { Compositor } from '../../src/canvas/Compositor';
 import { createDocument } from '../../src/document/createDocument';
 import { Selection } from '../../src/document/Selection';

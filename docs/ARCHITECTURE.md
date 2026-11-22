@@ -280,7 +280,7 @@ export class History {
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |
 | `SetLayerPropsCommand` | 前后 `{name, visible, opacity, x, y, text}` | 重命名、显隐、不透明度、移动工具、栅格化 |
 | `SetSelectionCommand` | 前后 `Selection` 引用 | 所有选区变化 |
-| `ResizeCanvasCommand` | 前后宽高 + 各层偏移 | 画布大小、裁剪 |
+| `ResizeCanvasCommand` | 前后宽高和选区；图层变更由同一步的其他命令记录 | 画布大小、图像大小、裁剪 |
 | `SetActiveLayerCommand` | — | **不入历史**（PS 也不记录选中图层的切换） |
 
 - 画笔和移动工具将预览保留在视图中，松手时执行历史命令。取消操作时清除预览，文档和导出像素保持原样。
@@ -311,7 +311,7 @@ overlay canvas（叠在上面，同尺寸）
 - **按需渲染**：没有常驻循环。任何变化调用 `requestRender()`，用 `requestAnimationFrame` 合并到一帧；蚂蚁线动画是唯一的定时刷新，且只重画 overlay。
 - 平移/缩放只重画 ①–③ 的屏幕投影，不触碰合成缓存，保证手感。
 - 自由变换预览：合成时对目标图层改用 `setTransform` 绘制，不修改像素，直到提交。
-- 导出与"合并所有图层"复用 `Compositor` 的同一套合成函数（不含棋盘格与 overlay），保证所见即所得。
+- 文档预览、导出与图层合并共用 `compositeLayers`。导出合成画布范围，合并保留结果图层在画布外的内容。
 
 ## 7. 命令注册表与键盘（`src/app/commands/`、`src/app/keyboard.ts`）
 
@@ -334,6 +334,7 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
   1. `event.isComposing` 或焦点在 `input` / `textarea` / `contenteditable` → 只处理 `Esc`、`Enter`（以及文字工具的 `Ctrl+Enter`）。
   2. 有模态对话框 → 交给对话框（`Enter` 确定 / `Esc` 取消）。
   3. 有进行中的模式（裁剪、自由变换、钢笔、文字编辑）→ 先交给该模式（`Enter` / `Esc` / `Backspace`）。
+     焦点在按钮等可激活控件时，`Enter` 交给该控件。
   4. 匹配命令注册表（带修饰键的组合）。
   5. 当前工具的按键（`[`、`]`、方向键…）。
   6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。

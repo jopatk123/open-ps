@@ -1,5 +1,5 @@
 import { Compositor } from '../canvas/Compositor';
-import type { LivePaint } from '../canvas/livePaint';
+import type { LivePaint } from '../document/ops/compositeLayers';
 import { drawMarchingAnts } from '../canvas/overlays/marchingAnts';
 import { renderView, type OverlayPainter } from '../canvas/ViewRenderer';
 import { Viewport } from '../canvas/Viewport';

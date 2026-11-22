@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import { MAX_PIXELS, MAX_SIDE } from '../../lib/limits';
+import { MAX_PIXELS, MAX_SIDE, validateDocumentSize } from '../../lib/limits';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -13,23 +13,20 @@ const shell = useShellStore();
 const doc = workspace.activeSummary!;
 
 const relative = ref(false);
-const width = ref(doc.width);
-const height = ref(doc.height);
+const width = ref<number | string>(doc.width);
+const height = ref<number | string>(doc.height);
 const anchorX = ref<0 | 1 | 2>(1);
 const anchorY = ref<0 | 1 | 2>(1);
 const extend = ref<'transparent' | 'white' | 'foreground'>('transparent');
 
-function clampSide(v: number) {
-  return Number.isFinite(v) ? Math.max(-MAX_SIDE, Math.min(MAX_SIDE, Math.round(v))) : 0;
+function targetSize(value: number | string, current: number): number {
+  if (typeof value !== 'number') return NaN;
+  return Math.round((relative.value ? current : 0) + value);
 }
 
-const nextW = computed(() => (relative.value ? doc.width + width.value : width.value));
-const nextH = computed(() => (relative.value ? doc.height + height.value : height.value));
-const invalid = computed(() => {
-  const w = nextW.value;
-  const h = nextH.value;
-  return w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS;
-});
+const nextW = computed(() => targetSize(width.value, doc.width));
+const nextH = computed(() => targetSize(height.value, doc.height));
+const invalid = computed(() => validateDocumentSize(nextW.value, nextH.value) !== null);
 const tooManyPixels = computed(() => nextW.value * nextH.value > MAX_PIXELS);
 
 function onRelative(on: boolean) {
@@ -43,19 +40,20 @@ function onRelative(on: boolean) {
 }
 
 function submit() {
-  width.value = clampSide(width.value);
-  height.value = clampSide(height.value);
   if (invalid.value) return;
-  workspace.applyCanvasSize({
-    width: width.value,
-    height: height.value,
-    relative: relative.value,
-    anchorX: anchorX.value,
-    anchorY: anchorY.value,
-    extend: extend.value,
-    foregroundHex: shell.foregroundColor,
-  });
-  emit('close');
+  if (
+    workspace.applyCanvasSize({
+      width: nextW.value,
+      height: nextH.value,
+      relative: false,
+      anchorX: anchorX.value,
+      anchorY: anchorY.value,
+      extend: extend.value,
+      foregroundHex: shell.foregroundColor,
+    })
+  ) {
+    emit('close');
+  }
 }
 </script>
 

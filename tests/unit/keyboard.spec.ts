@@ -11,6 +11,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     canUndo: false,
     canRedo: false,
     layerCount: 3,
+    hasVisibleLayer: true,
     activeLayerIndex: 2,
     activeLayerIsText: false,
     activeLayerVisible: true,

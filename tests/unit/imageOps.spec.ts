@@ -95,6 +95,49 @@ describe('画布大小', () => {
     expect(pixel(d, 0, 0)).toEqual([255, 255, 255, 255]);
     expect(pixel(d, 1, 0)).toEqual([1, 2, 3, 255]);
   });
+
+  it('仅缩小画布时保留底层的表面和像素', () => {
+    const d = doc(4, 4);
+    const bottom = d.layers[0]!;
+    bottom.x = 2;
+    const surface = bottom.surface;
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 2,
+        height: 2,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'white',
+        foreground: RGBA_WHITE,
+        label: '画布大小',
+      })!,
+    );
+    expect(bottom.surface).toBe(surface);
+    expect(bottom.x).toBe(2);
+  });
+
+  it('彩色扩展保留新可见区域中原有的图层像素', () => {
+    const d = doc(4, 4);
+    const bottom = d.layers[0]!;
+    bottom.x = 2;
+    paint(bottom, 2, 0, [10, 20, 30, 255]);
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 7,
+        height: 4,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'foreground',
+        foreground: { r: 1, g: 2, b: 3, a: 255 },
+        label: '画布大小',
+      })!,
+    );
+    expect(pixel(d, 0, 0)).toEqual([0, 0, 0, 0]);
+    expect(pixel(d, 4, 0)).toEqual([10, 20, 30, 255]);
+    expect(pixel(d, 6, 0)).toEqual([1, 2, 3, 255]);
+  });
 });
 
 describe('图像大小', () => {
@@ -116,8 +159,24 @@ describe('图像大小', () => {
   it('选区随文档缩放', () => {
     const d = doc(4, 4);
     d.setSelection(Selection.fromRect(4, 4, { x: 0, y: 0, width: 2, height: 2 }));
+    const bounds: number[] = [];
+    d.events.on('selection', () => bounds.push(d.selection!.bounds.width));
     d.execute(imageSizeCommand(d, { width: 8, height: 8, method: 'nearest', label: '图像大小' })!);
     expect(d.selection?.bounds).toEqual({ x: 0, y: 0, width: 4, height: 4 });
+    d.undo();
+    d.redo();
+    expect(bounds).toEqual([4, 2, 4]);
+  });
+
+  it('按图层边界缩放，相邻的图层仍然拼接在同一条边界', () => {
+    const d = doc(3, 1);
+    const left = new Layer({ name: '左', x: 1, width: 1, height: 1 });
+    const right = new Layer({ name: '右', x: 2, width: 1, height: 1 });
+    d.insertLayer(left, 1);
+    d.insertLayer(right, 2);
+    d.execute(imageSizeCommand(d, { width: 5, height: 1, method: 'nearest', label: '图像大小' })!);
+    expect(left.x + left.surface.width).toBe(right.x);
+    expect(right.x + right.surface.width).toBe(d.width);
   });
 });
 
@@ -132,6 +191,13 @@ describe('重采样', () => {
     expect(out.data[0]).toBeGreaterThan(100);
     expect(out.data[2]).toBeGreaterThan(100);
     expect(out.data[3]).toBe(255);
+  });
+
+  it('单轴大幅缩小时也采样到外围像素', () => {
+    const src = { width: 8, height: 1, data: new Uint8ClampedArray(32) };
+    src.data.set([255, 0, 0, 255]);
+    src.data.set([255, 0, 0, 255], 28);
+    expect([...resamplePixels(src, 1, 1, 'bilinear').data]).toEqual([255, 0, 0, 64]);
   });
 });
 
@@ -157,6 +223,24 @@ describe('裁剪', () => {
     expect(pixel(d, 0, 0, 1)).toEqual([0, 255, 0, 255]);
     d.undo();
     expect(d.width).toBe(8);
+  });
+
+  it('全画布裁剪也删除画布外像素并清除选区，撤销时恢复', () => {
+    const d = doc(4, 4);
+    const layer = d.layers[0]!;
+    layer.x = -1;
+    paint(layer, 0, 0, [20, 30, 40, 255]);
+    d.setSelection(Selection.fromRect(4, 4, { x: 0, y: 0, width: 1, height: 1 }));
+    const crop = { x: 0, y: 0, width: 4, height: 4 };
+    d.execute(cropCommand(d, crop, '裁剪')!);
+    expect(layer.x).toBe(0);
+    expect(layer.surface.width).toBe(3);
+    expect(d.selection).toBeNull();
+    expect(cropCommand(d, crop, '裁剪')).toBeNull();
+    d.undo();
+    expect(layer.x).toBe(-1);
+    expect(pixel(d, 0, 0)).toEqual([20, 30, 40, 255]);
+    expect(d.selection?.bounds).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });
 });
 
@@ -220,6 +304,23 @@ describe('合并图层', () => {
     d.execute(mergeVisibleCommand(d, '合并图层')!);
     expect(d.layers).toHaveLength(1);
     expect(pixel(d, 0, 0)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('合并只含零不透明度的可见图层时得到透明结果', () => {
+    const d = doc(2, 2);
+    const bottom = d.layers[0]!;
+    bottom.opacity = 0;
+    const top = new Layer({ name: '图层 1', width: 2, height: 2, opacity: 0, fill: RGBA_WHITE });
+    d.insertLayer(top, 1);
+    d.selectLayer(top.id);
+    d.execute(mergeVisibleCommand(d, '合并图层')!);
+    expect(d.layers).toEqual([bottom]);
+    expect(d.activeLayer).toBe(bottom);
+    expect(pixel(d, 0, 0)).toEqual([0, 0, 0, 0]);
+    d.undo();
+    expect(d.layers).toEqual([bottom, top]);
+    expect(d.activeLayer).toBe(top);
+    expect(bottom.opacity).toBe(0);
   });
 });
 

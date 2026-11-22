@@ -235,6 +235,115 @@ test('丢失指针捕获时取消框选，下一次拖动仍可提交', async ({
   await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
 });
 
+test('裁剪选项栏支持键盘取消，画布获得焦点时 Enter 提交', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.getByRole('button', { name: '裁剪工具 (C)' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  async function drag() {
+    await page.mouse.move(x - 40, y - 30);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y + 30);
+    await page.mouse.up();
+  }
+
+  const cancel = page.getByRole('button', { name: '取消当前操作' });
+  await drag();
+  await expect(cancel).toBeEnabled();
+  await cancel.press('Enter');
+  await expect(cancel).toBeDisabled();
+  const dimensions = page.getByText('1920 × 1080 像素', { exact: true });
+  await expect(dimensions).toBeVisible();
+
+  await drag();
+  await expect(host).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(cancel).toBeDisabled();
+  await expect(dimensions).toBeHidden();
+  await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await page.getByRole('menuitem', { name: '撤销 裁剪' }).click();
+  await expect(dimensions).toBeVisible();
+});
+
+test('图像大小切换单位保留精确尺寸，画布相对尺寸不可留空', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  const image = page.getByRole('menuitem', { name: '图像', exact: true });
+  await image.click();
+  await page.getByRole('menuitem', { name: /图像大小/ }).click();
+  const resize = page.getByRole('dialog', { name: '图像大小' });
+  const width = resize.locator('#is-w');
+  await width.fill('1911');
+  const units = resize.locator('select').first();
+  await units.selectOption('percent');
+  await expect(width).toHaveValue('99.53125');
+  await units.selectOption('px');
+  await expect(width).toHaveValue('1911');
+  await width.press('Enter');
+  await expect(page.getByText('1911 × 1075 像素', { exact: true })).toBeVisible();
+
+  await image.click();
+  await page.getByRole('menuitem', { name: /画布大小/ }).click();
+  const canvas = page.getByRole('dialog', { name: '画布大小' });
+  await canvas.getByRole('checkbox', { name: '相对' }).check();
+  await canvas.locator('#cs-w').fill('');
+  await expect(canvas.getByRole('button', { name: '确定' })).toBeDisabled();
+  await canvas.locator('#cs-w').fill('1');
+  await canvas.locator('#cs-ext').selectOption('white');
+  await canvas.getByRole('button', { name: '确定' }).click();
+  await expect(page.getByText('1912 × 1075 像素', { exact: true })).toBeVisible();
+});
+
+test('复制图层到已有标签，合并隐藏层需确认且可一步撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  async function createDocument() {
+    await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+    await page.getByRole('menuitem', { name: /新建/ }).click();
+    const dialog = page.getByRole('dialog', { name: '新建' });
+    await dialog.locator('#new-width').fill('24');
+    await dialog.locator('#new-height').fill('24');
+    await dialog.getByRole('button', { name: '确定' }).click();
+  }
+  await createDocument();
+  await createDocument();
+  const layersMenu = page.getByRole('menuitem', { name: '图层', exact: true });
+  await layersMenu.click();
+  await page.getByRole('menuitem', { name: /复制图层到/ }).click();
+  const duplicate = page.getByRole('dialog', { name: '复制图层到' });
+  await duplicate.locator('#dup-name').fill('跨文档副本');
+  await duplicate.locator('#dup-doc').selectOption({ label: '未命名-1' });
+  await duplicate.getByRole('button', { name: '确定' }).click();
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  await expect(layers).toHaveText(['背景']);
+  await page.getByRole('tab', { name: /未命名-1/ }).click();
+  await expect(layers).toHaveText(['跨文档副本', '背景']);
+
+  const eye = layers.first().getByRole('button', { name: '指示图层可见性' });
+  await eye.click();
+  async function openMerge() {
+    await layersMenu.click();
+    await page.getByRole('menuitem', { name: /合并所有图层/ }).click();
+  }
+  await openMerge();
+  const confirm = page.getByRole('dialog', { name: '合并图层' });
+  await confirm.getByRole('button', { name: '取消' }).click();
+  await expect(layers).toHaveText(['跨文档副本', '背景']);
+  await openMerge();
+  await confirm.getByRole('button', { name: '确定' }).click();
+  await expect(layers).toHaveText(['背景']);
+  await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await page.getByRole('menuitem', { name: '撤销 合并图层' }).click();
+  await expect(layers).toHaveText(['跨文档副本', '背景']);
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('清除与填充只改变选区内的像素，并支持撤销', async ({ page, releaseUrl }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));

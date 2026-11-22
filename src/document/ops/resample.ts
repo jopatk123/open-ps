@@ -19,15 +19,15 @@ export function resamplePixels(
   }
   if (method === 'nearest') return sampleNearest(src, tw, th);
 
-  let cur: PixelBlock = { data: src.data, width: src.width, height: src.height };
-  while (cur.width / 2 >= tw && cur.height / 2 >= th && (cur.width > tw || cur.height > th)) {
-    const nw = Math.max(tw, Math.ceil(cur.width / 2));
-    const nh = Math.max(th, Math.ceil(cur.height / 2));
-    if (nw === cur.width && nh === cur.height) break;
-    cur = method === 'bilinear' ? sampleBilinear(cur, nw, nh) : sampleBicubic(cur, nw, nh);
+  const sample = method === 'bilinear' ? sampleBilinear : sampleBicubic;
+  let cur = src;
+  while (cur.width >= tw * 2 || cur.height >= th * 2) {
+    const nw = cur.width >= tw * 2 ? Math.ceil(cur.width / 2) : cur.width;
+    const nh = cur.height >= th * 2 ? Math.ceil(cur.height / 2) : cur.height;
+    cur = sample(cur, nw, nh);
   }
   if (cur.width !== tw || cur.height !== th) {
-    cur = method === 'bilinear' ? sampleBilinear(cur, tw, th) : sampleBicubic(cur, tw, th);
+    cur = sample(cur, tw, th);
   }
   return cur;
 }
@@ -137,7 +137,7 @@ function lerp4(
 }
 
 function writeUnpremul(data: Uint8ClampedArray, i: number, p: number[]): void {
-  const a = Math.max(0, Math.min(255, p[3]!));
+  const a = p[3]!;
   if (a < 0.5) {
     data[i] = 0;
     data[i + 1] = 0;

@@ -36,7 +36,7 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–6、8、9 已落地；下一步是图层/图像菜单与裁剪（Step 7 智能填充仍缺 CAF 源码） |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–6、8–10 已落地。Step 7 智能填充仍缺 CAF 源码。 |
 
 ## 一览
 

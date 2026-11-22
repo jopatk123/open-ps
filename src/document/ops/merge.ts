@@ -5,7 +5,9 @@ import { RemoveLayerCommand } from '../history/commands/RemoveLayerCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
 import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
 import type { Layer } from '../Layer';
-import { createSurface, drawOntoAlpha } from '../surface';
+import { createSurface } from '../surface';
+import { assertLayerSurfaceSize } from './canvasGeometry';
+import { compositeLayers } from './compositeLayers';
 import { layerRect } from './floatPixels';
 
 export function canMergeDown(doc: Document): boolean {
@@ -54,8 +56,8 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
 }
 
 export function mergeVisibleCommand(doc: Document, label: string): Command | null {
-  const visible = doc.layers.filter((l) => l.visible && l.opacity > 0);
-  if (visible.length === 0) return null;
+  const visible = doc.layers.filter((l) => l.visible);
+  if (doc.layers.length < 2 || visible.length === 0) return null;
   const merged = stampLayers(visible);
   const keep = visible[0]!;
   const parts: Command[] = [
@@ -97,13 +99,14 @@ function stampLayers(layers: readonly Layer[]): {
   x: number;
   y: number;
 } {
-  let bounds = layerRect(layers[0]!);
-  for (let i = 1; i < layers.length; i++) bounds = unionRect(bounds, layerRect(layers[i]!));
-  const w = Math.max(1, bounds.width);
-  const h = Math.max(1, bounds.height);
-  const surface = createSurface(w, h);
-  for (const layer of layers) {
-    drawOntoAlpha(surface, layer.surface, layer.x - bounds.x, layer.y - bounds.y, layer.opacity);
-  }
+  const contributing = layers.filter((l) => l.opacity > 0);
+  const bounds =
+    contributing.reduce<ReturnType<typeof layerRect> | null>(
+      (rect, layer) => unionRect(rect, layerRect(layer)),
+      null,
+    ) ?? layerRect(layers[0]!);
+  assertLayerSurfaceSize(bounds.width, bounds.height);
+  const surface = createSurface(bounds.width, bounds.height);
+  compositeLayers(contributing, surface, bounds, { originX: bounds.x, originY: bounds.y });
   return { surface, x: bounds.x, y: bounds.y };
 }

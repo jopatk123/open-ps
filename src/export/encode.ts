@@ -1,4 +1,4 @@
-import { compositeLayers } from '../canvas/Compositor';
+import { compositeLayers } from '../document/ops/compositeLayers';
 import type { Document } from '../document/Document';
 import { createSurface, drawOnto, fillSurface, type Surface } from '../document/surface';
 import { RGBA_WHITE } from '../lib/color';

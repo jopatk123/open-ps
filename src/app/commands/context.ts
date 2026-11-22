@@ -22,6 +22,7 @@ export function useAppContext() {
       undoLabel: tab?.undoLabel,
       redoLabel: tab?.redoLabel,
       layerCount: tab?.layers.length ?? 0,
+      hasVisibleLayer: tab?.layers.some((layer) => layer.visible) ?? false,
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,

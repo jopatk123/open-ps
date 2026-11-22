@@ -116,7 +116,9 @@ export class ToolManager {
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
-    return this.#active.keyDown?.(e, ctx) ?? false;
+    const handled = this.#active.keyDown?.(e, ctx) ?? false;
+    if (handled && this.#active instanceof CropTool) this.#endCropGesture();
+    return handled;
   }
 
   cancel(ctx: ToolContext | null): void {
@@ -134,18 +136,21 @@ export class ToolManager {
     this.#pointerId = null;
   }
 
-  commitMode(ctx: ToolContext): boolean {
-    return this.#active instanceof CropTool && this.#active.commit(ctx);
+  commitMode(ctx: ToolContext): void {
+    if (!(this.#active instanceof CropTool)) return;
+    this.#active.commit(ctx);
+    this.#endCropGesture();
   }
 
-  cancelMode(ctx: ToolContext): boolean {
-    if (!(this.#active instanceof CropTool)) return false;
+  cancelMode(ctx: ToolContext): void {
+    if (!(this.#active instanceof CropTool)) return;
     this.#active.cancel(ctx);
-    return true;
+    this.#endCropGesture();
   }
 
-  hasCropFrame(): boolean {
-    return this.#active instanceof CropTool && this.#active.hasFrame();
+  #endCropGesture(): void {
+    this.#pointerId = null;
+    this.#pan = null;
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {

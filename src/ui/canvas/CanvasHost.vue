@@ -106,6 +106,7 @@ function onPointerDown(e: PointerEvent) {
   if (e.button !== PRIMARY_POINTER_BUTTON || captured !== null || !el) return;
   const ev = toInput(e);
   if (!ev || !workspace.handleCanvasPointer('down', e.pointerId, ev)) return;
+  el.focus({ preventScroll: true });
   el.setPointerCapture(e.pointerId);
   captured = e.pointerId;
   e.preventDefault();

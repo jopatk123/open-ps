@@ -6,6 +6,7 @@ import { markRaw } from 'vue';
 import { formatZoomPercent, parseZoomPercent } from '../../canvas/Viewport';
 import { createDocument } from '../../document/createDocument';
 import { Document } from '../../document/Document';
+import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canvasSize';
 import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
 import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
@@ -22,7 +23,7 @@ import { encodeDocument } from '../../export/encode';
 import { exportFileName, type ExportFormat } from '../../export/formats';
 import { ImportImageError, importImageFile } from '../../export/importImage';
 import type { Command } from '../../document/history/Command';
-import type { LivePaint } from '../../canvas/livePaint';
+import type { LivePaint } from '../../document/ops/compositeLayers';
 import { hexToRgba, RGBA_WHITE, type RGBA } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import { sampleSurface } from '../../tools/eyedropper/sample';
@@ -135,6 +136,18 @@ function summaryOf(doc: Document): DocumentSummary {
     })),
     activeLayerId: doc.activeLayerId,
   };
+}
+
+function runGeometryEdit(doc: Document, createCommand: () => Command | null): boolean {
+  try {
+    const command = createCommand();
+    if (command) doc.execute(command);
+    return true;
+  } catch (error) {
+    if (!(error instanceof LayerSurfaceSizeError)) throw error;
+    useUiStore().showToast(S.errors.layerSurfaceTooLarge(error.width, error.height));
+    return false;
+  }
 }
 
 export const useWorkspaceStore = defineStore('workspace', {
@@ -474,10 +487,12 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     undo() {
       this.commitLayerOpacity();
+      if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.undo();
     },
     redo() {
       this.commitLayerOpacity();
+      if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.redo();
     },
 
@@ -628,7 +643,9 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.syncTool();
       const ctx = this.makeToolContext();
       if (!ctx) return false;
-      return this.toolManager.keyDown(e, ctx);
+      const handled = this.toolManager.keyDown(e, ctx);
+      if (handled) this.refreshCursor();
+      return handled;
     },
 
     handleCanvasHover(screen: Point | null) {
@@ -664,7 +681,8 @@ export const useWorkspaceStore = defineStore('workspace', {
         ctrl: input.ctrl,
         coalesced: (input.coalesced ?? []).map((p) => ctx.viewport.toDoc(p)),
       };
-      this.handleCanvasHover(e.screen);
+      this.hoverScreen = e.screen;
+      this.bumpOverlay();
       if (phase === 'down') {
         const captured = this.toolManager.pointerDown(pointerId, e, ctx);
         this.refreshCursor();
@@ -677,9 +695,10 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     cancelCanvasPointer() {
-      this.handleCanvasHover(null);
+      this.hoverScreen = null;
       this.toolManager.cancel(this.makeToolContext());
       this.refreshCursor();
+      this.bumpOverlay();
     },
 
     syncTool() {
@@ -718,21 +737,18 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.cancelCanvasPointer();
       const doc = this.activeDocument();
       if (!doc) return;
-      const cmd = mergeDownCommand(doc, S.history.mergeDown);
-      if (cmd) doc.execute(cmd);
+      runGeometryEdit(doc, () => mergeDownCommand(doc, S.history.mergeDown));
     },
 
     mergeVisible() {
       this.commitLayerOpacity();
       const doc = this.activeDocument();
-      if (!doc) return;
+      if (!doc || doc.layers.length < 2 || !doc.layers.some((l) => l.visible)) return;
       const hidden = doc.layers.some((l) => !l.visible);
       const run = () => {
+        if (this.activeDocument() !== doc) return;
         this.cancelCanvasPointer();
-        const latest = this.activeDocument();
-        if (!latest) return;
-        const cmd = mergeVisibleCommand(latest, S.history.mergeVisible);
-        if (cmd) latest.execute(cmd);
+        runGeometryEdit(doc, () => mergeVisibleCommand(doc, S.history.mergeVisible));
       };
       if (!hidden) {
         run();
@@ -752,14 +768,13 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.cancelCanvasPointer();
       const doc = this.activeDocument();
       if (!doc) return false;
-      const cmd = canvasSizeCommand(doc, {
-        ...opts,
-        foreground: hexToRgba(opts.foregroundHex),
-        label: S.history.canvasSize,
-      });
-      if (!cmd) return false;
-      doc.execute(cmd);
-      return true;
+      return runGeometryEdit(doc, () =>
+        canvasSizeCommand(doc, {
+          ...opts,
+          foreground: hexToRgba(opts.foregroundHex),
+          label: S.history.canvasSize,
+        }),
+      );
     },
 
     applyImageSize(opts: Omit<ImageSizeOpts, 'label'>) {
@@ -767,10 +782,9 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.cancelCanvasPointer();
       const doc = this.activeDocument();
       if (!doc) return false;
-      const cmd = imageSizeCommand(doc, { ...opts, label: S.history.imageSize });
-      if (!cmd) return false;
-      doc.execute(cmd);
-      return true;
+      return runGeometryEdit(doc, () =>
+        imageSizeCommand(doc, { ...opts, label: S.history.imageSize }),
+      );
     },
 
     duplicateLayerTo(opts: { name: string; targetId: DocumentId | 'new' }) {

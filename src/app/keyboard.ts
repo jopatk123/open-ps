@@ -57,13 +57,17 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
     if (deps.isBlocked()) return;
     if (isEditableTarget(e.target)) return;
 
+    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    const modeKey = enter || e.code === 'Escape';
     if (
-      (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      deps.handleToolKey?.(e)
+      enter &&
+      e.target instanceof Element &&
+      e.target.closest('button, input, summary, a[href], [role="button"], [role="menuitem"]')
     ) {
+      return;
+    }
+
+    if (modeKey && !e.ctrlKey && !e.metaKey && !e.altKey && deps.handleToolKey?.(e)) {
       e.preventDefault();
       return;
     }
@@ -93,6 +97,7 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
     }
 
     if (
+      !modeKey &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&

@@ -144,7 +144,7 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'layer', order: 50 },
     [{ code: 'KeyE', ctrl: true, shift: true }],
     (ctx) => ctx.mergeVisible(),
-    (ctx) => ctx.hasDocument && ctx.layerCount > 1,
+    (ctx) => ctx.hasDocument && ctx.layerCount > 1 && ctx.hasVisibleLayer,
   ),
   cmd(
     'layer.rasterize',

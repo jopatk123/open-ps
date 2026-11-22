@@ -106,6 +106,72 @@ describe('workspace store', () => {
     expect(s.summaries).toHaveLength(0);
   });
 
+  it('合并图层的确认只对发起操作的标签有效', () => {
+    seed(s);
+    s.createLayer();
+    s.toggleVisibility(s.activeLayer!.id);
+    const first = s.activeDocument()!;
+    s.mergeVisible();
+    const ui = useUiStore();
+    expect(ui.confirm?.message).toContain('隐藏');
+
+    seed(s);
+    s.createLayer();
+    const second = s.activeDocument()!;
+    ui.acceptConfirm();
+    expect(first.layers).toHaveLength(2);
+    expect(second.layers).toHaveLength(2);
+  });
+
+  it('图层超出尺寸上限时提示，合并及调整尺寸均保持原状', () => {
+    s.createNewDocument({
+      name: '',
+      width: 12,
+      height: 10,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    s.createLayer();
+    const doc = s.activeDocument()!;
+    doc.activeLayer!.x = 8192;
+    const revision = doc.history.revision;
+    s.mergeDown();
+    const ui = useUiStore();
+    expect(ui.toast?.message).toContain('8204 × 10');
+
+    doc.layers[0]!.x = 8192;
+    expect(
+      s.applyCanvasSize({
+        width: 13,
+        height: 10,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'white',
+        foregroundHex: '#000000',
+      }),
+    ).toBe(false);
+
+    expect(
+      s.applyCanvasSize({
+        width: 1,
+        height: 10,
+        relative: false,
+        anchorX: 0,
+        anchorY: 0,
+        extend: 'transparent',
+        foregroundHex: '#000000',
+      }),
+    ).toBe(true);
+    const resizedRevision = doc.history.revision;
+    expect(s.applyImageSize({ width: 1024, height: 10, method: 'nearest' })).toBe(false);
+    expect(ui.toast?.message).toContain('12288 × 10');
+    expect(doc.layers).toHaveLength(2);
+    expect(doc.width).toBe(1);
+    expect(resizedRevision).toBe(revision + 1);
+    expect(doc.history.revision).toBe(resizedRevision);
+  });
+
   it('新建图层插在当前图层上方并递增编号，可撤销', () => {
     seed(s);
     s.createLayer();

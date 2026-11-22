@@ -1,21 +1,15 @@
 import type { RGBA } from '../lib/color';
-import { MAX_PIXELS, MAX_SIDE } from '../lib/limits';
+import { validateDocumentSize } from '../lib/limits';
 import { Document } from './Document';
 import { Layer } from './Layer';
 import type { Surface } from './surface';
 
-export { MAX_PIXELS, MAX_SIDE };
-
-export type CreateDocumentError = 'invalid-size' | 'too-many-pixels';
-
-export function validateDocumentSize(width: number, height: number): CreateDocumentError | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height)) return 'invalid-size';
-  const w = Math.round(width);
-  const h = Math.round(height);
-  if (w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE) return 'invalid-size';
-  if (w * h > MAX_PIXELS) return 'too-many-pixels';
-  return null;
-}
+export {
+  MAX_PIXELS,
+  MAX_SIDE,
+  validateDocumentSize,
+  type CreateDocumentError,
+} from '../lib/limits';
 
 export function createDocument(opts: {
   name: string;

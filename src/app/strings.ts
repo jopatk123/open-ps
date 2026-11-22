@@ -282,6 +282,8 @@ export const S = {
     decodeFailed: (name: string) => `无法打开「${name}」：图片无法解码。`,
     exportFailed: '导出失败，请换一种格式重试。',
     floodFillFailed: '无法完成颜色选取或填充，请重试。',
+    layerSurfaceTooLarge: (w: number, h: number) =>
+      `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },
 } as const;
 

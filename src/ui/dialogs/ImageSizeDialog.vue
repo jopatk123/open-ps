@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import { MAX_PIXELS, MAX_SIDE } from '../../lib/limits';
+import { MAX_PIXELS, validateDocumentSize } from '../../lib/limits';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -14,52 +14,47 @@ const aspect = doc.width / doc.height;
 const unit = ref<'px' | 'percent'>('px');
 const constrain = ref(true);
 const method = ref<'bicubic' | 'bilinear' | 'nearest'>('bicubic');
-const width = ref(doc.width);
-const height = ref(doc.height);
+const width = ref<number | null>(doc.width);
+const height = ref<number | null>(doc.height);
 
-const pixelW = computed(() =>
-  unit.value === 'px' ? Math.round(width.value) : Math.round((width.value / 100) * doc.width),
-);
-const pixelH = computed(() =>
-  unit.value === 'px' ? Math.round(height.value) : Math.round((height.value / 100) * doc.height),
-);
-const invalid = computed(() => {
-  const w = pixelW.value;
-  const h = pixelH.value;
-  return w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS;
-});
+const pixelW = computed(() => Math.round(width.value ?? NaN));
+const pixelH = computed(() => Math.round(height.value ?? NaN));
+const invalid = computed(() => validateDocumentSize(pixelW.value, pixelH.value) !== null);
 const tooManyPixels = computed(() => pixelW.value * pixelH.value > MAX_PIXELS);
 
-function onUnitChange() {
-  if (unit.value === 'percent') {
-    width.value = Math.round((width.value / doc.width) * 100);
-    height.value = Math.round((height.value / doc.height) * 100);
-    return;
-  }
-  width.value = Math.round((width.value / 100) * doc.width);
-  height.value = Math.round((height.value / 100) * doc.height);
+function displaySize(value: number | null, original: number): number | string {
+  if (value === null) return '';
+  if (unit.value === 'px') return Math.round(value);
+  return Number(((value / original) * 100).toFixed(6));
 }
 
-function onWidth() {
-  if (!constrain.value) return;
-  if (unit.value === 'px') height.value = Math.max(1, Math.round(width.value / aspect));
-  else height.value = width.value;
+function inputSize(event: Event, original: number): number | null {
+  const value = (event.target as HTMLInputElement).valueAsNumber;
+  if (!Number.isFinite(value)) return null;
+  return unit.value === 'px' ? value : (value / 100) * original;
 }
 
-function onHeight() {
-  if (!constrain.value) return;
-  if (unit.value === 'px') width.value = Math.max(1, Math.round(height.value * aspect));
-  else width.value = height.value;
+function onWidth(event: Event) {
+  width.value = inputSize(event, doc.width);
+  if (constrain.value && width.value !== null) height.value = Math.max(1, width.value / aspect);
+}
+
+function onHeight(event: Event) {
+  height.value = inputSize(event, doc.height);
+  if (constrain.value && height.value !== null) width.value = Math.max(1, height.value * aspect);
 }
 
 function submit() {
   if (invalid.value) return;
-  workspace.applyImageSize({
-    width: pixelW.value,
-    height: pixelH.value,
-    method: method.value,
-  });
-  emit('close');
+  if (
+    workspace.applyImageSize({
+      width: pixelW.value,
+      height: pixelH.value,
+      method: method.value,
+    })
+  ) {
+    emit('close');
+  }
 }
 </script>
 
@@ -70,13 +65,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="is-w"
-          v-model.number="width"
+          :value="displaySize(width, doc.width)"
           class="ps-input size"
           type="number"
-          min="1"
-          @change="onWidth"
+          :min="unit === 'px' ? 1 : 0"
+          :step="unit === 'px' ? 1 : 'any'"
+          @input="onWidth"
         />
-        <select v-model="unit" class="ps-select unit" @change="onUnitChange">
+        <select v-model="unit" class="ps-select unit">
           <option value="px">{{ T.pixels }}</option>
           <option value="percent">{{ T.percent }}</option>
         </select>
@@ -86,11 +82,12 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="is-h"
-          v-model.number="height"
+          :value="displaySize(height, doc.height)"
           class="ps-input size"
           type="number"
-          min="1"
-          @change="onHeight"
+          :min="unit === 'px' ? 1 : 0"
+          :step="unit === 'px' ? 1 : 'any'"
+          @input="onHeight"
         />
         <label class="ps-check">
           <input v-model="constrain" type="checkbox" />{{ T.constrain }}

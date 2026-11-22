@@ -30,6 +30,7 @@ export interface AppContext {
   undoLabel?: string;
   redoLabel?: string;
   layerCount: number;
+  hasVisibleLayer: boolean;
   /** 当前图层下标，0 = 最底层；无文档时为 -1 */
   activeLayerIndex: number;
   activeLayerIsText: boolean;

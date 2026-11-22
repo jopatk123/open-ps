@@ -92,23 +92,6 @@ export function drawOnto(dest: Surface, src: Surface | CanvasImageSource, x = 0,
   ctx.drawImage(src, x, y);
 }
 
-export function drawOntoAlpha(
-  dest: Surface,
-  src: Surface,
-  x: number,
-  y: number,
-  alpha: number,
-): void {
-  const ctx = get2d(dest) as {
-    globalAlpha: number;
-    drawImage(image: Surface, dx: number, dy: number): void;
-  };
-  const prev = ctx.globalAlpha;
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(src, x, y);
-  ctx.globalAlpha = prev;
-}
-
 export function get2d(s: Surface): Surface2D {
   if (s instanceof SoftwareCanvas) return s.getContext('2d');
   const ctx = (s as HTMLCanvasElement).getContext('2d');

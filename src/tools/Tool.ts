@@ -1,4 +1,4 @@
-import type { LivePaint } from '../canvas/livePaint';
+import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Viewport } from '../canvas/Viewport';
 import type { Command } from '../document/history/Command';
 import type { Document } from '../document/Document';

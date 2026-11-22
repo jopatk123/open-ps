@@ -22,12 +22,16 @@ export class ResizeCanvasCommand implements Command {
     this.#afterW = opts.after.width;
     this.#afterH = opts.after.height;
     this.#beforeSel = opts.before.selection;
-    this.#afterSel = opts.after.selection;
+    this.#afterSel = opts.after.selection?.isEmpty() ? null : opts.after.selection;
     this.label = opts.label;
   }
 
   get byteSize(): number {
     return 64 + (this.#beforeSel?.mask.byteLength ?? 0) + (this.#afterSel?.mask.byteLength ?? 0);
+  }
+
+  get changesSelection(): boolean {
+    return this.#beforeSel !== this.#afterSel;
   }
 
   apply(doc: Document): void {

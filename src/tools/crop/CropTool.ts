@@ -177,8 +177,8 @@ function adjustRect(
   if (handle === 'move') {
     const nx = start.x + dx;
     const ny = start.y + dy;
-    x = clamp(nx, 0, ctx.doc.width - start.width);
-    y = clamp(ny, 0, ctx.doc.height - start.height);
+    x = clamp(Math.round(nx), 0, ctx.doc.width - start.width);
+    y = clamp(Math.round(ny), 0, ctx.doc.height - start.height);
     return { x, y, width: start.width, height: start.height };
   }
   if (handle.includes('w')) x = start.x + dx;

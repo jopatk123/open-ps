@@ -11,10 +11,11 @@ export interface Command {
   revert(doc: Document): void;
   readonly byteSize: number;
   readonly affects?: CommandAffects;
+  readonly changesSelection?: boolean;
   readonly pixelDirty?: { layerId: LayerId; rect: Rect };
 }
 
-/** 把多个命令合成一步撤销（例如将来的向下合并）。 */
+/** 把多个命令合成一步撤销（例如向下合并）。 */
 export class CompositeCommand implements Command {
   readonly label: string;
   readonly parts: readonly Command[];
@@ -36,9 +37,7 @@ export class CompositeCommand implements Command {
   }
 
   get changesSelection(): boolean {
-    return this.parts.some((part) =>
-      part instanceof CompositeCommand ? part.changesSelection : part.affects === 'selection',
-    );
+    return this.parts.some((part) => part.changesSelection || part.affects === 'selection');
   }
 
   get pixelDirty(): { layerId: LayerId; rect: Rect } | undefined {
