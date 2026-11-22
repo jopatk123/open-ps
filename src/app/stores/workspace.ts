@@ -576,8 +576,10 @@ export const useWorkspaceStore = defineStore('workspace', {
         viewport: view.viewport,
         options: {
           marquee: { mode: shell.toolOptions.marquee.mode },
+          magicWand: { ...shell.toolOptions.magicWand },
           brush: { ...shell.toolOptions.brush },
           eyedropper: { ...shell.toolOptions.eyedropper },
+          fill: { ...shell.toolOptions.fill },
         },
         foreground: hexToRgba(shell.foregroundColor),
         spaceDown: shell.spaceDown,

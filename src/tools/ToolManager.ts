@@ -1,5 +1,7 @@
 import { BrushTool } from './brush/BrushTool';
 import { EyedropperTool } from './eyedropper/EyedropperTool';
+import { FillTool } from './fill/FillTool';
+import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
 import { MoveTool } from './move/MoveTool';
 import type { Tool, ToolContext, ToolId, ToolPointerEvent } from './Tool';
@@ -34,6 +36,8 @@ export class ToolManager {
         if (id === 'move') return [id, new MoveTool()];
         if (id === 'brush') return [id, new BrushTool()];
         if (id === 'eyedropper') return [id, this.#eyedropper];
+        if (id === 'magicWand') return [id, new MagicWandTool()];
+        if (id === 'fill') return [id, new FillTool()];
         return [id, new IdleTool(id)];
       }),
     );
@@ -61,7 +65,7 @@ export class ToolManager {
   }
 
   pointerDown(pointerId: number, e: ToolPointerEvent, ctx: ToolContext): boolean {
-    if (this.#pointerId !== null) return false;
+    if (this.#pointerId !== null || this.#active.busy()) return false;
     if (ctx.spaceDown) {
       this.#pan = { x: e.screen.x, y: e.screen.y };
       this.#pointerId = pointerId;

@@ -1,0 +1,63 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { Selection } from '../../src/document/Selection';
+import { writePixels } from '../../src/document/surface';
+import { MagicWandTool } from '../../src/tools/magicWand/MagicWandTool';
+import { pointer, toolContext } from './toolContext';
+
+function blobDoc() {
+  const d = createDocument({
+    name: 't',
+    width: 8,
+    height: 8,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const red = new Uint8ClampedArray(2 * 2 * 4);
+  for (let i = 0; i < red.length; i += 4) {
+    red[i] = 255;
+    red[i + 3] = 255;
+  }
+  writePixels(d.activeLayer!.surface, { data: red, width: 2, height: 2 }, 1, 1);
+  return d;
+}
+
+describe('魔棒工具', () => {
+  it('点击选取连通颜色，一步撤销', () => {
+    const d = blobDoc();
+    const tool = new MagicWandTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(1.2, 1.4), ctx);
+    expect(d.selection?.contains(1, 1)).toBe(true);
+    expect(d.selection?.contains(2, 2)).toBe(true);
+    expect(d.selection?.contains(3, 1)).toBe(false);
+    expect(d.history.undoLabel).toBe('选择');
+    d.undo();
+    expect(d.selection).toBeNull();
+  });
+
+  it('Shift 添加到选区，Alt 减去', () => {
+    const d = blobDoc();
+    d.setSelection(Selection.fromRect(8, 8, { x: 5, y: 5, width: 2, height: 2 }));
+    const tool = new MagicWandTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(1.1, 1.1, { shift: true }), ctx);
+    expect(d.selection?.contains(5, 5)).toBe(true);
+    expect(d.selection?.contains(1, 1)).toBe(true);
+    tool.pointerDown(pointer(1.1, 1.1, { alt: true }), ctx);
+    expect(d.selection?.contains(5, 5)).toBe(true);
+    expect(d.selection?.contains(1, 1)).toBe(false);
+  });
+
+  it('图层外点击不改选区', () => {
+    const d = blobDoc();
+    d.activeLayer!.x = 4;
+    d.activeLayer!.y = 4;
+    const tool = new MagicWandTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(1, 1), ctx);
+    expect(d.selection).toBeNull();
+    expect(d.history.canUndo).toBe(false);
+  });
+});

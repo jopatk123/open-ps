@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 8 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 9 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -142,6 +142,7 @@
 
 ## Step 9 — 魔棒 W、填充 G
 
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
 - **范围**：扫描线洪水填充（连续/不连续、容差），大图走 Worker；魔棒四种选区模式；油漆桶前景色填充受选区限制。
 - **验收**：洪水填充单元测试；8000×6000 图上魔棒不卡死界面。
 

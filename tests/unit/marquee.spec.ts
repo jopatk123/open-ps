@@ -28,8 +28,10 @@ function ctxOf(d: Document, space = false): ToolContext {
     viewport,
     options: {
       marquee: { mode: 'new' },
+      magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { size: 20, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'all' },
+      fill: { tolerance: 32, contiguous: true, opacity: 100 },
     },
     foreground: { r: 0, g: 0, b: 0, a: 255 },
     spaceDown: space,

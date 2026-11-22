@@ -281,6 +281,47 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   expect(pageErrors).toEqual([]);
 });
 
+test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('80');
+  await dialog.locator('#new-height').fill('80');
+  await dialog.getByRole('button', { name: '确定' }).click();
+
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  await page.keyboard.press('w');
+  await expect(
+    page.getByRole('toolbar').getByRole('button', { name: '魔棒工具 (W)' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.options-bar')).toContainText('容差:');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const selectMenu = page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true });
+  await selectMenu.click();
+  await expect(
+    page.getByRole('menu', { name: '选择' }).getByRole('menuitem', { name: /取消选择/ }),
+  ).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('g');
+  const screen = host.locator('canvas.screen');
+  const center = () =>
+    screen.evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(
+        canvas
+          .getContext('2d')!
+          .getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data,
+      ),
+    );
+  await expect.poll(center).toEqual([255, 255, 255, 255]);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(center).toEqual([0, 0, 0, 255]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(center).toEqual([255, 255, 255, 255]);
+});
+
 test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

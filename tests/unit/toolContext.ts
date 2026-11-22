@@ -12,8 +12,10 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
     viewport,
     options: {
       marquee: { mode: 'new' },
+      magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { size: 1, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'current' },
+      fill: { tolerance: 32, contiguous: true, opacity: 100 },
     },
     foreground: { r: 255, g: 0, b: 0, a: 255 },
     spaceDown: false,

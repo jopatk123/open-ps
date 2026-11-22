@@ -24,8 +24,10 @@ export type SampleSource = 'all' | 'current';
 
 export interface ToolOptionsSnapshot {
   marquee: { mode: MarqueeMode };
+  magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
   brush: { size: number; hardness: number; opacity: number };
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
+  fill: { tolerance: number; contiguous: boolean; opacity: number };
 }
 
 export interface ToolPointerEvent {
@@ -59,7 +61,7 @@ export interface ToolContext {
   setLivePaint(paint: LivePaint | null): void;
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
-  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels'): string;
+  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill'): string;
 }
 
 export interface Tool {

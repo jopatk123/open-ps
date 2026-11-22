@@ -1,5 +1,6 @@
 import { Selection, type SelectionMode } from '../../document/Selection';
 import { intersectRect, type Point, type Rect } from '../../lib/geometry';
+import { combineSelection, optionMode, pointerSelectionMode } from '../selectionMode';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
 const MIN_DRAG = 1;
@@ -15,17 +16,6 @@ type Drag =
       last: Point;
     }
   | { kind: 'move'; start: Selection; grabbed: Point; last: Point };
-
-function modeFromPointer(e: ToolPointerEvent, fallback: SelectionMode): SelectionMode {
-  if (e.shift && e.alt) return 'intersect';
-  if (e.shift) return 'add';
-  if (e.alt) return 'subtract';
-  return fallback;
-}
-
-function optionMode(mode: 'new' | 'add' | 'subtract' | 'intersect'): SelectionMode {
-  return mode === 'new' ? 'replace' : mode;
-}
 
 function createRect(origin: Point, current: Point, square: boolean): Rect {
   let dx = current.x - origin.x;
@@ -71,7 +61,7 @@ export class MarqueeTool implements Tool {
       kind: 'create',
       origin: { ...e.doc },
       current: { ...e.doc },
-      mode: keyed ? modeFromPointer(e, fallback) : fallback,
+      mode: keyed ? pointerSelectionMode(e, ctx.options.marquee.mode) : fallback,
       square: false,
       shiftForMode: e.shift,
       last: { ...e.doc },
@@ -133,13 +123,7 @@ export class MarqueeTool implements Tool {
       return;
     }
     const next = Selection.fromRect(ctx.doc.width, ctx.doc.height, rect);
-    const current = ctx.doc.selection;
-    const combined = current
-      ? current.combine(next, drag.mode)
-      : drag.mode === 'subtract' || drag.mode === 'intersect'
-        ? null
-        : next;
-    ctx.commitSelection(combined, drag.mode);
+    ctx.commitSelection(combineSelection(ctx.doc.selection, next, drag.mode), drag.mode);
   }
 }
 
