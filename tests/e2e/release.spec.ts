@@ -281,6 +281,34 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   expect(pageErrors).toEqual([]);
 });
 
+test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('80');
+  await dialog.locator('#new-height').fill('80');
+  await dialog.getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('b');
+  const host = page.getByRole('region', { name: '画布' });
+  await expect(host).toHaveCSS('cursor', 'none');
+  const screen = host.locator('canvas.screen');
+  const center = () =>
+    screen.evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(
+        canvas
+          .getContext('2d')!
+          .getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data,
+      ),
+    );
+  await expect.poll(center).toEqual([255, 255, 255, 255]);
+  const box = (await host.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(center).toEqual([0, 0, 0, 255]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(center).toEqual([255, 255, 255, 255]);
+});
+
 test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

@@ -19,6 +19,7 @@ export function renderView(opts: {
   overlay: HTMLCanvasElement;
   viewport: Viewport;
   composite: Surface;
+  livePatch?: { surface: Surface; rect: { x: number; y: number; width: number; height: number } };
   paintOverlay?: OverlayPainter;
   overlayOnly?: boolean;
 }): void {
@@ -43,6 +44,9 @@ export function renderView(opts: {
     ctx.imageSmoothingEnabled = z < 2;
     ctx.imageSmoothingQuality = z < 1 ? 'high' : 'low';
     drawComposite(ctx, composite, docWidth, docHeight);
+    if (opts.livePatch) {
+      drawCompositeAt(ctx, opts.livePatch.surface, opts.livePatch.rect.x, opts.livePatch.rect.y);
+    }
     ctx.restore();
 
     ctx.strokeStyle = CANVAS_OUTLINE;
@@ -113,6 +117,17 @@ function drawComposite(
   docW: number,
   docH: number,
 ): void {
+  drawCompositeAt(ctx, composite, 0, 0, docW, docH);
+}
+
+function drawCompositeAt(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  composite: Surface,
+  x: number,
+  y: number,
+  width = composite.width,
+  height = composite.height,
+): void {
   if (isSoftwareCanvas(composite)) {
     if (!('putImageData' in ctx)) return;
     const img = {
@@ -121,11 +136,11 @@ function drawComposite(
       height: composite.height,
     } as ImageData;
     try {
-      ctx.putImageData(img, 0, 0);
+      ctx.putImageData(img, Math.round(x), Math.round(y));
     } catch {
       // jsdom 等环境可能无法把软件表面画到屏幕 canvas。
     }
     return;
   }
-  ctx.drawImage(composite as CanvasImageSource, 0, 0, docW, docH);
+  ctx.drawImage(composite as CanvasImageSource, x, y, width, height);
 }

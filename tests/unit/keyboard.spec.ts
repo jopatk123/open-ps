@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '../../src/app/commands/registry';
 import type { AppCommand, AppContext } from '../../src/app/commands/types';
-import { createKeyDownHandler, isEditableTarget } from '../../src/app/keyboard';
+import { createKeyDownHandler, isEditableTarget, usesArrowKeys } from '../../src/app/keyboard';
 import { TOOLS } from '../../src/app/toolDefs';
 
 function context(overrides: Partial<AppContext> = {}): AppContext {
@@ -39,6 +39,7 @@ describe('全局键盘分发', () => {
   const setTool = vi.fn();
   const resetForeground = vi.fn();
   const setSpaceDown = vi.fn();
+  const handleToolKey = vi.fn(() => false);
   const runCommand = vi.fn<(c: AppCommand) => void>();
   let handler: (e: KeyboardEvent) => void;
 
@@ -55,6 +56,8 @@ describe('全局键盘分发', () => {
     resetForeground.mockReset();
     runCommand.mockReset();
     setSpaceDown.mockReset();
+    handleToolKey.mockReset();
+    handleToolKey.mockReturnValue(false);
     handler = (e) =>
       createKeyDownHandler({
         commands: COMMANDS,
@@ -65,6 +68,7 @@ describe('全局键盘分发', () => {
         setTool,
         resetForeground,
         setSpaceDown,
+        handleToolKey,
       })(e);
     document.addEventListener('keydown', handler);
   });
@@ -120,6 +124,25 @@ describe('全局键盘分发', () => {
     press('KeyV', { ctrlKey: true });
     press('KeyB', { metaKey: true });
     expect(setTool).not.toHaveBeenCalled();
+  });
+
+  it('工具键（如括号、方向键）在字母切换之前交给当前工具', () => {
+    handleToolKey.mockReturnValue(true);
+    const e = press('BracketRight');
+    expect(e.defaultPrevented).toBe(true);
+    expect(handleToolKey).toHaveBeenCalled();
+    expect(setTool).not.toHaveBeenCalled();
+  });
+
+  it('滑杆上的方向键不交给移动工具', () => {
+    handleToolKey.mockReturnValue(true);
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.setAttribute('role', 'slider');
+    document.body.append(slider);
+    const e = press('ArrowLeft', {}, slider);
+    expect(handleToolKey).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false);
   });
 
   it('D 复位前景色', () => {
@@ -194,6 +217,8 @@ describe('全局键盘分发', () => {
     range.type = 'range';
     expect(isEditableTarget(text)).toBe(true);
     expect(isEditableTarget(range)).toBe(false);
+    expect(usesArrowKeys(range)).toBe(true);
+    expect(usesArrowKeys(text)).toBe(false);
     expect(isEditableTarget(document.createElement('button'))).toBe(false);
     expect(isEditableTarget(null)).toBe(false);
   });

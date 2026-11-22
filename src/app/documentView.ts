@@ -1,4 +1,5 @@
 import { Compositor } from '../canvas/Compositor';
+import type { LivePaint } from '../canvas/livePaint';
 import { drawMarchingAnts } from '../canvas/overlays/marchingAnts';
 import { renderView, type OverlayPainter } from '../canvas/ViewRenderer';
 import { Viewport } from '../canvas/Viewport';
@@ -14,6 +15,7 @@ export class DocumentView {
   readonly doc: Document;
   readonly viewport: Viewport;
   readonly compositor: Compositor;
+  livePaint: LivePaint | null = null;
   #wheelAcc = 0;
   antsOffset = 0;
 
@@ -75,11 +77,14 @@ export class DocumentView {
     overlayOnly = false,
   ): void {
     const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
+    const livePatch =
+      !overlayOnly && this.livePaint ? this.compositor.compositeLive(this.livePaint) : null;
     renderView({
       screen,
       overlay,
       viewport: this.viewport,
       composite,
+      livePatch: livePatch ?? undefined,
       overlayOnly,
       paintOverlay: (g, viewport) => {
         if (this.doc.selection) drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset);

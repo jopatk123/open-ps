@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 6 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 8 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型

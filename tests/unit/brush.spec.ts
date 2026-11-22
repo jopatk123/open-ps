@@ -1,0 +1,53 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { Selection } from '../../src/document/Selection';
+import { readPixels } from '../../src/document/surface';
+import { BrushTool } from '../../src/tools/brush/BrushTool';
+import { dabCoverage } from '../../src/tools/brush/dab';
+import { pointer, toolContext } from './toolContext';
+
+describe('画笔盖印', () => {
+  it('硬度 100% 时半径内为 1，半径外为 0', () => {
+    expect(dabCoverage(0, 0, 4, 1)).toBe(1);
+    expect(dabCoverage(3.9, 0, 4, 1)).toBe(1);
+    expect(dabCoverage(4, 0, 4, 1)).toBe(0);
+  });
+
+  it('单击 1px 硬笔在指针像素上落下前景色，一步撤销', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const tool = new BrushTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(2.4, 3.4), ctx);
+    tool.pointerUp(pointer(2.4, 3.4), ctx);
+    const px = readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data;
+    expect([...px]).toEqual([255, 0, 0, 255]);
+    expect(d.history.undoLabel).toBe('画笔');
+    d.undo();
+    const cleared = readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data;
+    expect(cleared[3]).toBe(0);
+  });
+
+  it('选区外不着墨', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    d.setSelection(Selection.fromRect(8, 8, { x: 0, y: 0, width: 2, height: 2 }));
+    const tool = new BrushTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(5.2, 5.2), ctx);
+    tool.pointerUp(pointer(5.2, 5.2), ctx);
+    const px = readPixels(d.activeLayer!.surface, { x: 5, y: 5, width: 1, height: 1 }).data;
+    expect(px[3]).toBe(0);
+  });
+});

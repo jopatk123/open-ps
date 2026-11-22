@@ -11,6 +11,7 @@ import {
   writePixels,
 } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
+import type { LivePaint } from '../../src/canvas/livePaint';
 
 describe('Compositor', () => {
   it('自下而上合成，隐藏层跳过，不透明度做 src-over', () => {
@@ -90,6 +91,30 @@ describe('Compositor', () => {
     expect(resized.width).toBe(3);
     expect([...readPixels(resized, rect).data]).toEqual([255, 0, 0, 255]);
     expect([...readPixels(resized, { ...rect, x: 2 }).data]).toEqual([0, 0, 0, 0]);
+    c.dispose();
+  });
+
+  it('实时笔触叠在当前图层之上且不写入缓存', () => {
+    const layer = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
+    const doc = new Document({ name: 't', width: 2, height: 2, layers: [layer] });
+    const c = new Compositor(doc);
+    c.composite();
+    const live: LivePaint = {
+      type: 'brush',
+      layerId: layer.id,
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+      coverage: new Uint8Array([255]),
+      color: { r: 0, g: 0, b: 0, a: 255 },
+      opacity: 1,
+    };
+    const patch = c.compositeLive(live);
+    expect(patch).not.toBeNull();
+    expect([...readPixels(patch!.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      0, 0, 0, 255,
+    ]);
+    expect([...readPixels(c.cache, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 255, 255, 255,
+    ]);
     c.dispose();
   });
 });

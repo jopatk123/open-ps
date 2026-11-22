@@ -32,6 +32,8 @@ const keyDeps = {
   setTool: (id: ToolId) => shell.setTool(id),
   resetForeground: () => shell.resetForeground(),
   setSpaceDown: (down: boolean) => shell.setSpaceDown(down),
+  setAltDown: (down: boolean) => shell.setAltDown(down),
+  handleToolKey: (e: KeyboardEvent) => workspace.handleToolKey(e),
 };
 const onKeydown = createKeyDownHandler(keyDeps);
 const onKeyup = createKeyUpHandler(keyDeps);
@@ -52,7 +54,10 @@ const onBeforeUnload = (e: BeforeUnloadEvent) => {
   e.returnValue = '';
 };
 
-const onBlur = () => shell.setSpaceDown(false);
+const onBlur = () => {
+  shell.setSpaceDown(false);
+  shell.setAltDown(false);
+};
 
 watch(
   () => shell.activeToolId,
@@ -67,6 +72,10 @@ watch(
     if (!down) workspace.releaseHand();
     else workspace.refreshCursor();
   },
+);
+watch(
+  () => shell.altDown,
+  () => workspace.refreshCursor(),
 );
 
 onMounted(() => {

@@ -1,6 +1,9 @@
+import { BrushTool } from './brush/BrushTool';
+import { EyedropperTool } from './eyedropper/EyedropperTool';
+import { MarqueeTool } from './marquee/MarqueeTool';
+import { MoveTool } from './move/MoveTool';
 import type { Tool, ToolContext, ToolId, ToolPointerEvent } from './Tool';
 import { IdleTool } from './Tool';
-import { MarqueeTool } from './marquee/MarqueeTool';
 
 const TOOL_IDS: readonly ToolId[] = [
   'move',
@@ -17,13 +20,22 @@ const TOOL_IDS: readonly ToolId[] = [
 
 export class ToolManager {
   readonly #tools: Map<ToolId, Tool>;
+  readonly #eyedropper: EyedropperTool;
   #active: Tool;
   #pan: { x: number; y: number } | null = null;
+  #eye: boolean = false;
   #pointerId: number | null = null;
 
   constructor() {
-    this.#tools = new Map(
-      TOOL_IDS.map((id) => [id, id === 'marquee' ? new MarqueeTool() : new IdleTool(id)]),
+    this.#eyedropper = new EyedropperTool();
+    this.#tools = new Map<ToolId, Tool>(
+      TOOL_IDS.map((id) => {
+        if (id === 'marquee') return [id, new MarqueeTool()];
+        if (id === 'move') return [id, new MoveTool()];
+        if (id === 'brush') return [id, new BrushTool()];
+        if (id === 'eyedropper') return [id, this.#eyedropper];
+        return [id, new IdleTool(id)];
+      }),
     );
     this.#active = this.#tools.get('move')!;
   }
@@ -42,6 +54,7 @@ export class ToolManager {
   cursor(ctx: ToolContext): string {
     if (this.#pan) return 'grabbing';
     if (ctx.spaceDown) return 'grab';
+    if (this.#usingEyedropper(ctx)) return this.#eyedropper.cursor(ctx);
     return this.#active.cursor(ctx);
   }
 
@@ -49,6 +62,12 @@ export class ToolManager {
     if (this.#pointerId !== null) return false;
     if (ctx.spaceDown) {
       this.#pan = { x: e.screen.x, y: e.screen.y };
+      this.#pointerId = pointerId;
+      return true;
+    }
+    if (this.#usingEyedropper(ctx)) {
+      this.#eye = true;
+      this.#eyedropper.pointerDown?.(e, ctx);
       this.#pointerId = pointerId;
       return true;
     }
@@ -65,6 +84,10 @@ export class ToolManager {
       this.#pan = { x: e.screen.x, y: e.screen.y };
       return;
     }
+    if (this.#eye) {
+      this.#eyedropper.pointerMove?.(e, ctx);
+      return;
+    }
     this.#active.pointerMove?.(e, ctx);
   }
 
@@ -75,12 +98,27 @@ export class ToolManager {
       this.#pan = null;
       return;
     }
+    if (this.#eye) {
+      this.#eye = false;
+      this.#eyedropper.pointerUp?.(e, ctx);
+      return;
+    }
     this.#active.pointerUp?.(e, ctx);
+  }
+
+  pointerHover(e: ToolPointerEvent, ctx: ToolContext): void {
+    if (this.#pointerId !== null) return;
+    this.#active.pointerHover?.(e, ctx);
+  }
+
+  keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
+    return this.#active.keyDown?.(e, ctx) ?? false;
   }
 
   cancel(ctx: ToolContext | null): void {
     this.#pointerId = null;
     this.#pan = null;
+    this.#eye = false;
     if (ctx) this.#active.deactivate?.(ctx);
   }
 
@@ -92,6 +130,12 @@ export class ToolManager {
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
+    if (this.#usingEyedropper(ctx) || this.#eye) return;
     this.#active.drawOverlay?.(g, ctx);
+  }
+
+  #usingEyedropper(ctx: ToolContext): boolean {
+    if (this.#active.id === 'eyedropper') return true;
+    return ctx.altDown && (this.#active.id === 'brush' || this.#active.id === 'fill');
   }
 }

@@ -26,9 +26,15 @@ function ctxOf(d: Document, space = false): ToolContext {
   return {
     doc: d,
     viewport,
-    options: { marquee: { mode: 'new' } },
+    options: {
+      marquee: { mode: 'new' },
+      brush: { size: 20, hardness: 100, opacity: 100 },
+      eyedropper: { sampleSize: 'point', sample: 'all' },
+    },
     foreground: { r: 0, g: 0, b: 0, a: 255 },
     spaceDown: space,
+    altDown: false,
+    hover: null,
     requestRender() {},
     requestOverlay() {},
     panBy() {},
@@ -40,6 +46,21 @@ function ctxOf(d: Document, space = false): ToolContext {
             ? S.history.moveSelection
             : S.history.select;
       commitSelection(d, next, label);
+    },
+    execute(cmd) {
+      d.execute(cmd);
+    },
+    commit(cmd) {
+      d.commit(cmd);
+    },
+    setForeground() {},
+    setLivePaint() {},
+    sampleColor() {
+      return null;
+    },
+    adjustBrush() {},
+    historyLabel(kind) {
+      return S.history[kind];
     },
   };
 }
@@ -53,6 +74,7 @@ function ev(x: number, y: number, extra: Partial<ToolPointerEvent> = {}): ToolPo
     shift: false,
     alt: false,
     ctrl: false,
+    coalesced: [],
     ...extra,
   };
 }

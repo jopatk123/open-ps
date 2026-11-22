@@ -18,8 +18,11 @@ import { isEmbeddedFrame, triggerDownload } from '../../export/download';
 import { encodeDocument } from '../../export/encode';
 import { exportFileName, type ExportFormat } from '../../export/formats';
 import { ImportImageError, importImageFile } from '../../export/importImage';
-import { hexToRgba, RGBA_WHITE } from '../../lib/color';
+import type { Command } from '../../document/history/Command';
+import type { LivePaint } from '../../canvas/livePaint';
+import { hexToRgba, RGBA_WHITE, type RGBA } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
+import { sampleSurface } from '../../tools/eyedropper/sample';
 import type { DocumentId, LayerId } from '../../lib/id';
 import type { Selection } from '../../document/Selection';
 import { ToolManager } from '../../tools/ToolManager';
@@ -147,6 +150,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     hostCssHeight: 0,
     hostDpr: 1,
     toolManager: markRaw(new ToolManager()),
+    hoverDoc: null as Point | null,
   }),
 
   getters: {
@@ -566,16 +570,81 @@ export const useWorkspaceStore = defineStore('workspace', {
       return {
         doc,
         viewport: view.viewport,
-        options: { marquee: { mode: shell.toolOptions.marquee.mode } },
+        options: {
+          marquee: { mode: shell.toolOptions.marquee.mode },
+          brush: { ...shell.toolOptions.brush },
+          eyedropper: { ...shell.toolOptions.eyedropper },
+        },
         foreground: hexToRgba(shell.foregroundColor),
         spaceDown: shell.spaceDown,
+        altDown: shell.altDown,
+        hover: this.hoverDoc,
         requestRender: () => this.bumpView(),
         requestOverlay: () => this.bumpOverlay(),
         panBy: (dx, dy) => this.panBy(dx, dy),
         commitSelection: (next: Selection | null, kind) => {
           commitSelection(doc, next, SELECT_LABEL[kind]);
         },
+        execute: (cmd: Command) => doc.execute(cmd),
+        commit: (cmd: Command) => doc.commit(cmd),
+        setForeground: (hex: string) => shell.setForeground(hex),
+        setLivePaint: (paint: LivePaint | null) => {
+          view.livePaint = paint;
+        },
+        sampleColor: (x, y) => this.sampleColor(x, y),
+        adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
+        historyLabel: (kind) => S.history[kind],
       };
+    },
+
+    sampleColor(docX: number, docY: number): RGBA | null {
+      const doc = this.activeDocument();
+      const view = this.activeView();
+      const shell = useShellStore();
+      if (!doc || !view) return null;
+      const size = shell.toolOptions.eyedropper.sampleSize;
+      if (shell.toolOptions.eyedropper.sample === 'current') {
+        const layer = doc.activeLayer;
+        if (!layer) return null;
+        return sampleSurface(layer.surface, docX - layer.x, docY - layer.y, size);
+      }
+      return sampleSurface(view.compositor.composite(), docX, docY, size);
+    },
+
+    handleToolKey(e: KeyboardEvent): boolean {
+      this.syncTool();
+      const ctx = this.makeToolContext();
+      if (!ctx) return false;
+      return this.toolManager.keyDown(e, ctx);
+    },
+
+    handleCanvasHover(input: {
+      screenX: number;
+      screenY: number;
+      pressure: number;
+      buttons: number;
+      shift: boolean;
+      alt: boolean;
+      ctrl: boolean;
+    }) {
+      this.syncTool();
+      const ctx = this.makeToolContext();
+      if (!ctx) return;
+      const screen = { x: input.screenX, y: input.screenY };
+      const docPt = ctx.viewport.toDoc(screen);
+      this.hoverDoc = docPt;
+      const e: ToolPointerEvent = {
+        screen,
+        doc: docPt,
+        pressure: input.pressure,
+        buttons: input.buttons,
+        shift: input.shift,
+        alt: input.alt,
+        ctrl: input.ctrl,
+        coalesced: [],
+      };
+      this.toolManager.pointerHover(e, { ...ctx, hover: docPt });
+      this.refreshCursor();
     },
 
     handleCanvasPointer(
@@ -589,6 +658,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         shift: boolean;
         alt: boolean;
         ctrl: boolean;
+        coalesced?: Point[];
       },
     ): boolean {
       this.syncTool();
@@ -602,7 +672,9 @@ export const useWorkspaceStore = defineStore('workspace', {
         shift: input.shift,
         alt: input.alt,
         ctrl: input.ctrl,
+        coalesced: (input.coalesced ?? []).map((p) => ctx.viewport.toDoc(p)),
       };
+      this.hoverDoc = e.doc;
       if (phase === 'down') {
         const captured = this.toolManager.pointerDown(pointerId, e, ctx);
         this.refreshCursor();

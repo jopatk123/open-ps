@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hexToRgb,
   hexToRgba,
+  hsbToRgb,
   hueToHex,
   normalizeHex,
   rgbToHex,
@@ -30,6 +31,13 @@ describe('lib/color', () => {
     expect(rgbToHsb({ r: 255, g: 0, b: 0 })).toEqual({ h: 0, s: 100, b: 100 });
     expect(rgbToHsb({ r: 0, g: 0, b: 255 })).toEqual({ h: 240, s: 100, b: 100 });
     expect(rgbToHsb({ r: 128, g: 128, b: 128 })).toEqual({ h: 0, s: 0, b: 50 });
+  });
+
+  it('HSB → RGB 与原色互转', () => {
+    expect(hsbToRgb({ h: 0, s: 100, b: 100 })).toEqual({ r: 255, g: 0, b: 0 });
+    expect(hsbToRgb({ h: 120, s: 100, b: 100 })).toEqual({ r: 0, g: 255, b: 0 });
+    expect(rgbToHsb(hsbToRgb({ h: 240, s: 100, b: 100 }))).toEqual({ h: 240, s: 100, b: 100 });
+    expect(hsbToRgb({ h: 0, s: 0, b: 50 })).toEqual({ r: 128, g: 128, b: 128 });
   });
 
   it('hueToHex', () => {

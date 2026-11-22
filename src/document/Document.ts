@@ -1,7 +1,7 @@
 import { Emitter } from '../lib/emitter';
 import type { Rect } from '../lib/geometry';
 import { createId, type DocumentId, type LayerId } from '../lib/id';
-import type { Command } from './history/Command';
+import { CompositeCommand, type Command } from './history/Command';
 import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
 import type { Layer } from './Layer';
@@ -160,13 +160,25 @@ export class Document {
   }
 
   private emitCommandEffects(cmd: Command): void {
-    const kind = cmd.affects ?? 'structure';
-    if (kind === 'selection') this.events.emit('selection');
-    else if (kind === 'pixels') {
-      const dirty = cmd.pixelDirty;
-      if (dirty) this.events.emit('pixels', dirty);
-      else this.events.emit('structure');
-    } else this.events.emit('structure');
+    const parts = cmd instanceof CompositeCommand ? cmd.parts : [cmd];
+    let selection = false;
+    let pixels = false;
+    let structure = false;
+    for (const part of parts) {
+      const kind = part.affects ?? 'structure';
+      if (kind === 'selection') selection = true;
+      else if (kind === 'pixels') pixels = true;
+      else structure = true;
+    }
+    if (structure) this.events.emit('structure');
+    else {
+      if (pixels) {
+        const dirty = cmd.pixelDirty;
+        if (dirty) this.events.emit('pixels', dirty);
+        else this.events.emit('structure');
+      }
+      if (selection) this.events.emit('selection');
+    }
     this.events.emit('history');
   }
 }

@@ -1,5 +1,5 @@
+import { unionRect, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
-import type { Rect } from '../../lib/geometry';
 import type { Document } from '../Document';
 
 /** 决定 execute 后发出的文档事件，以及是否算作未导出修改。 */
@@ -17,22 +17,39 @@ export interface Command {
 /** 把多个命令合成一步撤销（例如将来的向下合并）。 */
 export class CompositeCommand implements Command {
   readonly label: string;
-  readonly #parts: readonly Command[];
+  readonly parts: readonly Command[];
 
   constructor(label: string, parts: readonly Command[]) {
     this.label = label;
-    this.#parts = parts;
+    this.parts = parts;
   }
 
   get byteSize(): number {
-    return this.#parts.reduce((n, c) => n + c.byteSize, 0);
+    return this.parts.reduce((n, c) => n + c.byteSize, 0);
+  }
+
+  get affects(): CommandAffects {
+    const kinds = this.parts.map((p) => p.affects ?? 'structure');
+    if (kinds.every((k) => k === 'selection')) return 'selection';
+    if (kinds.some((k) => k === 'structure')) return 'structure';
+    return 'pixels';
+  }
+
+  get pixelDirty(): { layerId: LayerId; rect: Rect } | undefined {
+    const dirty = this.parts.map((p) => p.pixelDirty).filter((p) => p !== undefined);
+    const first = dirty[0];
+    if (!first) return undefined;
+    if (dirty.some((p) => p.layerId !== first.layerId)) return undefined;
+    let rect = first.rect;
+    for (const p of dirty.slice(1)) rect = unionRect(rect, p.rect);
+    return { layerId: first.layerId, rect };
   }
 
   apply(doc: Document): void {
-    for (const c of this.#parts) c.apply(doc);
+    for (const c of this.parts) c.apply(doc);
   }
 
   revert(doc: Document): void {
-    for (let i = this.#parts.length - 1; i >= 0; i--) this.#parts[i]!.revert(doc);
+    for (let i = this.parts.length - 1; i >= 0; i--) this.parts[i]!.revert(doc);
   }
 }

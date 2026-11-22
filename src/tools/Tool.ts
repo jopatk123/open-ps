@@ -1,4 +1,6 @@
+import type { LivePaint } from '../canvas/livePaint';
 import type { Viewport } from '../canvas/Viewport';
+import type { Command } from '../document/history/Command';
 import type { Document } from '../document/Document';
 import type { Selection } from '../document/Selection';
 import type { RGBA } from '../lib/color';
@@ -17,9 +19,13 @@ export type ToolId =
   | 'text';
 
 export type MarqueeMode = 'new' | 'add' | 'subtract' | 'intersect';
+export type SampleSize = 'point' | 'average3';
+export type SampleSource = 'all' | 'current';
 
 export interface ToolOptionsSnapshot {
   marquee: { mode: MarqueeMode };
+  brush: { size: number; hardness: number; opacity: number };
+  eyedropper: { sampleSize: SampleSize; sample: SampleSource };
 }
 
 export interface ToolPointerEvent {
@@ -30,6 +36,7 @@ export interface ToolPointerEvent {
   shift: boolean;
   alt: boolean;
   ctrl: boolean;
+  coalesced: Point[];
 }
 
 export interface ToolContext {
@@ -38,6 +45,8 @@ export interface ToolContext {
   options: ToolOptionsSnapshot;
   foreground: RGBA;
   spaceDown: boolean;
+  altDown: boolean;
+  hover: Point | null;
   requestRender(): void;
   requestOverlay(): void;
   panBy(dx: number, dy: number): void;
@@ -45,6 +54,13 @@ export interface ToolContext {
     next: Selection | null,
     kind: 'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
   ): void;
+  execute(cmd: Command): void;
+  commit(cmd: Command): void;
+  setForeground(hex: string): void;
+  setLivePaint(paint: LivePaint | null): void;
+  sampleColor(docX: number, docY: number): RGBA | null;
+  adjustBrush(sizeDelta: number, hardnessDelta: number): void;
+  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels'): string;
 }
 
 export interface Tool {
@@ -56,12 +72,14 @@ export interface Tool {
   pointerDown?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerMove?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerUp?(e: ToolPointerEvent, ctx: ToolContext): void;
+  pointerHover?(e: ToolPointerEvent, ctx: ToolContext): void;
+  keyDown?(e: KeyboardEvent, ctx: ToolContext): boolean;
   drawOverlay?(g: CanvasRenderingContext2D, ctx: ToolContext): void;
 }
 
 export class IdleTool implements Tool {
   constructor(readonly id: ToolId) {}
-  cursor(): string {
+  cursor(_ctx: ToolContext): string {
     return 'default';
   }
   busy(): boolean {

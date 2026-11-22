@@ -1,0 +1,69 @@
+import { commitSelection } from '../../src/app/selectionActions';
+import { S } from '../../src/app/strings';
+import { createViewState, Viewport } from '../../src/canvas/Viewport';
+import type { Document } from '../../src/document/Document';
+import type { ToolContext, ToolPointerEvent } from '../../src/tools/Tool';
+
+export function toolContext(d: Document, extra: Partial<ToolContext> = {}): ToolContext {
+  const viewport = new Viewport(createViewState(1), d.width, d.height);
+  viewport.setHostSize(d.width, d.height, 1);
+  return {
+    doc: d,
+    viewport,
+    options: {
+      marquee: { mode: 'new' },
+      brush: { size: 1, hardness: 100, opacity: 100 },
+      eyedropper: { sampleSize: 'point', sample: 'current' },
+    },
+    foreground: { r: 255, g: 0, b: 0, a: 255 },
+    spaceDown: false,
+    altDown: false,
+    hover: null,
+    requestRender() {},
+    requestOverlay() {},
+    panBy() {},
+    commitSelection(next, kind) {
+      const label =
+        kind === 'deselect'
+          ? S.history.deselect
+          : kind === 'move'
+            ? S.history.moveSelection
+            : S.history.select;
+      commitSelection(d, next, label);
+    },
+    execute(cmd) {
+      d.execute(cmd);
+    },
+    commit(cmd) {
+      d.commit(cmd);
+    },
+    setForeground() {},
+    setLivePaint() {},
+    sampleColor() {
+      return null;
+    },
+    adjustBrush() {},
+    historyLabel(kind) {
+      return S.history[kind];
+    },
+    ...extra,
+  };
+}
+
+export function pointer(
+  x: number,
+  y: number,
+  extra: Partial<ToolPointerEvent> = {},
+): ToolPointerEvent {
+  return {
+    doc: { x, y },
+    screen: { x, y },
+    pressure: 0.5,
+    buttons: 1,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    coalesced: [],
+    ...extra,
+  };
+}

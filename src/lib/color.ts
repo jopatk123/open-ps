@@ -55,6 +55,35 @@ export function rgbToHex({ r, g, b }: RGB): string {
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
+export function hsbToRgb({ h, s, b }: HSB): RGB {
+  const ss = clamp01(s / 100);
+  const vv = clamp01(b / 100);
+  const hh = (((h % 360) + 360) % 360) / 60;
+  const c = vv * ss;
+  const x = c * (1 - Math.abs((hh % 2) - 1));
+  const m = vv - c;
+  const table: Array<[number, number, number]> = [
+    [c, x, 0],
+    [x, c, 0],
+    [0, c, x],
+    [0, x, c],
+    [x, 0, c],
+    [c, 0, x],
+  ];
+  const [rr, gg, bb] = table[Math.min(5, Math.floor(hh))] ?? [c, 0, 0];
+  return {
+    r: Math.round((rr + m) * 255),
+    g: Math.round((gg + m) * 255),
+    b: Math.round((bb + m) * 255),
+  };
+}
+
+function clamp01(n: number): number {
+  if (n <= 0) return 0;
+  if (n >= 1) return 1;
+  return n;
+}
+
 export function rgbToHsb({ r, g, b }: RGB): HSB {
   const rn = r / 255;
   const gn = g / 255;

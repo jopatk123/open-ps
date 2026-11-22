@@ -13,6 +13,8 @@ export interface KeyboardDeps {
   setTool(id: ToolId): void;
   resetForeground(): void;
   setSpaceDown?(down: boolean): void;
+  setAltDown?(down: boolean): void;
+  handleToolKey?(e: KeyboardEvent): boolean;
 }
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -26,6 +28,15 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'reset',
   'submit',
 ]);
+
+/** 滑杆等用方向键改值的控件：不交给移动工具微移。 */
+export function usesArrowKeys(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement && (target.type === 'range' || target.type === 'number')) {
+    return true;
+  }
+  return target.getAttribute('role') === 'slider';
+}
 
 /** 焦点是否在可输入文字的控件上（此时不触发快捷键）。 */
 export function isEditableTarget(target: EventTarget | null): boolean {
@@ -66,6 +77,15 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       return;
     }
 
+    if (e.code === 'AltLeft' || e.code === 'AltRight') {
+      deps.setAltDown?.(true);
+    }
+
+    if (!usesArrowKeys(e.target) && deps.handleToolKey?.(e)) {
+      e.preventDefault();
+      return;
+    }
+
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
 
     const tool = toolByCode(e.code);
@@ -83,7 +103,7 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
 
 export function createKeyUpHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
   return (e) => {
-    if (e.code !== 'Space') return;
-    deps.setSpaceDown?.(false);
+    if (e.code === 'Space') deps.setSpaceDown?.(false);
+    if (e.code === 'AltLeft' || e.code === 'AltRight') deps.setAltDown?.(false);
   };
 }

@@ -54,18 +54,32 @@ function scheduleOverlay() {
   if (!raf) raf = requestAnimationFrame(paint);
 }
 
-function toInput(e: PointerEvent) {
+function toScreen(e: PointerEvent) {
   const el = host.value;
   if (!el) return null;
   const rect = el.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function toInput(e: PointerEvent) {
+  const screen = toScreen(e);
+  if (!screen) return null;
+  const coalesced =
+    typeof e.getCoalescedEvents === 'function'
+      ? e
+          .getCoalescedEvents()
+          .map((ev) => toScreen(ev))
+          .filter((p) => p !== null)
+      : [];
   return {
-    screenX: e.clientX - rect.left,
-    screenY: e.clientY - rect.top,
+    screenX: screen.x,
+    screenY: screen.y,
     pressure: e.pressure || 0.5,
     buttons: e.buttons,
     shift: e.shiftKey,
     alt: e.altKey,
     ctrl: e.ctrlKey || e.metaKey,
+    coalesced,
   };
 }
 
@@ -99,10 +113,13 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (captured !== e.pointerId) return;
   const ev = toInput(e);
   if (!ev) return;
-  workspace.handleCanvasPointer('move', e.pointerId, ev);
+  if (captured === e.pointerId) {
+    workspace.handleCanvasPointer('move', e.pointerId, ev);
+    return;
+  }
+  if (captured === null) workspace.handleCanvasHover(ev);
 }
 
 function onPointerEnd(e: PointerEvent) {
@@ -228,6 +245,7 @@ watch(
     @pointerup="onPointerEnd"
     @pointercancel="onPointerCancel"
     @lostpointercapture="onPointerCancel"
+    @pointerleave="workspace.hoverDoc = null"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />

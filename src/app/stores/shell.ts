@@ -38,6 +38,7 @@ export const useShellStore = defineStore('shell', {
     toolOptions: defaultToolOptions(),
     foregroundColor: DEFAULT_FOREGROUND,
     spaceDown: false,
+    altDown: false,
   }),
 
   actions: {
@@ -52,6 +53,14 @@ export const useShellStore = defineStore('shell', {
     },
     setSpaceDown(down: boolean) {
       this.spaceDown = down;
+    },
+    setAltDown(down: boolean) {
+      this.altDown = down;
+    },
+    adjustBrush(sizeDelta: number, hardnessDelta: number) {
+      const b = this.toolOptions.brush;
+      b.size = Math.max(1, Math.min(1000, b.size + sizeDelta));
+      b.hardness = Math.max(0, Math.min(100, b.hardness + hardnessDelta));
     },
   },
 });
