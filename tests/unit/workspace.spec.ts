@@ -2,6 +2,16 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
+import {
+  documentFromImageData,
+  ImportImageError,
+  importImageFile,
+} from '../../src/export/importImage';
+
+vi.mock('../../src/export/importImage', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return { ...actual, importImageFile: vi.fn() };
+});
 
 const names = (s: ReturnType<typeof useWorkspaceStore>) =>
   s.activeSummary!.layers.map((l) => l.name);
@@ -25,6 +35,7 @@ describe('workspace store', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     s = useWorkspaceStore();
+    vi.mocked(importImageFile).mockReset();
   });
 
   it('启动时没有文档，新建后标题格式与 CS5 一致', () => {
@@ -208,5 +219,34 @@ describe('workspace store', () => {
     expect(s.activeSummary?.undoLabel).toBe('图层不透明度');
     s.undo();
     expect(s.activeSummary?.layers.find((layer) => layer.id === top)?.opacity).toBe(100);
+  });
+
+  it('打开图片新建标签；失败时提示；导出后清除 dirty', async () => {
+    const image = { data: new Uint8ClampedArray([1, 2, 3, 255]), width: 1, height: 1 } as ImageData;
+    const opened = documentFromImageData('假期', image, '背景');
+    vi.mocked(importImageFile)
+      .mockResolvedValueOnce(opened)
+      .mockRejectedValueOnce(new ImportImageError('unsupported'));
+
+    const n = await s.openFiles([
+      new File([new Uint8Array([1])], '假期.png', { type: 'image/png' }),
+      new File(['nope'], 'notes.txt', { type: 'text/plain' }),
+    ]);
+    expect(n).toBe(1);
+    expect(s.activeSummary?.name).toBe('假期');
+    expect(s.activeSummary?.dirty).toBe(false);
+    expect(useUiStore().toast?.message).toContain('notes.txt');
+
+    s.createLayer();
+    expect(s.activeSummary?.dirty).toBe(true);
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = () => undefined;
+    try {
+      const result = s.exportBlob(new Blob(['x']), '假期', 'png');
+      expect(result.fallback).toBe(false);
+    } finally {
+      HTMLAnchorElement.prototype.click = originalClick;
+    }
+    expect(s.activeSummary?.dirty).toBe(false);
   });
 });

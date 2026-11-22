@@ -2,6 +2,7 @@ import type { RGBA } from '../lib/color';
 import { MAX_PIXELS, MAX_SIDE } from '../lib/limits';
 import { Document } from './Document';
 import { Layer } from './Layer';
+import type { Surface } from './surface';
 
 export { MAX_PIXELS, MAX_SIDE };
 
@@ -23,6 +24,7 @@ export function createDocument(opts: {
   baseLayerName: string;
   nextLayerNumber: number;
   fill?: RGBA;
+  surface?: Surface;
   budgetBytes?: number;
 }): Document {
   const width = Math.round(opts.width);
@@ -34,6 +36,7 @@ export function createDocument(opts: {
     width,
     height,
     fill: opts.fill,
+    surface: opts.surface,
   });
   return new Document({
     name: opts.name.trim() || opts.name,

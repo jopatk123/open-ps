@@ -5,6 +5,7 @@ import { COMMANDS } from './commands/registry';
 import { createKeyDownHandler, createKeyUpHandler } from './keyboard';
 import { useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
+import { useWorkspaceStore } from './stores/workspace';
 import type { ToolId } from './toolDefs';
 import { IS_MAC } from '../lib/platform';
 import CanvasHost from '../ui/canvas/CanvasHost.vue';
@@ -19,6 +20,7 @@ import Toolbar from '../ui/shell/Toolbar.vue';
 
 const shell = useShellStore();
 const ui = useUiStore();
+const workspace = useWorkspaceStore();
 const { ctx, runCommand } = useAppContext();
 
 const keyDeps = {
@@ -34,8 +36,23 @@ const keyDeps = {
 const onKeydown = createKeyDownHandler(keyDeps);
 const onKeyup = createKeyUpHandler(keyDeps);
 
-// 防止把文件拖进窗口时浏览器跳转打开它（全窗口拖放打开在 Step 5 实现）。
-const preventDrop = (e: DragEvent) => e.preventDefault();
+const preventNav = (e: DragEvent) => e.preventDefault();
+
+const onDrop = (e: DragEvent) => {
+  e.preventDefault();
+  if (ui.dialog && ui.dialog !== 'open') return;
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (files.length === 0) return;
+  void workspace.openFiles(files).then((opened) => {
+    if (opened > 0 && ui.dialog === 'open') ui.closeDialog();
+  });
+};
+
+const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  if (!workspace.hasDirtyDocuments) return;
+  e.preventDefault();
+  e.returnValue = '';
+};
 
 const onBlur = () => shell.setSpaceDown(false);
 
@@ -43,16 +60,18 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('keyup', onKeyup);
   window.addEventListener('blur', onBlur);
-  window.addEventListener('dragover', preventDrop);
-  window.addEventListener('drop', preventDrop);
+  window.addEventListener('dragover', preventNav);
+  window.addEventListener('drop', onDrop);
+  window.addEventListener('beforeunload', onBeforeUnload);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   window.removeEventListener('blur', onBlur);
-  window.removeEventListener('dragover', preventDrop);
-  window.removeEventListener('drop', preventDrop);
+  window.removeEventListener('dragover', preventNav);
+  window.removeEventListener('drop', onDrop);
+  window.removeEventListener('beforeunload', onBeforeUnload);
 });
 </script>
 

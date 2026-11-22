@@ -48,6 +48,12 @@ test('发布包能从子路径启动，首屏资源符合发布要求', async ({
   );
   const gzipBytes = sizes.reduce((total, size) => total + size, 0);
   expect(gzipBytes, '首屏 JS 与 CSS 的 gzip 体积（字节）').toBeLessThan(300_000);
+
+  const indexHtml = await page.evaluate(async () => {
+    const res = await fetch('index.html');
+    return (await res.arrayBuffer()).byteLength;
+  });
+  expect(indexHtml, 'Toy 入口 index.html 未压缩体积').toBeLessThanOrEqual(1_048_576);
 });
 
 test('工具快捷键和新建对话框可用', async ({ page, releaseUrl }) => {
@@ -194,4 +200,34 @@ test('抓手移动画布，松开空格立即结束拖动', async ({ page, relea
   await expect(host).toHaveCSS('cursor', 'default');
   await expect.poll(centerPixel).toBe(149);
   await page.mouse.up();
+});
+
+const DOT_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRL5ErkJggg==',
+  'base64',
+);
+
+test('打开图片并导出 PNG', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
+  const open = page.getByRole('dialog', { name: '打开' });
+  const chooserPromise = page.waitForEvent('filechooser');
+  await open.getByRole('button', { name: '选择文件…', exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: DOT_PNG });
+  await expect(page.getByRole('tab')).toHaveText(/dot @ .+% \(背景, RGB\/8\)/);
+  await expect(page.getByText('1 × 1 像素')).toBeVisible();
+
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /导出/ }).click();
+  const exp = page.getByRole('dialog', { name: '导出（另存为）' });
+  await expect(exp).toBeVisible();
+  await expect(exp.locator('#export-name')).toHaveValue('dot');
+  const downloadPromise = page.waitForEvent('download');
+  await exp.getByRole('button', { name: '确定' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('dot.png');
+  await expect(page.getByRole('dialog', { name: '导出（另存为）' })).toBeHidden();
+  await expect(page.getByRole('tab')).toHaveText(/dot @ .+% \(背景, RGB\/8\)$/);
 });

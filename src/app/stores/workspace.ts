@@ -14,6 +14,10 @@ import {
   snapshotLayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { Layer } from '../../document/Layer';
+import { isEmbeddedFrame, triggerDownload } from '../../export/download';
+import { encodeDocument } from '../../export/encode';
+import { exportFileName, type ExportFormat } from '../../export/formats';
+import { ImportImageError, importImageFile } from '../../export/importImage';
 import { hexToRgba, RGBA_WHITE } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import type { DocumentId, LayerId } from '../../lib/id';
@@ -209,6 +213,34 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (trimmed === S.tabs.untitled(this.nextUntitled) || opts.name.trim() === '') {
         this.nextUntitled += 1;
       }
+    },
+
+    async openFiles(files: readonly File[]): Promise<number> {
+      const ui = useUiStore();
+      let opened = 0;
+      for (const file of files) {
+        try {
+          const doc = markRaw(await importImageFile(file, S.layers.background));
+          this.attachDocument(doc);
+          opened += 1;
+        } catch (err) {
+          ui.showToast(importErrorMessage(err, file.name));
+        }
+      }
+      return opened;
+    },
+
+    async encodeActive(opts: { format: ExportFormat; quality: number }): Promise<Blob> {
+      const doc = this.activeDocument();
+      if (!doc) throw new Error('no-document');
+      return encodeDocument(doc, opts);
+    },
+
+    exportBlob(blob: Blob, fileName: string, format: ExportFormat): { fallback: boolean } {
+      const filename = exportFileName(fileName, format);
+      const downloaded = triggerDownload(blob, filename);
+      this.activeDocument()?.markClean();
+      return { fallback: isEmbeddedFrame() || !downloaded };
     },
 
     attachDocument(doc: Document) {
@@ -453,3 +485,17 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
   },
 });
+
+function importErrorMessage(err: unknown, fileName: string): string {
+  if (err instanceof ImportImageError) {
+    if (err.code === 'invalid-size') {
+      return S.errors.imageTooLarge(err.width ?? 0, err.height ?? 0);
+    }
+    if (err.code === 'too-many-pixels') {
+      return S.errors.tooManyPixels(err.width ?? 0, err.height ?? 0);
+    }
+    if (err.code === 'unsupported') return S.errors.unsupportedFile(fileName);
+    if (err.code === 'decode') return S.errors.decodeFailed(fileName);
+  }
+  return S.errors.decodeFailed(fileName);
+}

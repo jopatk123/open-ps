@@ -63,6 +63,12 @@ export class Document {
     return this.history.dirty;
   }
 
+  /** 导出成功后清未保存标记（不入历史）。 */
+  markClean(): void {
+    this.history.markClean();
+    this.events.emit('history');
+  }
+
   get activeLayer(): Layer | undefined {
     return this.layerById(this.activeLayerId);
   }

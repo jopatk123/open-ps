@@ -1,23 +1,45 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useUiStore } from '../../app/stores/ui';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
 const T = S.dialogs.open;
-const ui = useUiStore();
+const workspace = useWorkspaceStore();
 const dragOver = ref(false);
+const picker = ref<HTMLInputElement | null>(null);
+const busy = ref(false);
 
-// Step 2 不读文件：拖放与"选择文件…"都只提示后续版本提供。
-function onDrop() {
+const ACCEPT =
+  '.png,.jpg,.jpeg,.webp,.gif,.bmp,image/png,image/jpeg,image/webp,image/gif,image/bmp';
+
+async function handleFiles(list: FileList | File[] | null) {
+  if (!list || list.length === 0 || busy.value) return;
+  busy.value = true;
+  try {
+    const opened = await workspace.openFiles([...list]);
+    if (opened > 0) emit('close');
+  } finally {
+    busy.value = false;
+    if (picker.value) picker.value.value = '';
+  }
+}
+
+function onDrop(e: DragEvent) {
   dragOver.value = false;
-  ui.comingSoon();
+  e.stopPropagation();
+  void handleFiles(e.dataTransfer?.files ?? null);
+}
+
+function onPick(e: Event) {
+  const input = e.target as HTMLInputElement;
+  void handleFiles(input.files);
 }
 </script>
 
 <template>
-  <Dialog :title="T.title" @ok="emit('close')" @cancel="emit('close')">
+  <Dialog :title="T.title" :ok-disabled="busy" @ok="emit('close')" @cancel="emit('close')">
     <div class="open-form">
       <div
         class="drop-zone"
@@ -28,7 +50,21 @@ function onDrop() {
         @drop.prevent="onDrop"
       >
         <span>{{ T.dropHint }}</span>
-        <button type="button" class="ps-btn" @click="ui.comingSoon()">{{ T.chooseFiles }}</button>
+        <button type="button" class="ps-btn" :disabled="busy" @click="picker?.click()">
+          {{ T.chooseFiles }}
+        </button>
+        <input
+          id="open-files"
+          ref="picker"
+          class="ps-sr-only"
+          type="file"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          :accept="ACCEPT"
+          :disabled="busy"
+          @change="onPick"
+        />
       </div>
       <p class="note">{{ T.formats }}</p>
       <p class="note">{{ T.windowDropHint }}</p>

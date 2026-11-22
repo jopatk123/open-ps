@@ -1,6 +1,6 @@
 # open-ps 产品说明（PRODUCT）
 
-> 状态：规划稿（Step 1）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
+> 状态：与 Step 5 实现同步。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
 > 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 ## 1. 一句话定位
@@ -249,10 +249,23 @@ Chrome / Edge / Firefox 不允许网页拦截：`Ctrl+N`、`Ctrl+Shift+N`、`Ctr
 - 产物：`vite build` 输出的 `dist/` 打包为 `open-ps-<版本号>.zip`，`index.html` 位于 zip 根目录。
 - 所有资源路径为相对路径（`base: './'`），可部署在任意子路径。
 - 零外部请求：不加载 CDN、字体、统计脚本；Worker 与图标都打进包内。
-- 可能以 iframe 方式嵌入：键盘快捷键需要先点击画面获得焦点；下载可能受 iframe sandbox 限制——导出需有降级方案（在对话框中显示导出结果图片，提示"右键另存为"）。
-- Toy 平台的具体限制（包体大小上限、入口文件名、iframe sandbox 属性、是否允许 module Worker）**尚未确认**，Step 5 做第一次试打包时核对并回写本节。
+- 以 iframe 嵌入时：键盘快捷键需要先点击画面获得焦点；导出先尝试 `<a download>`，若检测到嵌入环境或下载调用失败，对话框内显示结果图并提示「右键另存为」。
 - 包体目标：首屏 JS + CSS（gzip 后）< 300KB，不含 Worker。
-- CI 用 Chromium 和 Firefox 从子路径加载解压后的 ZIP，检查首屏资源可加载、无外部请求，且首屏 JS 和 CSS 合计 gzip 体积小于 300,000 字节。
+- CI 用 Chromium 和 Firefox 从子路径加载解压后的 ZIP，检查首屏资源可加载、无外部请求，首屏 JS 和 CSS 合计 gzip 体积小于 300,000 字节，且入口 `index.html` 未压缩体积 ≤ 1,048,576 字节（Toy 硬限制）。
+
+Step 5 对照 [Toy 发布与审核 FAQ](https://www.bilibili.com/opus/1241171666570051585)（标注更新至 2026-10-23）与官方技能核实、并由 CI 覆盖的限制：
+
+| 项 | 结论 |
+| --- | --- |
+| 入口文件 | zip 根目录 `index.html`；未压缩体积不得超过 1MiB（1,048,576 字节），压缩不能规避。 |
+| 资源路径 | 必须相对路径，页面挂在子路径 / iframe 下。 |
+| 整包体积 | FAQ 默认约 50MB，账号可申请更大；不以 50MB 当作不可调整的绝对上限。当前包远小于此。 |
+| 包内图片 | 任一边 ≥ 10000px 的图片会被预检拒绝（与文档 8192 上限不冲突）。 |
+| iframe | Toy 以 iframe 承载；快捷键需先聚焦；下载可能被 sandbox 拦截，导出有预览降级。 |
+| 后缀白名单 | 只允许平台当前白名单后缀；本包为 html/js/css/svg 等常规 Web 静态文件。 |
+| module Worker | 本步尚未引入 Worker。若后续 Toy 不允许 `type: 'module'` Worker，按 ARCHITECTURE §9 改为 `?worker&inline`。 |
+
+本步未把试用包上传到 Toy 账号（打包 ≠ 发布）。首次实际上传放到 Step 16 或 owner 明确授权预览时再做。
 
 ## 11. 智能填充（CAF）
 

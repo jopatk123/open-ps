@@ -180,7 +180,10 @@ export const S = {
       quality: '品质(Q):',
       estimatedSize: '预估大小:',
       estimatedUnknown: '—',
+      estimating: '计算中…',
       note: '导出所有可见图层的合成结果；JPEG 的透明区域以白色铺底。',
+      preview: '导出预览',
+      saveAsHint: '若未开始下载，请在预览图上右键另存为。',
     },
     colorPicker: {
       title: '拾色器（前景色）',
@@ -196,6 +199,15 @@ export const S = {
       blue: 'B:',
       degree: '度',
     },
+  },
+
+  errors: {
+    imageTooLarge: (w: number, h: number) => `图片过大（${w} × ${h} 像素），最大支持 8192 像素。`,
+    tooManyPixels: (w: number, h: number) =>
+      `图片过大（${w} × ${h} 像素），总像素不能超过 6400 万。`,
+    unsupportedFile: (name: string) => `无法打开「${name}」：不支持的文件格式。`,
+    decodeFailed: (name: string) => `无法打开「${name}」：图片无法解码。`,
+    exportFailed: '导出失败，请换一种格式重试。',
   },
 } as const;
 

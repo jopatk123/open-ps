@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 4 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 5 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -474,7 +474,7 @@ type CafResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox） | 当前覆盖发布包启动、菜单、工具快捷键及新建对话框。随功能落地加入新建文档、绘制、撤销/重做、打开测试图、魔棒、智能填充和导出。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、打开测试图与导出下载。随功能落地加入绘制、魔棒、智能填充。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 
@@ -486,7 +486,7 @@ type CafResponse =
 - `npm run build`：`vue-tsc --noEmit && vite build`，`base: './'`，产物 `dist/`。
 - `npm run pack`：`scripts/pack.mjs` 把 `dist/` 打成 `release/open-ps-<package.json version>.zip`（`index.html` 在 zip 根）。
 - `npm run lint` 包含源码有效行数检查，适用于手写 JS、TS、Vue、CSS、HTML。只含注释的行与空行不计，混合代码和注释的行计入。超过 1000 行告警，超过 1200 行报错。
-- `npm run e2e` 构建 ZIP，使用 `unzip` 验证归档完整性并解压，检查根目录入口、子路径启动、首屏网络请求与 gzip 体积。服务从解压目录启动。
+- `npm run e2e` 构建 ZIP，使用 `unzip` 验证归档完整性并解压，检查根目录入口、子路径启动、首屏网络请求、gzip 体积与 Toy 入口 `index.html` ≤ 1MiB。服务从解压目录启动。
 - GitHub Actions 运行 lint、类型检查、Vitest 覆盖率、打包和浏览器验收。覆盖率报告与通过验收的 ZIP 可作为 CI 产物下载，浏览器验收失败时上传 Playwright 报告。
 - 开发和 CI 采用 `.nvmrc` 中的 Node 24.22.2，依赖用 npm 和 `package-lock.json` 安装。
 - 浏览器支持：最新版 Chrome / Edge（主力）、Firefox、Safari 16.4+（`OffscreenCanvas` 2D）。不支持 IE、旧版 Safari。

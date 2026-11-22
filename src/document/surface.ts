@@ -83,6 +83,13 @@ export function isSoftwareCanvas(s: Surface): s is SoftwareCanvas {
   return s instanceof SoftwareCanvas;
 }
 
+export function drawOnto(dest: Surface, src: Surface | CanvasImageSource, x = 0, y = 0): void {
+  const ctx = get2d(dest) as {
+    drawImage(image: Surface | CanvasImageSource, dx: number, dy: number): void;
+  };
+  ctx.drawImage(src, x, y);
+}
+
 export function get2d(s: Surface): Surface2D {
   if (s instanceof SoftwareCanvas) return s.getContext('2d');
   const ctx = (s as HTMLCanvasElement).getContext('2d');
@@ -235,11 +242,11 @@ function blitImage(
   dy: number,
   alpha = 1,
 ): void {
-  if (alpha >= 1) {
+  if (alpha <= 0) return;
+  if (alpha >= 1 && isOpaqueBuffer(src.data)) {
     blitRaw(dest, src.data, src.width, src.height, dx, dy);
     return;
   }
-  if (alpha <= 0) return;
   const x0 = Math.max(0, Math.floor(dx));
   const y0 = Math.max(0, Math.floor(dy));
   const x1 = Math.min(dest.width, Math.floor(dx) + src.width);
@@ -264,4 +271,11 @@ function blitImage(
       dest.data[di + 3] = Math.round(outA * 255);
     }
   }
+}
+
+function isOpaqueBuffer(data: Uint8ClampedArray): boolean {
+  for (let i = 3; i < data.length; i += 4) {
+    if ((data[i] ?? 0) < 255) return false;
+  }
+  return true;
 }
