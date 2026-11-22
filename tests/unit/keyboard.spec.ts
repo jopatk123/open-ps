@@ -34,6 +34,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     mergeVisible: () => {},
     rasterizeLayer: () => {},
     openFilter: () => {},
+    startFreeTransform: () => {},
     ...overrides,
   };
 }

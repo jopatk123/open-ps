@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 13 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 14 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -172,6 +172,7 @@
 
 ## Step 14 — 自由变换 v1
 
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
 - **范围**：`编辑 › 自由变换`（`Alt+Ctrl+T`）；变换框 8 手柄 + 旋转；`Shift` 等比/15° 步进、`Alt` 以中心；有选区时抬起像素；`Enter` 高质量重采样提交、`Esc` 取消；文字图层先栅格化。
 - **不做**：斜切、扭曲、透视、变形、数值输入。
 - **验收**：一次变换一步撤销；多次变换不会累积模糊以外的错位。

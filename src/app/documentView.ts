@@ -92,7 +92,7 @@ export class DocumentView {
           live?.type === 'movePixels'
             ? { x: live.to.x - live.from.x, y: live.to.y - live.from.y }
             : undefined;
-        if (this.doc.selection) {
+        if (this.doc.selection && live?.type !== 'transform') {
           drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset, offset);
         }
         extra?.(g, viewport);

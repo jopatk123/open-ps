@@ -14,6 +14,8 @@ import {
   type Surface,
 } from '../surface';
 import { blendCloneCoverage, blendCoverage } from './blendCoverage';
+import type { TransformBox } from '../../lib/affine';
+import { stampAffine } from './affineSample';
 import { eraseSprite, layerRect, stampSprite } from './floatPixels';
 
 /** 文档图层在指针操作期间的临时预览。 */
@@ -57,6 +59,15 @@ export type LivePaint =
       type: 'hideLayer';
       layerId: LayerId;
       rect: Rect;
+    }
+  | {
+      type: 'transform';
+      layerId: LayerId;
+      rect: Rect;
+      source: PixelBlock;
+      sourceRect: Rect;
+      box: TransformBox;
+      erase: boolean;
     };
 
 export function compositeLayers(
@@ -85,6 +96,10 @@ export function compositeLayers(
 
 function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?: LivePaint): void {
   if (live?.type === 'hideLayer') return;
+  if (live?.type === 'transform') {
+    drawTransform(dest, layer, clip, bounds, live);
+    return;
+  }
   const rect = layerRect(layer);
   if (live?.type === 'moveLayer') {
     rect.x += live.offset.x;
@@ -127,6 +142,37 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
   ctx.globalAlpha = layer.opacity;
   ctx.drawImage(layer.surface as CanvasImageSource, rect.x - bounds.x, rect.y - bounds.y);
   ctx.restore();
+}
+
+function drawTransform(
+  dest: Surface,
+  layer: Layer,
+  clip: Rect,
+  bounds: Rect,
+  live: Extract<LivePaint, { type: 'transform' }>,
+): void {
+  const hit = intersectRect(roundOutRect(live.rect), clip);
+  if (!hit) return;
+  const block: PixelBlock = {
+    data: new Uint8ClampedArray(hit.width * hit.height * 4),
+    width: hit.width,
+    height: hit.height,
+  };
+  if (live.erase) {
+    const layerHit = intersectRect(layerRect(layer), hit);
+    if (layerHit) {
+      const orig = readPixels(layer.surface, {
+        x: layerHit.x - layer.x,
+        y: layerHit.y - layer.y,
+        width: layerHit.width,
+        height: layerHit.height,
+      });
+      stampSprite(block, hit, orig, layerHit);
+      eraseSprite(block, hit, live.source, live.sourceRect);
+    }
+  }
+  stampAffine(block, hit, live.source, live.sourceRect, live.box);
+  blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer.opacity);
 }
 
 function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, alpha: number): void {

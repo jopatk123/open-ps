@@ -7,6 +7,7 @@ import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
 import { MoveTool } from './move/MoveTool';
 import { TextTool } from './text/TextTool';
+import { FreeTransformMode } from './transform/FreeTransformMode';
 import type { Tool, ToolContext, ToolId, ToolPointerEvent } from './Tool';
 import { IdleTool } from './Tool';
 
@@ -27,6 +28,7 @@ export class ToolManager {
   readonly #tools: Map<ToolId, Tool>;
   readonly #eyedropper: EyedropperTool;
   #active: Tool;
+  #transform: FreeTransformMode | null = null;
   #pan: { x: number; y: number } | null = null;
   #eye: boolean = false;
   #pointerId: number | null = null;
@@ -54,15 +56,42 @@ export class ToolManager {
     return this.#active.id;
   }
 
+  get transforming(): boolean {
+    return this.#transform !== null;
+  }
+
   setActive(id: ToolId, ctx: ToolContext | null): void {
     if (this.#active.id === id) return;
-    this.cancel(ctx);
+    if (this.#transform && ctx) {
+      this.#transform.commit(ctx);
+      if (this.#transform.closed) this.#transform = null;
+    }
+    this.#dropPointer();
+    if (ctx) this.#active.deactivate?.(ctx);
     this.#active = this.#tools.get(id) ?? this.#active;
     if (ctx) this.#active.activate?.(ctx);
   }
 
+  beginTransform(ctx: ToolContext): boolean {
+    if (this.#transform) return true;
+    this.#dropPointer();
+    if (this.#active.id === 'crop') this.#active.cancelSession?.(ctx);
+    else this.#active.commitSession?.(ctx);
+    const mode = FreeTransformMode.start(ctx);
+    if (!mode) return false;
+    this.#transform = mode;
+    ctx.setToolSession(true);
+    ctx.requestOverlay();
+    ctx.requestRender();
+    return true;
+  }
+
   cursor(ctx: ToolContext): string {
     if (this.#pan) return 'grabbing';
+    if (this.#transform) {
+      if (ctx.spaceDown) return 'grab';
+      return this.#transform.cursor(ctx);
+    }
     if (this.#eye) return this.#eyedropper.cursor(ctx);
     if (this.#pointerId !== null) return this.#active.cursor(ctx);
     if (ctx.spaceDown) return 'grab';
@@ -74,6 +103,11 @@ export class ToolManager {
     if (this.#pointerId !== null) return false;
     if (ctx.spaceDown) {
       this.#pan = { x: e.screen.x, y: e.screen.y };
+      this.#pointerId = pointerId;
+      return true;
+    }
+    if (this.#transform) {
+      this.#transform.pointerDown(e, ctx);
       this.#pointerId = pointerId;
       return true;
     }
@@ -101,6 +135,10 @@ export class ToolManager {
       this.#eyedropper.pointerMove?.(e, ctx);
       return;
     }
+    if (this.#transform) {
+      this.#transform.pointerMove(e, ctx);
+      return;
+    }
     this.#active.pointerMove?.(e, ctx);
   }
 
@@ -116,20 +154,29 @@ export class ToolManager {
       this.#eyedropper.pointerUp?.(e, ctx);
       return;
     }
+    if (this.#transform) {
+      this.#transform.pointerUp(e, ctx);
+      return;
+    }
     this.#active.pointerUp?.(e, ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
+    if (this.#transform) {
+      const handled = this.#transform.keyDown(e, ctx);
+      if (this.#transform.closed) this.#transform = null;
+      if (handled) this.#endCropGesture();
+      return handled;
+    }
     const handled = this.#active.keyDown?.(e, ctx) ?? false;
     if (handled && this.#active instanceof CropTool) this.#endCropGesture();
     return handled;
   }
 
   cancel(ctx: ToolContext | null): void {
-    this.#pointerId = null;
-    this.#pan = null;
-    if (this.#eye) this.#eyedropper.deactivate();
-    this.#eye = false;
+    this.#dropPointer();
+    if (this.#transform && ctx) this.#transform.cancel(ctx);
+    this.#transform = null;
     if (ctx) this.#active.deactivate?.(ctx);
   }
 
@@ -141,11 +188,23 @@ export class ToolManager {
   }
 
   commitMode(ctx: ToolContext): void {
+    if (this.#transform) {
+      this.#transform.commit(ctx);
+      if (this.#transform.closed) this.#transform = null;
+      this.#endCropGesture();
+      return;
+    }
     this.#active.commitSession?.(ctx);
     this.#endCropGesture();
   }
 
   cancelMode(ctx: ToolContext): void {
+    if (this.#transform) {
+      this.#transform.cancel(ctx);
+      this.#transform = null;
+      this.#endCropGesture();
+      return;
+    }
     this.#active.cancelSession?.(ctx);
     this.#endCropGesture();
   }
@@ -156,12 +215,22 @@ export class ToolManager {
   }
 
   #endCropGesture(): void {
+    this.#dropPointer();
+  }
+
+  #dropPointer(): void {
     this.#pointerId = null;
     this.#pan = null;
+    if (this.#eye) this.#eyedropper.deactivate();
+    this.#eye = false;
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
     if (this.#pan || this.#eye) return;
+    if (this.#transform) {
+      this.#transform.drawOverlay(g, ctx);
+      return;
+    }
     if (this.#pointerId === null && (ctx.spaceDown || this.#usingEyedropper(ctx.altDown))) return;
     this.#active.drawOverlay?.(g, ctx);
   }

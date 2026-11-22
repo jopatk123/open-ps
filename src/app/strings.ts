@@ -39,6 +39,7 @@ export const S = {
     type: '文字',
     editText: '编辑文字',
     rasterize: '栅格化',
+    freeTransform: '自由变换',
   },
 
   menus: {
@@ -126,6 +127,7 @@ export const S = {
     alignCenter: '居中对齐文本',
     alignRight: '右对齐文本',
     textColor: '设置文本颜色',
+    freeTransformHint: '拖动边框缩放，框外旋转；Shift 等比/15°，Alt 以中心；Enter 应用，Esc 取消',
   },
 
   fonts: [

@@ -86,7 +86,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'edit.freeTransform',
     { menu: 'edit', order: 40, separatorBefore: true },
     [{ code: 'KeyT', ctrl: true, alt: true }],
-    comingSoon,
+    (ctx) => ctx.startFreeTransform(),
     hasDoc,
   ),
 

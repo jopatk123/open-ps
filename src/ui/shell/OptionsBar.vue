@@ -30,15 +30,45 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
 </script>
 
 <template>
-  <div class="options-bar" :data-tool="tool.id">
+  <div
+    class="options-bar"
+    :data-tool="tool.id"
+    :data-transform-session="workspace.transformSession ? '1' : '0'"
+  >
     <button type="button" class="preset" :title="S.options.toolPreset" tabindex="-1">
       <Icon :name="tool.id" />
       <Icon name="chevronDown" :size="10" />
     </button>
     <span class="ps-sep-v" />
 
+    <!-- 自由变换（菜单模式，覆盖当前工具选项） -->
+    <template v-if="workspace.transformSession">
+      <span class="hint">{{ S.options.freeTransformHint }}</span>
+      <span class="spacer" />
+      <button
+        type="button"
+        class="ps-icon-btn"
+        :title="S.options.cancel"
+        :aria-label="S.options.cancel"
+        data-transform="cancel"
+        @click="workspace.cancelToolSession()"
+      >
+        <Icon name="cancel" :size="18" />
+      </button>
+      <button
+        type="button"
+        class="ps-icon-btn"
+        :title="S.options.commit"
+        :aria-label="S.options.commit"
+        data-transform="commit"
+        @click="workspace.commitToolSession()"
+      >
+        <Icon name="commit" :size="18" />
+      </button>
+    </template>
+
     <!-- 选择工具 M -->
-    <template v-if="tool.id === 'marquee'">
+    <template v-else-if="tool.id === 'marquee'">
       <span class="group" role="radiogroup">
         <button
           v-for="m in selectionModes"

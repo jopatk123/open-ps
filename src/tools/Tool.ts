@@ -67,7 +67,16 @@ export interface ToolContext {
   reportFloodFillError(): void;
   reportLayerSurfaceTooLarge(width: number, height: number): void;
   historyLabel(
-    kind: 'brush' | 'clone' | 'moveLayer' | 'movePixels' | 'fill' | 'crop' | 'type' | 'editText',
+    kind:
+      | 'brush'
+      | 'clone'
+      | 'moveLayer'
+      | 'movePixels'
+      | 'fill'
+      | 'crop'
+      | 'type'
+      | 'editText'
+      | 'freeTransform',
   ): string;
   setToolSession(active: boolean): void;
   setTextEditor(session: TextEditorSession | null): void;

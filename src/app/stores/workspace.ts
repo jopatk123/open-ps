@@ -184,6 +184,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     toolManager: markRaw(new ToolManager()),
     hoverScreen: null as Point | null,
     toolSession: false,
+    transformSession: false,
     textEditor: null as TextEditorSession | null,
     filterSession: null as FilterSession | null,
   }),
@@ -533,12 +534,14 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     undo() {
       this.commitLayerOpacity();
-      if (this.toolManager.activeId === 'crop') this.cancelCrop();
+      if (this.transformSession) this.cancelToolSession();
+      else if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.undo();
     },
     redo() {
       this.commitLayerOpacity();
-      if (this.toolManager.activeId === 'crop') this.cancelCrop();
+      if (this.transformSession) this.cancelToolSession();
+      else if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.redo();
     },
 
@@ -671,6 +674,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         historyLabel: (kind) => S.history[kind],
         setToolSession: (active) => {
           if (this.toolSession !== active) this.toolSession = active;
+          if (!active && this.transformSession) this.transformSession = false;
         },
         setTextEditor: (session) => {
           this.textEditor = session;
@@ -937,6 +941,21 @@ export const useWorkspaceStore = defineStore('workspace', {
           label: S.history.duplicateTo,
         }),
       );
+    },
+
+    beginFreeTransform() {
+      this.commitLayerOpacity();
+      this.cancelFilter();
+      const run = () => {
+        const ctx = this.makeToolContext();
+        if (!ctx) return;
+        if (!this.toolManager.beginTransform(ctx)) return;
+        this.transformSession = true;
+        this.bumpView();
+        this.refreshCursor();
+      };
+      if (!this.ensureRasterized(run)) return;
+      run();
     },
 
     commitCrop() {

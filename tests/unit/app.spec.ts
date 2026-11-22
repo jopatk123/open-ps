@@ -67,19 +67,22 @@ describe('菜单栏', () => {
     expect(wrapper.find('.dropdown').exists()).toBe(false);
   });
 
-  it('禁用项置灰且点击无效；可用的未实现命令弹出提示', async () => {
+  it('禁用项置灰且点击无效', async () => {
     await pointer(wrapper.findAll('.menu-title')[1]!.element, 'pointerdown');
     const fill = wrapper.find('[data-command="edit.contentAwareFill"]');
     expect(fill.classes()).toContain('disabled');
     await fill.trigger('click');
     expect(wrapper.find('.dropdown').exists()).toBe(true);
+  });
 
-    await namedKey('Escape', window);
+  it('编辑 › 自由变换进入变换模式，Esc 取消', async () => {
     await createDocumentViaDialog();
     await pointer(wrapper.findAll('.menu-title')[1]!.element, 'pointerdown');
     await wrapper.find('[data-command="edit.freeTransform"]').trigger('click');
-    expect(wrapper.find('.dropdown').exists()).toBe(false);
-    expect(wrapper.find('.toast').text()).toBe('该功能将在后续版本提供');
+    expect(wrapper.find('.options-bar').attributes('data-transform-session')).toBe('1');
+    expect(wrapper.find('.toast').exists()).toBe(false);
+    await key('Escape');
+    expect(wrapper.find('.options-bar').attributes('data-transform-session')).toBe('0');
   });
 
   it('文件 › 新建… 打开对话框', async () => {
