@@ -117,6 +117,16 @@ describe('对话框', () => {
     expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 100% (背景, RGB/8)');
   });
 
+  it('Ctrl+= 放大，状态栏输入可设缩放', async () => {
+    await createDocumentViaDialog();
+    await key('Equal', { ctrlKey: true });
+    expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 200% (背景, RGB/8)');
+    const input = wrapper.find('.status-bar .zoom');
+    await input.setValue('50');
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 50% (背景, RGB/8)');
+  });
+
   it('确定 / 取消 按钮都只关闭', async () => {
     await key('KeyO', { ctrlKey: true });
     await dialog().find('[data-dialog-ok]').trigger('click');

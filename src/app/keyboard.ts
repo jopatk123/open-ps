@@ -12,6 +12,7 @@ export interface KeyboardDeps {
   runCommand(c: AppCommand): void;
   setTool(id: ToolId): void;
   resetForeground(): void;
+  setSpaceDown?(down: boolean): void;
 }
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -36,8 +37,8 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * 全局 keydown 分发（ARCHITECTURE §7 的 Step 2 子集）：
- * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；无修饰键字母 → 切换工具；`D` → 前景色复位。
+ * 全局 keydown 分发（ARCHITECTURE §7）：
+ * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；空格抓手；无修饰键字母 → 切换工具；`D` → 前景色复位。
  */
 export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
   return (e) => {
@@ -49,6 +50,12 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
       e.preventDefault();
       if (isEnabled(c, deps.getContext())) deps.runCommand(c);
+      return;
+    }
+
+    if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      deps.setSpaceDown?.(true);
       return;
     }
 
@@ -64,5 +71,12 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       e.preventDefault();
       deps.resetForeground();
     }
+  };
+}
+
+export function createKeyUpHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
+  return (e) => {
+    if (e.code !== 'Space') return;
+    deps.setSpaceDown?.(false);
   };
 }

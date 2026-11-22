@@ -6,14 +6,27 @@ import { S } from '../../app/strings';
 const workspace = useWorkspaceStore();
 const tab = computed(() => workspace.activeSummary);
 
-// Step 2：缩放输入框可编辑但不生效，失焦或回车后恢复为当前缩放。
 const zoomText = ref('');
-const reset = () => (zoomText.value = `${tab.value?.zoom ?? 100}%`);
-watch(() => tab.value?.zoom, reset, { immediate: true });
+const reset = () => (zoomText.value = tab.value ? `${tab.value.zoomLabel}%` : '100%');
+watch(() => tab.value?.zoomLabel, reset, { immediate: true });
+
+function commit() {
+  if (!tab.value) {
+    reset();
+    return;
+  }
+  if (!workspace.setZoomFromInput(zoomText.value)) reset();
+}
 
 function onKeydown(e: KeyboardEvent) {
   if (e.isComposing) return;
-  if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
+  if (e.key === 'Enter') {
+    commit();
+    (e.target as HTMLInputElement).blur();
+  } else if (e.key === 'Escape') {
+    reset();
+    (e.target as HTMLInputElement).blur();
+  }
 }
 </script>
 
@@ -25,7 +38,7 @@ function onKeydown(e: KeyboardEvent) {
       type="text"
       :aria-label="S.status.zoom"
       @keydown="onKeydown"
-      @blur="reset"
+      @blur="commit"
     />
     <span class="divider" />
     <span class="info">{{ S.status.dimensions(tab.width, tab.height) }}</span>
@@ -43,7 +56,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .zoom {
-  width: 52px;
+  width: 58px;
   height: 16px;
   padding: 0 3px;
   border: 1px solid transparent;

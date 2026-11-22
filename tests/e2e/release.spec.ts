@@ -77,8 +77,17 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
-  await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ 100% \(背景, RGB\/8\)/);
+  await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ .+% \(背景, RGB\/8\)/);
   await expect(page.getByText('1920 × 1080 像素')).toBeVisible();
+  await expect(page.getByLabel('画布')).toBeVisible();
+
+  const zoom = page.getByRole('textbox', { name: '缩放比例' });
+  await zoom.fill('200');
+  await zoom.press('Enter');
+  await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ 200% \(背景, RGB\/8\)/);
+  await zoom.fill('100');
+  await zoom.press('Enter');
+  await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ 100% \(背景, RGB\/8\)/);
 
   const layers = page.getByRole('listbox', { name: '图层' });
   await page.getByRole('button', { name: '创建新图层' }).click();

@@ -11,6 +11,8 @@ export interface ViewState {
   zoom: number;
   panX: number;
   panY: number;
+  /** 是否已做过一次适合窗口（新文档只自动适配一次） */
+  fitted: boolean;
 }
 
 export type DocumentEvents = {
@@ -53,7 +55,7 @@ export class Document {
     const first = this.layers.at(-1);
     this.activeLayerId = init.activeLayerId ?? first?.id ?? '';
     this.nextLayerNumber = init.nextLayerNumber ?? this.layers.length + 1;
-    this.view = { zoom: init.zoom ?? 1, panX: 0, panY: 0 };
+    this.view = { zoom: init.zoom ?? 1, panX: 0, panY: 0, fitted: false };
     this.history = new History({ budgetBytes: init.budgetBytes });
   }
 

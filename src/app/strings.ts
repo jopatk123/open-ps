@@ -48,6 +48,10 @@ export const S = {
     'select.modify': '扩展/缩小选区…',
     'effects.gaussianBlur': '高斯模糊…',
     'effects.sharpen': '锐化…',
+    'view.zoomIn': '放大',
+    'view.zoomOut': '缩小',
+    'view.fitToWindow': '按屏幕大小缩放',
+    'view.actualPixels': '实际像素',
   },
 
   tools: {
@@ -109,7 +113,8 @@ export const S = {
   ],
 
   tabs: {
-    title: (name: string, zoom: number, layer: string) => `${name} @ ${zoom}% (${layer}, RGB/8)`,
+    title: (name: string, zoom: string | number, layer: string) =>
+      `${name} @ ${zoom}% (${layer}, RGB/8)`,
     dirtyMark: '*',
     close: '关闭',
     untitled: (n: number) => `未命名-${n}`,
@@ -120,6 +125,10 @@ export const S = {
   status: {
     zoom: '缩放比例',
     dimensions: (w: number, h: number) => `${w} × ${h} 像素`,
+  },
+
+  canvas: {
+    region: '画布',
   },
 
   layers: {

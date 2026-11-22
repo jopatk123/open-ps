@@ -133,6 +133,18 @@ describe('workspace store', () => {
     expect(s.activeLayer?.id).toBe(top);
   });
 
+  it('缩放档位与状态栏输入会更新标签标题', () => {
+    seed(s);
+    expect(s.activeSummary?.zoomLabel).toBe('100');
+    s.zoomIn();
+    expect(s.activeSummary?.zoomLabel).toBe('200');
+    s.zoomOut();
+    expect(s.activeSummary?.zoomLabel).toBe('100');
+    expect(s.setZoomFromInput('66.67')).toBe(true);
+    expect(s.activeSummary?.title).toContain('@ 66.67%');
+    expect(s.setZoomFromInput('nope')).toBe(false);
+  });
+
   it('切换图层时提交原图层的不透明度，且先于后续显隐操作', () => {
     seed(s);
     const background = s.activeLayer!.id;

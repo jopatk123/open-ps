@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 3 进行中。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 4 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -109,6 +109,7 @@
 ## Step 4 — 视口与渲染
 
 - **目标**：真正把文档画出来，并获得 CS5 平移缩放手感。
+- **状态**：已落地（本步）。
 - **范围**：`Viewport`、`Compositor`（合成缓存 + 脏矩形）、`ViewRenderer`、overlay canvas；棋盘格；DPR 处理；PRODUCT §5.2 的全部平移缩放操作与档位；状态栏缩放输入；标签标题显示实时缩放比例；每个文档独立的视图状态。
 - **不做**：任何绘画工具。
 - **验收**：4000×3000 多图层文档平移缩放流畅；≥ 200% 像素清晰；`Ctrl+滚轮` / 捏合不会触发浏览器页面缩放；视口数学有单元测试。

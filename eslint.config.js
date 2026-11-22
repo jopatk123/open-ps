@@ -93,6 +93,33 @@ export default defineConfig(
     },
   },
   {
+    files: ['src/canvas/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vue', message: 'canvas/ 不得依赖 Vue。' },
+            { name: 'pinia', message: 'canvas/ 不得依赖 Pinia。' },
+          ],
+          patterns: [
+            {
+              group: [
+                '**/app/**',
+                '**/ui/**',
+                '**/tools/**',
+                '**/filters/**',
+                '**/caf/**',
+                '**/export/**',
+              ],
+              message: '依赖方向：canvas 只能依赖 document 与 lib（ARCHITECTURE §2.1）。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/ui/**/*.{ts,vue}'],
     rules: {
       'no-restricted-imports': [

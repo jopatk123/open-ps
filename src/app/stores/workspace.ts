@@ -3,8 +3,10 @@
  */
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
+import { formatZoomPercent, parseZoomPercent } from '../../canvas/Viewport';
 import { createDocument } from '../../document/createDocument';
 import type { Document } from '../../document/Document';
+import { DocumentView } from '../documentView';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -35,8 +37,10 @@ export interface DocumentSummary {
   title: string;
   width: number;
   height: number;
-  /** 百分比，如 100 */
+  /** 百分比，如 100、66.67 */
   zoom: number;
+  /** 与标签标题一致的缩放文案 */
+  zoomLabel: string;
   dirty: boolean;
   hasSelection: boolean;
   canUndo: boolean;
@@ -57,15 +61,16 @@ function opacity100(opacity: number): number {
 
 function summaryOf(doc: Document): DocumentSummary {
   const active = doc.activeLayer;
-  const zoom = Math.round(doc.view.zoom * 100);
-  const title = S.tabs.title(doc.name, zoom, active?.name ?? '');
+  const zoomLabel = formatZoomPercent(doc.view.zoom);
+  const title = S.tabs.title(doc.name, zoomLabel, active?.name ?? '');
   return {
     id: doc.id,
     name: doc.name,
     title: doc.dirty ? title + S.tabs.dirtyMark : title,
     width: doc.width,
     height: doc.height,
-    zoom,
+    zoom: Number(zoomLabel),
+    zoomLabel,
     dirty: doc.dirty,
     hasSelection: doc.selection !== null,
     canUndo: doc.history.canUndo,
@@ -91,8 +96,13 @@ export const useWorkspaceStore = defineStore('workspace', {
     activeDocumentId: '' as DocumentId | '',
     nextUntitled: 1,
     documents: markRaw(new Map<DocumentId, Document>()),
+    views: markRaw(new Map<DocumentId, DocumentView>()),
     unsubscribers: markRaw(new Map<DocumentId, () => void>()),
     opacityGesture: null as OpacityGesture | null,
+    viewEpoch: 0,
+    hostCssWidth: 0,
+    hostCssHeight: 0,
+    hostDpr: 1,
   }),
 
   getters: {
@@ -127,6 +137,11 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (id === this.activeDocumentId || !this.documents.has(id)) return;
       this.commitLayerOpacity();
       this.activeDocumentId = id;
+      const view = this.views.get(id);
+      if (view && this.hostCssWidth > 0) {
+        view.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
+      }
+      this.viewEpoch += 1;
     },
 
     requestCloseTab(id: DocumentId) {
@@ -151,6 +166,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (this.opacityGesture?.documentId === id) this.opacityGesture = null;
       this.unsubscribers.get(id)?.();
       this.unsubscribers.delete(id);
+      this.views.get(id)?.dispose();
+      this.views.delete(id);
       this.documents.delete(id);
       this.summaries.splice(i, 1);
       if (this.activeDocumentId === id) {
@@ -193,15 +210,27 @@ export const useWorkspaceStore = defineStore('workspace', {
     attachDocument(doc: Document) {
       this.commitLayerOpacity();
       this.documents.set(doc.id, doc);
-      const refresh = () => this.replaceSummary(doc.id);
+      const view = markRaw(new DocumentView(doc));
+      this.views.set(doc.id, view);
+      if (this.hostCssWidth > 0 && this.hostCssHeight > 0) {
+        view.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
+      }
+      const refresh = () => {
+        view.syncDocumentSize(doc.width, doc.height);
+        this.replaceSummary(doc.id);
+        this.viewEpoch += 1;
+      };
       const off1 = doc.events.on('structure', refresh);
       const off2 = doc.events.on('history', refresh);
+      const off3 = doc.events.on('pixels', refresh);
       this.unsubscribers.set(doc.id, () => {
         off1();
         off2();
+        off3();
       });
       this.summaries.push(summaryOf(doc));
       this.activeDocumentId = doc.id;
+      this.viewEpoch += 1;
     },
 
     replaceSummary(id: DocumentId) {
@@ -357,6 +386,78 @@ export const useWorkspaceStore = defineStore('workspace', {
     redo() {
       this.commitLayerOpacity();
       this.activeDocument()?.redo();
+    },
+
+    activeView(): DocumentView | undefined {
+      return this.activeDocumentId ? this.views.get(this.activeDocumentId) : undefined;
+    },
+
+    bumpView() {
+      const id = this.activeDocumentId;
+      if (id) this.replaceSummary(id);
+      this.viewEpoch += 1;
+    },
+
+    setHostSize(cssWidth: number, cssHeight: number, dpr: number) {
+      this.hostCssWidth = cssWidth;
+      this.hostCssHeight = cssHeight;
+      this.hostDpr = dpr > 0 ? dpr : 1;
+      const view = this.activeView();
+      if (!view) return;
+      view.setHostSize(cssWidth, cssHeight, this.hostDpr);
+      this.bumpView();
+    },
+
+    handleCanvasWheel(e: {
+      deltaX: number;
+      deltaY: number;
+      deltaMode: number;
+      ctrlKey: boolean;
+      metaKey: boolean;
+      altKey: boolean;
+      shiftKey: boolean;
+      offsetX: number;
+      offsetY: number;
+    }) {
+      const view = this.activeView();
+      if (!view) return;
+      view.handleWheel(e);
+      this.bumpView();
+    },
+
+    panBy(dx: number, dy: number) {
+      const view = this.activeView();
+      if (!view) return;
+      view.viewport.panBy(dx, dy);
+      this.bumpView();
+    },
+
+    zoomIn() {
+      this.activeView()?.viewport.zoomByStop(1);
+      this.bumpView();
+    },
+    zoomOut() {
+      this.activeView()?.viewport.zoomByStop(-1);
+      this.bumpView();
+    },
+    fitToWindow() {
+      this.activeView()?.viewport.fitToWindow();
+      this.bumpView();
+    },
+    actualPixels() {
+      this.activeView()?.viewport.actualPixels();
+      this.bumpView();
+    },
+    setZoomFromInput(text: string): boolean {
+      const percent = parseZoomPercent(text);
+      if (percent === null) return false;
+      this.activeView()?.viewport.setZoomPercent(percent);
+      this.bumpView();
+      return true;
+    },
+
+    paintActiveView(screen: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+      this.activeView()?.paint(screen, overlay);
     },
   },
 });

@@ -44,15 +44,22 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     });
   });
 
-  it('所有命令都出现在菜单中，id 唯一', () => {
+  it('菜单命令都出现在菜单中，id 唯一', () => {
     const ids = COMMANDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(COMMANDS.every((c) => c.menu)).toBe(true);
+    expect(COMMANDS.filter((c) => c.id.startsWith('view.')).every((c) => !c.menu)).toBe(true);
+    expect(COMMANDS.filter((c) => !c.id.startsWith('view.')).every((c) => c.menu)).toBe(true);
   });
 
   it('没有重复的快捷键绑定', () => {
-    const keys = COMMANDS.flatMap((c) => (c.shortcuts ?? []).map((s) => formatShortcut(s)));
+    const keys = COMMANDS.flatMap((c) =>
+      (c.shortcuts ?? []).map((s) => `${!!s.ctrl}|${!!s.shift}|${!!s.alt}|${s.code}`),
+    );
     expect(new Set(keys).size).toBe(keys.length);
+    const menuKeys = COMMANDS.filter((c) => c.menu).flatMap((c) =>
+      (c.shortcuts ?? []).map((s) => formatShortcut(s)),
+    );
+    expect(new Set(menuKeys).size).toBe(menuKeys.length);
   });
 
   it('不注册浏览器保留键（PRODUCT §8.3）', () => {

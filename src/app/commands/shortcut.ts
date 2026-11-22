@@ -8,6 +8,9 @@ const KEY_LABELS: Record<string, string> = {
   Space: 'Space',
   Equal: '=',
   Minus: '-',
+  NumpadAdd: '+',
+  NumpadSubtract: '-',
+  Numpad0: '0',
   BracketLeft: '[',
   BracketRight: ']',
 };

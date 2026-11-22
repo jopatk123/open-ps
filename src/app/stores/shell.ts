@@ -37,6 +37,7 @@ export const useShellStore = defineStore('shell', {
     activeToolId: 'move' as ToolId,
     toolOptions: defaultToolOptions(),
     foregroundColor: DEFAULT_FOREGROUND,
+    spaceDown: false,
   }),
 
   actions: {
@@ -48,6 +49,9 @@ export const useShellStore = defineStore('shell', {
     },
     resetForeground() {
       this.foregroundColor = DEFAULT_FOREGROUND;
+    },
+    setSpaceDown(down: boolean) {
+      this.spaceDown = down;
     },
   },
 });

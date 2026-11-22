@@ -1,4 +1,6 @@
 import type { RGBA } from '../lib/color';
+import type { Rect } from '../lib/geometry';
+import { intersectRect, roundOutRect } from '../lib/geometry';
 
 /**
  * 像素表面。浏览器优先 OffscreenCanvas，Node 测试走 SoftwareCanvas。
@@ -28,6 +30,7 @@ export class SoftwareCanvas {
 
 export class SoftwareContext {
   fillStyle = 'rgba(0,0,0,0)';
+  globalAlpha = 1;
 
   constructor(private readonly canvas: SoftwareCanvas) {}
 
@@ -36,9 +39,13 @@ export class SoftwareContext {
     blitRect(this.canvas, x, y, w, h, color, 'copy');
   }
 
+  clearRect(x: number, y: number, w: number, h: number): void {
+    blitRect(this.canvas, x, y, w, h, { r: 0, g: 0, b: 0, a: 0 }, 'copy');
+  }
+
   drawImage(source: Surface, dx: number, dy: number): void {
     const src = readAll(source);
-    blitImage(this.canvas, src, dx, dy);
+    blitImage(this.canvas, src, dx, dy, this.globalAlpha);
   }
 
   getImageData(x: number, y: number, w: number, h: number): ImageData {
@@ -114,6 +121,23 @@ export function cloneSurface(s: Surface): Surface {
 
 export function surfaceByteSize(s: Surface): number {
   return s.width * s.height * 4;
+}
+
+export function readPixels(s: Surface, rect: Rect): ImageData {
+  const r = roundOutRect(rect);
+  const ctx = get2d(s);
+  return ctx.getImageData(r.x, r.y, Math.max(1, r.width), Math.max(1, r.height));
+}
+
+export function writePixels(s: Surface, data: ImageData, x: number, y: number): void {
+  get2d(s).putImageData(data, x, y);
+}
+
+export function clearRect(s: Surface, rect: Rect): void {
+  const clip = intersectRect(rect, { x: 0, y: 0, width: s.width, height: s.height });
+  if (!clip) return;
+  const ctx = get2d(s);
+  ctx.clearRect(clip.x, clip.y, clip.width, clip.height);
 }
 
 function readAll(s: Surface): { width: number; height: number; data: Uint8ClampedArray } {
@@ -209,6 +233,35 @@ function blitImage(
   src: { width: number; height: number; data: Uint8ClampedArray },
   dx: number,
   dy: number,
+  alpha = 1,
 ): void {
-  blitRaw(dest, src.data, src.width, src.height, dx, dy);
+  if (alpha >= 1) {
+    blitRaw(dest, src.data, src.width, src.height, dx, dy);
+    return;
+  }
+  if (alpha <= 0) return;
+  const x0 = Math.max(0, Math.floor(dx));
+  const y0 = Math.max(0, Math.floor(dy));
+  const x1 = Math.min(dest.width, Math.floor(dx) + src.width);
+  const y1 = Math.min(dest.height, Math.floor(dy) + src.height);
+  for (let yy = y0; yy < y1; yy++) {
+    for (let xx = x0; xx < x1; xx++) {
+      const si = ((yy - Math.floor(dy)) * src.width + (xx - Math.floor(dx))) * 4;
+      const di = (yy * dest.width + xx) * 4;
+      const sa = ((src.data[si + 3] ?? 0) / 255) * alpha;
+      if (sa <= 0) continue;
+      const da = (dest.data[di + 3] ?? 0) / 255;
+      const outA = sa + da * (1 - sa);
+      const srcR = src.data[si] ?? 0;
+      const srcG = src.data[si + 1] ?? 0;
+      const srcB = src.data[si + 2] ?? 0;
+      const dstR = dest.data[di] ?? 0;
+      const dstG = dest.data[di + 1] ?? 0;
+      const dstB = dest.data[di + 2] ?? 0;
+      dest.data[di] = Math.round((srcR * sa + dstR * da * (1 - sa)) / outA);
+      dest.data[di + 1] = Math.round((srcG * sa + dstG * da * (1 - sa)) / outA);
+      dest.data[di + 2] = Math.round((srcB * sa + dstB * da * (1 - sa)) / outA);
+      dest.data[di + 3] = Math.round(outA * 255);
+    }
+  }
 }

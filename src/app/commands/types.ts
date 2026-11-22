@@ -34,6 +34,10 @@ export interface AppContext {
   redo(): void;
   newLayer(): void;
   duplicateLayer(): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  fitToWindow(): void;
+  actualPixels(): void;
 }
 
 export interface MenuPlacement {

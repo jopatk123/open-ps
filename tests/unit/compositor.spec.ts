@@ -1,0 +1,72 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { Compositor, compositeLayers } from '../../src/canvas/Compositor';
+import { Document } from '../../src/document/Document';
+import { Layer } from '../../src/document/Layer';
+import {
+  createSurface,
+  fillSurface,
+  isSoftwareCanvas,
+  readPixels,
+} from '../../src/document/surface';
+import { RGBA_WHITE } from '../../src/lib/color';
+
+describe('Compositor', () => {
+  it('自下而上合成，隐藏层跳过，不透明度做 src-over', () => {
+    const bg = new Layer({ name: '背景', width: 4, height: 4, fill: RGBA_WHITE });
+    const fg = new Layer({
+      name: '红',
+      width: 2,
+      height: 2,
+      x: 1,
+      y: 1,
+      fill: { r: 255, g: 0, b: 0, a: 255 },
+    });
+    fg.opacity = 0.5;
+    const hidden = new Layer({
+      name: '隐藏',
+      width: 4,
+      height: 4,
+      fill: { r: 0, g: 0, b: 255, a: 255 },
+      visible: false,
+    });
+    const dest = createSurface(4, 4);
+    compositeLayers([bg, hidden, fg], dest, { x: 0, y: 0, width: 4, height: 4 });
+    expect(isSoftwareCanvas(dest)).toBe(true);
+
+    const corner = readPixels(dest, { x: 0, y: 0, width: 1, height: 1 }).data;
+    expect([...corner]).toEqual([255, 255, 255, 255]);
+
+    const mid = readPixels(dest, { x: 1, y: 1, width: 1, height: 1 }).data;
+    expect(mid[0]).toBe(255);
+    expect(mid[1]).toBe(128);
+    expect(mid[2]).toBe(128);
+    expect(mid[3]).toBe(255);
+  });
+
+  it('脏矩形外的像素保持不变', () => {
+    const bg = new Layer({ name: '背景', width: 4, height: 4, fill: RGBA_WHITE });
+    const dest = createSurface(4, 4);
+    fillSurface(dest, { r: 0, g: 255, b: 0, a: 255 });
+    compositeLayers([bg], dest, { x: 0, y: 0, width: 2, height: 2 });
+    expect([...readPixels(dest, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 255, 255, 255,
+    ]);
+    expect([...readPixels(dest, { x: 3, y: 3, width: 1, height: 1 }).data]).toEqual([
+      0, 255, 0, 255,
+    ]);
+  });
+
+  it('structure 事件会把整张缓存标脏', () => {
+    const layer = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
+    const doc = new Document({ name: 't', width: 2, height: 2, layers: [layer] });
+    const c = new Compositor(doc);
+    c.composite();
+    layer.opacity = 0.25;
+    doc.notifyStructure();
+    const out = c.composite();
+    const px = readPixels(out, { x: 0, y: 0, width: 1, height: 1 }).data;
+    expect(px[3]).toBe(64);
+    c.dispose();
+  });
+});

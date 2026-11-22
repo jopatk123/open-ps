@@ -165,6 +165,49 @@ export const COMMANDS: readonly AppCommand[] = [
   // 特效
   cmd('effects.gaussianBlur', { menu: 'effects', order: 10 }, [], comingSoon, hasDoc),
   cmd('effects.sharpen', { menu: 'effects', order: 20 }, [], comingSoon, hasDoc),
+
+  // 视口（无菜单项，PRODUCT §5.2）
+  {
+    id: 'view.zoomIn',
+    label: S.commands['view.zoomIn'],
+    shortcuts: [
+      { code: 'Equal', ctrl: true },
+      { code: 'Equal', ctrl: true, shift: true },
+      { code: 'NumpadAdd', ctrl: true },
+    ],
+    run: (ctx) => ctx.zoomIn(),
+    enabled: hasDoc,
+  },
+  {
+    id: 'view.zoomOut',
+    label: S.commands['view.zoomOut'],
+    shortcuts: [
+      { code: 'Minus', ctrl: true },
+      { code: 'NumpadSubtract', ctrl: true },
+    ],
+    run: (ctx) => ctx.zoomOut(),
+    enabled: hasDoc,
+  },
+  {
+    id: 'view.fitToWindow',
+    label: S.commands['view.fitToWindow'],
+    shortcuts: [
+      { code: 'Digit0', ctrl: true },
+      { code: 'Numpad0', ctrl: true },
+    ],
+    run: (ctx) => ctx.fitToWindow(),
+    enabled: hasDoc,
+  },
+  {
+    id: 'view.actualPixels',
+    label: S.commands['view.actualPixels'],
+    shortcuts: [
+      { code: 'Digit0', ctrl: true, alt: true },
+      { code: 'Numpad0', ctrl: true, alt: true },
+    ],
+    run: (ctx) => ctx.actualPixels(),
+    enabled: hasDoc,
+  },
 ];
 
 export function isEnabled(c: AppCommand, ctx: AppContext): boolean {

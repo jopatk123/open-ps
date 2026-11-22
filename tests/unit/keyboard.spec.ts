@@ -21,6 +21,10 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     redo: () => {},
     newLayer: () => {},
     duplicateLayer: () => {},
+    zoomIn: () => {},
+    zoomOut: () => {},
+    fitToWindow: () => {},
+    actualPixels: () => {},
     ...overrides,
   };
 }
@@ -123,6 +127,20 @@ describe('全局键盘分发', () => {
     press('KeyO', { ctrlKey: true });
     expect(setTool).not.toHaveBeenCalled();
     expect(runCommand).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+= / Ctrl+- / Ctrl+0 触发视口命令并阻止页面缩放', () => {
+    const zoomIn = press('Equal', { ctrlKey: true });
+    const zoomOut = press('Minus', { ctrlKey: true });
+    const fit = press('Digit0', { ctrlKey: true });
+    const actual = press('Digit0', { ctrlKey: true, altKey: true });
+    expect([zoomIn, zoomOut, fit, actual].every((e) => e.defaultPrevented)).toBe(true);
+    expect(runCommand.mock.calls.map((c) => c[0].id)).toEqual([
+      'view.zoomIn',
+      'view.zoomOut',
+      'view.fitToWindow',
+      'view.actualPixels',
+    ]);
   });
 
   it('匹配命令快捷键并阻止浏览器默认行为', () => {
