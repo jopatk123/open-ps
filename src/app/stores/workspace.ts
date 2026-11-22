@@ -202,6 +202,10 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     activateTab(id: DocumentId) {
       if (id === this.activeDocumentId || !this.documents.has(id)) return;
+      if (this.filterSession) {
+        this.cancelFilter();
+        useUiStore().closeDialog();
+      }
       this.commitLayerOpacity();
       this.cancelCanvasPointer();
       this.activeDocumentId = id;
@@ -227,7 +231,10 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     closeDocument(id: DocumentId) {
-      if (this.filterSession?.doc.id === id) this.cancelFilter();
+      if (this.filterSession?.doc.id === id) {
+        this.cancelFilter();
+        useUiStore().closeDialog();
+      }
       const i = this.summaries.findIndex((t) => t.id === id);
       if (i < 0) return;
       if (this.activeDocumentId === id) this.cancelCanvasPointer();
@@ -840,6 +847,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     beginFilter(): boolean {
       this.cancelFilter();
       this.commitLayerOpacity();
+      this.cancelCanvasPointer();
       const doc = this.activeDocument();
       const layer = doc?.activeLayer;
       if (!doc || !layer) return false;
@@ -853,16 +861,16 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     restoreFilterPreview() {
-      this.filterSession?.restore();
+      this.filterSession?.dispose();
     },
 
     async previewFilter(params: FilterParams, onProgress?: (value: number) => void): Promise<void> {
       const session = this.filterSession;
       if (!session) return;
       try {
-        await session.preview(params, this.activeView()?.viewport, onProgress);
-      } catch (err) {
-        if (!isFilterAbort(err)) useUiStore().showToast(S.errors.filterFailed);
+        await session.preview(params, this.views.get(session.doc.id)?.viewport, onProgress);
+      } catch {
+        if (this.filterSession === session) useUiStore().showToast(S.errors.filterFailed);
       }
     },
 
@@ -875,19 +883,16 @@ export const useWorkspaceStore = defineStore('workspace', {
       const label = params.kind === 'gaussianBlur' ? S.history.gaussianBlur : S.history.sharpen;
       try {
         const ok = await session.commit(params, label, onProgress);
-        this.filterSession = null;
+        if (this.filterSession !== session) return false;
+        if (ok) this.filterSession = null;
         return ok;
-      } catch (err) {
-        if (!isFilterAbort(err)) useUiStore().showToast(S.errors.filterFailed);
+      } catch {
+        if (this.filterSession === session) useUiStore().showToast(S.errors.filterFailed);
         return false;
       }
     },
   },
 });
-
-function isFilterAbort(err: unknown): boolean {
-  return err instanceof Error && err.name === 'AbortError';
-}
 
 function importErrorMessage(err: unknown, fileName: string): string {
   if (err instanceof ImportImageError) {

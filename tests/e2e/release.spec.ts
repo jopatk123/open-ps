@@ -467,6 +467,40 @@ test('发布包在大图上通过 Worker 建立选区和填充', async ({ page, 
   await expect.poll(() => pixels('screen')).toEqual([255, 255, 255, 255]);
 });
 
+test('发布包的高斯模糊可在小数缩放比例下预览、关闭预览和撤销提交', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  const zoom = page.getByRole('textbox', { name: '缩放比例' });
+  await zoom.fill('133.33');
+  await zoom.press('Enter');
+
+  const host = page.getByRole('region', { name: '画布' });
+  const centerRed = () =>
+    host.locator('canvas.screen').evaluate((canvas: HTMLCanvasElement) => {
+      const x = Math.floor(canvas.width / 2);
+      const y = Math.floor(canvas.height / 2);
+      return canvas.getContext('2d')!.getImageData(x, y, 1, 1).data[0];
+    });
+  await page.keyboard.press('b');
+  await host.click();
+  await expect.poll(centerRed).toBe(0);
+
+  await page.getByRole('menuitem', { name: '特效', exact: true }).click();
+  await page.getByRole('menuitem', { name: /高斯模糊/ }).click();
+  const filter = page.getByRole('dialog', { name: '高斯模糊' });
+  await filter.locator('#filter-radius').fill('20');
+  await expect.poll(centerRed).toBeGreaterThan(100);
+  await filter.getByRole('checkbox', { name: '预览' }).uncheck();
+  await expect.poll(centerRed).toBe(0);
+  await filter.getByRole('button', { name: '确定' }).click();
+  await expect(filter).toBeHidden();
+  await expect.poll(centerRed).toBeGreaterThan(100);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(centerRed).toBe(0);
+});
+
 test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

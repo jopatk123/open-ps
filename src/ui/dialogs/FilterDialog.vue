@@ -60,6 +60,8 @@ function snapAmount() {
 function schedulePreview() {
   clearTimeout(timer);
   if (closed || submitting.value || !preview.value) return;
+  workspace.filterSession?.cancelPending();
+  progress.value = null;
   timer = setTimeout(() => {
     void runPreview();
   }, PREVIEW_MS);
@@ -75,6 +77,8 @@ async function runPreview() {
 }
 
 async function submit() {
+  if (closed || submitting.value) return;
+  clearTimeout(timer);
   snapRadius();
   if (props.kind === 'sharpen') snapAmount();
   submitting.value = true;
@@ -82,6 +86,7 @@ async function submit() {
   const ok = await workspace.commitFilter(params(), (v) => {
     progress.value = v;
   });
+  if (closed) return;
   submitting.value = false;
   progress.value = null;
   if (ok) {
@@ -112,6 +117,7 @@ onBeforeUnmount(() => {
 });
 
 watch([radius, amount, preview], () => {
+  if (closed || submitting.value) return;
   if (!preview.value) {
     clearTimeout(timer);
     workspace.restoreFilterPreview();
@@ -133,6 +139,7 @@ watch([radius, amount, preview], () => {
             v-model.number="amount"
             class="ps-input size"
             type="number"
+            :disabled="submitting"
             :min="SHARPEN_AMOUNT.min"
             :max="SHARPEN_AMOUNT.max"
             step="1"
@@ -142,6 +149,7 @@ watch([radius, amount, preview], () => {
             v-model.number="amount"
             class="slider"
             type="range"
+            :disabled="submitting"
             :min="SHARPEN_AMOUNT.min"
             :max="SHARPEN_AMOUNT.max"
             step="1"
@@ -158,6 +166,7 @@ watch([radius, amount, preview], () => {
           v-model.number="radius"
           class="ps-input size"
           type="number"
+          :disabled="submitting"
           :min="radiusMin"
           :max="radiusMax"
           step="0.1"
@@ -167,6 +176,7 @@ watch([radius, amount, preview], () => {
           v-model.number="radius"
           class="slider"
           type="range"
+          :disabled="submitting"
           :min="radiusMin"
           :max="radiusMax"
           step="0.1"
@@ -176,7 +186,9 @@ watch([radius, amount, preview], () => {
       </span>
 
       <span class="ps-form-label" />
-      <label class="ps-check"> <input v-model="preview" type="checkbox" />{{ T.preview }} </label>
+      <label class="ps-check">
+        <input v-model="preview" type="checkbox" :disabled="submitting" />{{ T.preview }}
+      </label>
 
       <span class="ps-form-label" />
       <span class="hint">{{

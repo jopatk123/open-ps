@@ -1,9 +1,12 @@
 // @vitest-environment node
+import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
+import { Viewport } from '../../src/canvas/Viewport';
 import { createDocument } from '../../src/document/createDocument';
 import { Selection } from '../../src/document/Selection';
 import { fillSurface, readPixels, writePixels, type PixelBlock } from '../../src/document/surface';
 import { FilterSession } from '../../src/app/filterSession';
+import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { mixFilterPatch } from '../../src/filters/apply';
 import { handleFilterRequest } from '../../src/filters/dispatch';
 import { boxesForGauss, gaussianBlur } from '../../src/filters/gaussianBlur';
@@ -43,6 +46,20 @@ function setPx(
   data[i + 1] = c[1];
   data[i + 2] = c[2];
   data[i + 3] = c[3];
+}
+
+function impulseDocument() {
+  const doc = createDocument({
+    name: 't',
+    width: 6,
+    height: 6,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const layer = doc.activeLayer!;
+  fillSurface(layer.surface, { r: 0, g: 0, b: 0, a: 255 });
+  writePixels(layer.surface, { data: rgba(1, 1, [255, 255, 255, 255]), width: 1, height: 1 }, 2, 2);
+  return { doc, layer };
 }
 
 describe('高斯模糊', () => {
@@ -157,21 +174,7 @@ describe('选区混合与一步撤销', () => {
   });
 
   it('会话提交后可撤销，选区外不变', async () => {
-    const doc = createDocument({
-      name: 't',
-      width: 6,
-      height: 6,
-      baseLayerName: '背景',
-      nextLayerNumber: 1,
-    });
-    const layer = doc.activeLayer!;
-    fillSurface(layer.surface, { r: 0, g: 0, b: 0, a: 255 });
-    writePixels(
-      layer.surface,
-      { data: rgba(1, 1, [255, 255, 255, 255]), width: 1, height: 1 },
-      2,
-      2,
-    );
+    const { doc, layer } = impulseDocument();
     doc.setSelection(Selection.fromRect(6, 6, { x: 0, y: 0, width: 3, height: 6 }));
     const outsideBefore = [...readPixels(layer.surface, { x: 4, y: 2, width: 1, height: 1 }).data];
     const session = new FilterSession(doc, layer);
@@ -186,5 +189,68 @@ describe('选区混合与一步撤销', () => {
     doc.undo();
     const restored = readPixels(layer.surface, { x: 2, y: 2, width: 1, height: 1 }).data;
     expect([...restored]).toEqual([255, 255, 255, 255]);
+  });
+
+  it('预览覆盖缩放后部分可见的像素，并可恢复原图', async () => {
+    const { doc, layer } = impulseDocument();
+    const viewport = new Viewport(doc.view, doc.width, doc.height);
+    viewport.setHostSize(4, 4, 1);
+    Object.assign(doc.view, { zoom: 2, panX: -1, panY: -1 });
+    const session = new FilterSession(doc, layer);
+    const bounds = { x: 0, y: 0, width: 6, height: 6 };
+    const before = readPixels(layer.surface, bounds).data;
+    const filtered = gaussianBlur(before, 6, 6, 1);
+
+    await session.preview({ kind: 'gaussianBlur', radius: 1 }, viewport);
+    const after = readPixels(layer.surface, bounds).data;
+    expect(px(after, 6, 2, 2)).toEqual(px(filtered, 6, 2, 2));
+    expect(px(after, 6, 3, 2)).toEqual(px(before, 6, 3, 2));
+    expect(doc.history.canUndo).toBe(false);
+    session.dispose();
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
+  });
+
+  it('关闭预览后丢弃尚未写入的预览结果', async () => {
+    const { doc, layer } = impulseDocument();
+    const workspace = useWorkspaceStore(createPinia());
+    workspace.attachDocument(doc);
+    expect(workspace.beginFilter()).toBe(true);
+    const bounds = { x: 0, y: 0, width: 6, height: 6 };
+    const before = readPixels(layer.surface, bounds).data;
+    const params = { kind: 'gaussianBlur', radius: 1 } as const;
+
+    await workspace.previewFilter(params);
+    expect(readPixels(layer.surface, bounds).data).not.toEqual(before);
+    const pending = workspace.previewFilter({ ...params, radius: 2 });
+    workspace.restoreFilterPreview();
+    await pending;
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
+    expect(await workspace.commitFilter(params)).toBe(true);
+    expect(doc.history.canUndo).toBe(true);
+  });
+
+  it('已取消的提交不会清除新开启的滤镜会话', async () => {
+    const { doc } = impulseDocument();
+    const workspace = useWorkspaceStore(createPinia());
+    workspace.attachDocument(doc);
+    expect(workspace.beginFilter()).toBe(true);
+    const pending = workspace.commitFilter({ kind: 'gaussianBlur', radius: 1 });
+    expect(workspace.beginFilter()).toBe(true);
+    const next = workspace.filterSession;
+
+    expect(await pending).toBe(false);
+    expect(workspace.filterSession).toBe(next);
+    expect(doc.history.canUndo).toBe(false);
+    workspace.cancelFilter();
+  });
+
+  it('图层与选区没有交集时完成提交且不创建历史记录', async () => {
+    const { doc, layer } = impulseDocument();
+    layer.x = 3;
+    doc.setSelection(Selection.fromRect(6, 6, { x: 0, y: 0, width: 3, height: 6 }));
+    const session = new FilterSession(doc, layer);
+    const ok = await session.commit({ kind: 'gaussianBlur', radius: 1 }, '高斯模糊');
+    expect(ok).toBe(true);
+    expect(doc.history.canUndo).toBe(false);
   });
 });

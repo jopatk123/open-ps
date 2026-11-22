@@ -9,9 +9,9 @@ import {
   type PixelBlock,
   type Surface,
 } from '../document/surface';
-import { intersectRect, type Rect } from '../lib/geometry';
+import { intersectRect, roundOutRect, type Rect } from '../lib/geometry';
 import { filterReadRect, filterTargetRect, localRect, mixFilterPatch } from '../filters/apply';
-import { isAbortError, runGaussianBlur, runUnsharpMask } from '../filters/client';
+import { runGaussianBlur, runUnsharpMask } from '../filters/client';
 import { clampAmount, clampGaussianRadius, clampSharpenRadius } from '../filters/params';
 
 export {
@@ -32,7 +32,6 @@ export class FilterSession {
   readonly #backup: Surface;
   #abort: AbortController | null = null;
   #dirty: Rect | null = null;
-  #seq = 0;
 
   constructor(doc: Document, layer: Layer) {
     this.doc = doc;
@@ -41,12 +40,16 @@ export class FilterSession {
   }
 
   dispose(): void {
-    this.#abort?.abort();
-    this.#abort = null;
-    this.restore();
+    this.cancelPending();
+    this.#restore();
   }
 
-  restore(): void {
+  cancelPending(): void {
+    this.#abort?.abort();
+    this.#abort = null;
+  }
+
+  #restore(): void {
     if (!this.#dirty) return;
     const local = localRect(this.#dirty, this.layer);
     writePixels(this.layer.surface, readPixels(this.#backup, local), local.x, local.y);
@@ -59,19 +62,19 @@ export class FilterSession {
     viewport: Viewport | undefined,
     onProgress?: (value: number) => void,
   ): Promise<void> {
+    this.cancelPending();
     const writeRect = this.#writeRect(viewport);
     if (!writeRect) {
-      this.restore();
+      this.#restore();
       return;
     }
-    const result = await this.#compute(params, writeRect, onProgress);
-    if (result.status !== 'ok' || !result.patch) {
-      if (result.status === 'ok') this.restore();
-      return;
-    }
-    this.restore();
+    const signal = this.#startJob();
+    const patch = await this.#compute(params, writeRect, signal, onProgress);
+    if (signal.aborted) return;
+    this.#restore();
+    if (!patch) return;
     const local = localRect(writeRect, this.layer);
-    writePixels(this.layer.surface, result.patch, local.x, local.y);
+    writePixels(this.layer.surface, patch, local.x, local.y);
     this.#dirty = writeRect;
     this.doc.notifyPixels(this.layer.id, writeRect);
   }
@@ -84,15 +87,14 @@ export class FilterSession {
     const writeRect = this.#writeRect();
     if (!writeRect) {
       this.dispose();
-      return false;
-    }
-    const result = await this.#compute(params, writeRect, onProgress);
-    if (result.status === 'aborted') return false;
-    this.restore();
-    if (!result.patch) {
-      this.dispose();
       return true;
     }
+    this.cancelPending();
+    const signal = this.#startJob();
+    const patch = await this.#compute(params, writeRect, signal, onProgress);
+    if (signal.aborted) return false;
+    this.#restore();
+    if (!patch) return true;
     const local = localRect(writeRect, this.layer);
     const before = readPixels(this.layer.surface, local);
     this.doc.execute(
@@ -100,13 +102,11 @@ export class FilterSession {
         layerId: this.layer.id,
         rect: writeRect,
         before,
-        after: result.patch,
+        after: patch,
         label,
         text: this.layer.text ? { ...this.layer.text } : undefined,
       }),
     );
-    this.#abort = null;
-    this.#dirty = null;
     return true;
   }
 
@@ -115,49 +115,43 @@ export class FilterSession {
     if (!target) return null;
     if (!viewport) return target;
     const vis = viewport.visibleDocRect();
-    return vis ? intersectRect(target, vis) : target;
+    return vis ? intersectRect(target, roundOutRect(vis)) : null;
+  }
+
+  #startJob(): AbortSignal {
+    const controller = new AbortController();
+    this.#abort = controller;
+    return controller.signal;
   }
 
   async #compute(
     params: FilterParams,
     writeRect: Rect,
+    signal: AbortSignal,
     onProgress?: (value: number) => void,
-  ): Promise<{ status: 'ok' | 'aborted'; patch: PixelBlock | null }> {
+  ): Promise<PixelBlock | null> {
     const radius =
       params.kind === 'gaussianBlur'
         ? clampGaussianRadius(params.radius)
         : clampSharpenRadius(params.radius);
     const readRect = filterReadRect(writeRect, this.layer, radius);
-    if (!readRect) return { status: 'ok', patch: null };
-    this.#abort?.abort();
-    const ac = new AbortController();
-    this.#abort = ac;
-    const seq = ++this.#seq;
+    if (!readRect) return null;
     const local = localRect(readRect, this.layer);
     const original = readPixels(this.#backup, local);
     try {
       const filtered =
         params.kind === 'gaussianBlur'
-          ? await runGaussianBlur(original, radius, ac.signal, onProgress)
-          : await runUnsharpMask(
-              original,
-              clampAmount(params.amount),
-              radius,
-              ac.signal,
-              onProgress,
-            );
-      if (seq !== this.#seq || ac.signal.aborted) return { status: 'aborted', patch: null };
+          ? await runGaussianBlur(original, radius, signal, onProgress)
+          : await runUnsharpMask(original, clampAmount(params.amount), radius, signal, onProgress);
+      if (signal.aborted) return null;
       const block: PixelBlock = {
         data: new Uint8ClampedArray(filtered),
         width: readRect.width,
         height: readRect.height,
       };
-      return {
-        status: 'ok',
-        patch: mixFilterPatch(original, block, readRect, writeRect, this.doc.selection),
-      };
+      return mixFilterPatch(original, block, readRect, writeRect, this.doc.selection);
     } catch (err) {
-      if (isAbortError(err) || seq !== this.#seq) return { status: 'aborted', patch: null };
+      if (signal.aborted) return null;
       throw err;
     }
   }

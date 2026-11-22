@@ -196,7 +196,3 @@ export function runUnsharpMask(
     (result) => result.pixels ?? new Uint8ClampedArray(),
   );
 }
-
-export function isAbortError(err: unknown): boolean {
-  return err instanceof Error && err.name === 'AbortError';
-}
