@@ -34,6 +34,7 @@ describe('全局键盘分发', () => {
   let isMac = false;
   const setTool = vi.fn();
   const resetForeground = vi.fn();
+  const setSpaceDown = vi.fn();
   const runCommand = vi.fn<(c: AppCommand) => void>();
   let handler: (e: KeyboardEvent) => void;
 
@@ -49,6 +50,7 @@ describe('全局键盘分发', () => {
     setTool.mockReset();
     resetForeground.mockReset();
     runCommand.mockReset();
+    setSpaceDown.mockReset();
     handler = (e) =>
       createKeyDownHandler({
         commands: COMMANDS,
@@ -58,6 +60,7 @@ describe('全局键盘分发', () => {
         runCommand,
         setTool,
         resetForeground,
+        setSpaceDown,
       })(e);
     document.addEventListener('keydown', handler);
   });
@@ -119,6 +122,15 @@ describe('全局键盘分发', () => {
     press('KeyD');
     expect(resetForeground).toHaveBeenCalledTimes(1);
     expect(setTool).not.toHaveBeenCalled();
+  });
+
+  it('空格在画布上启用抓手，在按钮上保留原生键盘操作', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    expect(press('Space', {}, button).defaultPrevented).toBe(false);
+    expect(setSpaceDown).not.toHaveBeenCalled();
+    expect(press('Space').defaultPrevented).toBe(true);
+    expect(setSpaceDown).toHaveBeenCalledWith(true);
   });
 
   it('对话框或菜单打开时不处理', () => {

@@ -5,7 +5,6 @@ import { COMMANDS } from './commands/registry';
 import { createKeyDownHandler, createKeyUpHandler } from './keyboard';
 import { useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
-import { useWorkspaceStore } from './stores/workspace';
 import type { ToolId } from './toolDefs';
 import { IS_MAC } from '../lib/platform';
 import CanvasHost from '../ui/canvas/CanvasHost.vue';
@@ -20,7 +19,6 @@ import Toolbar from '../ui/shell/Toolbar.vue';
 
 const shell = useShellStore();
 const ui = useUiStore();
-const workspace = useWorkspaceStore();
 const { ctx, runCommand } = useAppContext();
 
 const keyDeps = {
@@ -41,16 +39,10 @@ const preventDrop = (e: DragEvent) => e.preventDefault();
 
 const onBlur = () => shell.setSpaceDown(false);
 
-function onWindowWheel(e: WheelEvent) {
-  if (!workspace.activeSummary) return;
-  if (e.ctrlKey || e.metaKey) e.preventDefault();
-}
-
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('keyup', onKeyup);
   window.addEventListener('blur', onBlur);
-  window.addEventListener('wheel', onWindowWheel, { passive: false });
   window.addEventListener('dragover', preventDrop);
   window.addEventListener('drop', preventDrop);
 });
@@ -59,7 +51,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   window.removeEventListener('blur', onBlur);
-  window.removeEventListener('wheel', onWindowWheel);
   window.removeEventListener('dragover', preventDrop);
   window.removeEventListener('drop', preventDrop);
 });

@@ -8,6 +8,7 @@ import {
   fillSurface,
   isSoftwareCanvas,
   readPixels,
+  writePixels,
 } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
 
@@ -67,6 +68,28 @@ describe('Compositor', () => {
     const out = c.composite();
     const px = readPixels(out, { x: 0, y: 0, width: 1, height: 1 }).data;
     expect(px[3]).toBe(64);
+    c.dispose();
+  });
+
+  it('像素事件更新局部缓存，尺寸变化后重新合成', () => {
+    const layer = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
+    const doc = new Document({ name: 't', width: 2, height: 2, layers: [layer] });
+    const c = new Compositor(doc);
+    const cache = c.composite();
+    const rect = { x: 1, y: 1, width: 1, height: 1 };
+    const image = readPixels(layer.surface, rect);
+    image.data.set([255, 0, 0, 255]);
+    writePixels(layer.surface, image, rect.x, rect.y);
+    doc.events.emit('pixels', { layerId: layer.id, rect });
+    expect(c.composite()).toBe(cache);
+    expect([...readPixels(cache, rect).data]).toEqual([255, 0, 0, 255]);
+
+    doc.width = 3;
+    doc.notifyStructure();
+    const resized = c.composite();
+    expect(resized.width).toBe(3);
+    expect([...readPixels(resized, rect).data]).toEqual([255, 0, 0, 255]);
+    expect([...readPixels(resized, { ...rect, x: 2 }).data]).toEqual([0, 0, 0, 0]);
     c.dispose();
   });
 });

@@ -42,7 +42,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  */
 export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
   return (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (deps.isBlocked()) return;
     if (isEditableTarget(e.target)) return;
 
@@ -53,7 +53,14 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       return;
     }
 
-    if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('button, input, summary, [role="button"]')
+      ) {
+        return;
+      }
+      if (!deps.getContext().hasDocument) return;
       e.preventDefault();
       deps.setSpaceDown?.(true);
       return;

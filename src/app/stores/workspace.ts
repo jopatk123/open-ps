@@ -6,7 +6,6 @@ import { markRaw } from 'vue';
 import { formatZoomPercent, parseZoomPercent } from '../../canvas/Viewport';
 import { createDocument } from '../../document/createDocument';
 import type { Document } from '../../document/Document';
-import { DocumentView } from '../documentView';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -16,7 +15,9 @@ import {
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { Layer } from '../../document/Layer';
 import { hexToRgba, RGBA_WHITE } from '../../lib/color';
+import type { Point } from '../../lib/geometry';
 import type { DocumentId, LayerId } from '../../lib/id';
+import { DocumentView } from '../documentView';
 import { S } from '../strings';
 import { useUiStore } from './ui';
 
@@ -59,18 +60,23 @@ function opacity100(opacity: number): number {
   return Math.max(0, Math.min(100, Math.round(opacity * 100)));
 }
 
-function summaryOf(doc: Document): DocumentSummary {
-  const active = doc.activeLayer;
+function viewSummaryOf(doc: Document): Pick<DocumentSummary, 'title' | 'zoom' | 'zoomLabel'> {
   const zoomLabel = formatZoomPercent(doc.view.zoom);
-  const title = S.tabs.title(doc.name, zoomLabel, active?.name ?? '');
+  const title = S.tabs.title(doc.name, zoomLabel, doc.activeLayer?.name ?? '');
   return {
-    id: doc.id,
-    name: doc.name,
-    title: doc.dirty ? title + S.tabs.dirtyMark : title,
-    width: doc.width,
-    height: doc.height,
     zoom: Number(zoomLabel),
     zoomLabel,
+    title: doc.dirty ? title + S.tabs.dirtyMark : title,
+  };
+}
+
+function summaryOf(doc: Document): DocumentSummary {
+  return {
+    ...viewSummaryOf(doc),
+    id: doc.id,
+    name: doc.name,
+    width: doc.width,
+    height: doc.height,
     dirty: doc.dirty,
     hasSelection: doc.selection !== null,
     canUndo: doc.history.canUndo,
@@ -137,11 +143,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (id === this.activeDocumentId || !this.documents.has(id)) return;
       this.commitLayerOpacity();
       this.activeDocumentId = id;
-      const view = this.views.get(id);
-      if (view && this.hostCssWidth > 0) {
-        view.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
-      }
-      this.viewEpoch += 1;
+      this.activeView()?.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
+      this.bumpView();
     },
 
     requestCloseTab(id: DocumentId) {
@@ -172,7 +175,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.summaries.splice(i, 1);
       if (this.activeDocumentId === id) {
         const next = this.summaries[Math.min(i, this.summaries.length - 1)];
-        this.activeDocumentId = next?.id ?? '';
+        if (next) this.activateTab(next.id);
+        else this.activeDocumentId = '';
       }
     },
 
@@ -208,13 +212,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     attachDocument(doc: Document) {
-      this.commitLayerOpacity();
       this.documents.set(doc.id, doc);
       const view = markRaw(new DocumentView(doc));
       this.views.set(doc.id, view);
-      if (this.hostCssWidth > 0 && this.hostCssHeight > 0) {
-        view.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
-      }
       const refresh = () => {
         view.syncDocumentSize(doc.width, doc.height);
         this.replaceSummary(doc.id);
@@ -229,8 +229,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         off3();
       });
       this.summaries.push(summaryOf(doc));
-      this.activeDocumentId = doc.id;
-      this.viewEpoch += 1;
+      this.activateTab(doc.id);
     },
 
     replaceSummary(id: DocumentId) {
@@ -393,8 +392,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     bumpView() {
-      const id = this.activeDocumentId;
-      if (id) this.replaceSummary(id);
+      const doc = this.activeDocument();
+      const summary = this.activeSummary;
+      if (doc && summary) Object.assign(summary, viewSummaryOf(doc));
       this.viewEpoch += 1;
     },
 
@@ -408,17 +408,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.bumpView();
     },
 
-    handleCanvasWheel(e: {
-      deltaX: number;
-      deltaY: number;
-      deltaMode: number;
-      ctrlKey: boolean;
-      metaKey: boolean;
-      altKey: boolean;
-      shiftKey: boolean;
-      offsetX: number;
-      offsetY: number;
-    }) {
+    handleCanvasWheel(e: Parameters<DocumentView['handleWheel']>[0]) {
       const view = this.activeView();
       if (!view) return;
       view.handleWheel(e);
@@ -432,13 +422,15 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.bumpView();
     },
 
-    zoomIn() {
-      this.activeView()?.viewport.zoomByStop(1);
+    zoomByStop(direction: 1 | -1, around?: Point) {
+      this.activeView()?.viewport.zoomByStop(direction, around);
       this.bumpView();
     },
+    zoomIn() {
+      this.zoomByStop(1);
+    },
     zoomOut() {
-      this.activeView()?.viewport.zoomByStop(-1);
-      this.bumpView();
+      this.zoomByStop(-1);
     },
     fitToWindow() {
       this.activeView()?.viewport.fitToWindow();

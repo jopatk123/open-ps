@@ -4,6 +4,7 @@ import { Viewport } from '../canvas/Viewport';
 import type { Document } from '../document/Document';
 
 const WHEEL_STOP_PX = 80;
+const WHEEL_LINE_PX = 16;
 
 /**
  * 每个文档一份视口 + 合成器。UI 经 workspace 调用，不直接碰 canvas/。
@@ -30,28 +31,37 @@ export class DocumentView {
     this.viewport.setHostSize(cssWidth, cssHeight, dpr);
   }
 
-  handleWheel(e: {
-    deltaX: number;
-    deltaY: number;
-    deltaMode: number;
-    ctrlKey: boolean;
-    metaKey: boolean;
-    altKey: boolean;
-    shiftKey: boolean;
-    offsetX: number;
-    offsetY: number;
-  }): void {
+  handleWheel(
+    e: Pick<
+      WheelEvent,
+      | 'deltaX'
+      | 'deltaY'
+      | 'deltaMode'
+      | 'ctrlKey'
+      | 'metaKey'
+      | 'altKey'
+      | 'shiftKey'
+      | 'offsetX'
+      | 'offsetY'
+    >,
+  ): void {
     const around = { x: e.offsetX, y: e.offsetY };
     const zoomMod = e.ctrlKey || e.metaKey || e.altKey;
     if (zoomMod) {
-      this.#zoomByWheel(e.deltaY, e.deltaMode, around);
+      if (e.deltaY !== 0) this.#zoomByWheel(e.deltaY, e.deltaMode, around);
       return;
     }
+    this.#wheelAcc = 0;
+    const page = e.deltaMode === 2;
+    const line = e.deltaMode === 1 ? WHEEL_LINE_PX : 1;
     if (e.shiftKey) {
-      this.viewport.panBy(-(e.deltaX + e.deltaY), 0);
+      this.viewport.panBy(-(e.deltaX + e.deltaY) * (page ? this.viewport.cssWidth : line), 0);
       return;
     }
-    this.viewport.panBy(-e.deltaX, -e.deltaY);
+    this.viewport.panBy(
+      -e.deltaX * (page ? this.viewport.cssWidth : line),
+      -e.deltaY * (page ? this.viewport.cssHeight : line),
+    );
   }
 
   paint(screen: HTMLCanvasElement, overlay: HTMLCanvasElement): void {

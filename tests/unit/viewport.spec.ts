@@ -35,6 +35,10 @@ describe('Viewport 数学（PRODUCT §5.2）', () => {
     expect(parseZoomPercent('150%')).toBe(150);
     expect(parseZoomPercent('  80 ')).toBe(80);
     expect(parseZoomPercent('abc')).toBeNull();
+    expect(parseZoomPercent('3,200.00%')).toBe(3200);
+    expect(parseZoomPercent('1%0')).toBeNull();
+    expect(parseZoomPercent('1,5')).toBeNull();
+    expect(parseZoomPercent('0x10')).toBeNull();
   });
 
   it('屏幕 ↔ 文档坐标互逆', () => {
@@ -93,5 +97,17 @@ describe('Viewport 数学（PRODUCT §5.2）', () => {
     expect(v.dpr).toBe(2);
     expect(v.bitmapWidth).toBe(200);
     expect(v.bitmapHeight).toBe(100);
+  });
+
+  it('狭小视口也能居中，平移边界不会反转', () => {
+    const v = vp(30, 20, 40, 30);
+    expect(v.panX).toBe(-5);
+    expect(v.panY).toBe(-5);
+    v.panBy(100, 100);
+    expect(v.panX).toBe(0);
+    expect(v.panY).toBe(0);
+    v.panBy(-100, -100);
+    expect(v.panX).toBe(-10);
+    expect(v.panY).toBe(-10);
   });
 });

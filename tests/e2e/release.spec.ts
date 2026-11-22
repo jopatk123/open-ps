@@ -124,3 +124,74 @@ test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输�
   await panel.getByText('图层 1', { exact: true }).click();
   await expect(opacity).toHaveValue('45%');
 });
+
+test('显示百分比不会改动缩放档位，捏合事件会缩放画布', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+
+  const zoom = page.getByRole('textbox', { name: '缩放比例' });
+  await zoom.fill('100');
+  await zoom.press('Enter');
+  const host = page.getByRole('region', { name: '画布' });
+  const scroll = () => host.dispatchEvent('wheel', { altKey: true, deltaY: 100, cancelable: true });
+  await scroll();
+  await expect(zoom).toHaveValue('66.67%');
+  await zoom.fill('123');
+  await zoom.press('Escape');
+  await expect(zoom).toHaveValue('66.67%');
+  await scroll();
+  await expect(zoom).toHaveValue('50%');
+
+  const prevented = await host.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const start = new Event('gesturestart', { cancelable: true });
+    const change = Object.assign(new Event('gesturechange', { cancelable: true }), {
+      scale: 1.2,
+      clientX: rect.x + rect.width / 2,
+      clientY: rect.y + rect.height / 2,
+    });
+    el.dispatchEvent(start);
+    el.dispatchEvent(change);
+    el.dispatchEvent(new Event('gestureend'));
+    return start.defaultPrevented && change.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+  await expect(zoom).toHaveValue('66.67%');
+});
+
+test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('80');
+  await dialog.locator('#new-height').fill('80');
+  await dialog.getByRole('button', { name: '确定' }).click();
+
+  const host = page.getByRole('region', { name: '画布' });
+  const screen = host.locator('canvas.screen');
+  const centerPixel = () =>
+    screen.evaluate((canvas: HTMLCanvasElement) => {
+      const data = canvas
+        .getContext('2d')!
+        .getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
+      return data[0];
+    });
+  await expect.poll(centerPixel).toBe(255);
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.click(x, y);
+  await page.keyboard.down('Space');
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y);
+  await expect(host).toHaveCSS('cursor', 'grabbing');
+  await expect.poll(centerPixel).toBe(149);
+  await page.keyboard.up('Space');
+  await page.mouse.move(x, y);
+  await expect(host).toHaveCSS('cursor', 'default');
+  await expect.poll(centerPixel).toBe(149);
+  await page.mouse.up();
+});

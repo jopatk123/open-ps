@@ -70,13 +70,7 @@ export class Compositor {
     if (width === this.#docW && height === this.#docH) return;
     this.#docW = width;
     this.#docH = height;
-    const next = createSurface(width, height);
-    if (isSoftwareCanvas(next)) {
-      next.getContext('2d').drawImage(this.#cache, 0, 0);
-    } else if (!isSoftwareCanvas(this.#cache)) {
-      get2d(next).drawImage(this.#cache, 0, 0);
-    }
-    this.#cache = next;
+    this.#cache = createSurface(width, height);
     this.#dirty = { x: 0, y: 0, width, height };
   }
 }

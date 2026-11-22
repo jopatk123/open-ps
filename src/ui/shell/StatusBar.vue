@@ -7,26 +7,20 @@ const workspace = useWorkspaceStore();
 const tab = computed(() => workspace.activeSummary);
 
 const zoomText = ref('');
-const reset = () => (zoomText.value = tab.value ? `${tab.value.zoomLabel}%` : '100%');
-watch(() => tab.value?.zoomLabel, reset, { immediate: true });
+const zoomLabel = computed(() => `${tab.value?.zoomLabel ?? 100}%`);
+const reset = () => (zoomText.value = zoomLabel.value);
+watch([() => tab.value?.id, zoomLabel], reset, { immediate: true });
 
 function commit() {
-  if (!tab.value) {
-    reset();
-    return;
-  }
-  if (!workspace.setZoomFromInput(zoomText.value)) reset();
+  if (tab.value && zoomText.value !== zoomLabel.value) workspace.setZoomFromInput(zoomText.value);
+  reset();
 }
 
 function onKeydown(e: KeyboardEvent) {
   if (e.isComposing) return;
-  if (e.key === 'Enter') {
-    commit();
-    (e.target as HTMLInputElement).blur();
-  } else if (e.key === 'Escape') {
-    reset();
-    (e.target as HTMLInputElement).blur();
-  }
+  if (e.key === 'Enter') commit();
+  if (e.key === 'Escape') reset();
+  if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
 }
 </script>
 

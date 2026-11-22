@@ -44,7 +44,7 @@ export function renderView(opts: {
 
   ctx.strokeStyle = CANVAS_OUTLINE;
   ctx.lineWidth = 1;
-  ctx.strokeRect(panX + 0.5, panY + 0.5, docWidth * z - 1, docHeight * z - 1);
+  ctx.strokeRect(panX - 0.5, panY - 0.5, docWidth * z + 1, docHeight * z + 1);
 
   const overlayCtx = overlay.getContext('2d');
   if (!overlayCtx) return;

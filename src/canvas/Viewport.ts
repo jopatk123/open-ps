@@ -1,15 +1,5 @@
 import { clamp, type Point } from '../lib/geometry';
-
-/** 文档视图状态（每个文档独立，不进历史）。 */
-export interface ViewState {
-  /** 1 = 100% */
-  zoom: number;
-  /** 文档原点在屏幕 CSS 像素中的位置 */
-  panX: number;
-  panY: number;
-  /** 是否已做过一次适合窗口（新文档只自动适配一次） */
-  fitted: boolean;
-}
+import type { ViewState } from '../document/Document';
 
 /** PRODUCT §5.2 缩放档位。 */
 export const ZOOM_STOPS: readonly number[] = [
@@ -56,7 +46,9 @@ export function formatZoomPercent(zoom: number): string {
 }
 
 export function parseZoomPercent(text: string): number | null {
-  const n = Number(text.trim().replace(/%/g, '').replace(/,/g, ''));
+  const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)\s*%?$/.exec(text.trim());
+  if (!match?.[1]) return null;
+  const n = Number(match[1].replace(/,/g, ''));
   if (!Number.isFinite(n) || n <= 0) return null;
   return n;
 }
@@ -136,7 +128,6 @@ export class Viewport {
     this.dpr = dpr > 0 ? dpr : 1;
     if (this.cssWidth > 0 && this.cssHeight > 0 && !this.state.fitted) {
       this.fitToWindow({ maxZoom: 1 });
-      this.state.fitted = true;
       return;
     }
     this.clampPan();
@@ -155,6 +146,7 @@ export class Viewport {
   zoomAround(screen: Point, newZoom: number): void {
     const z = clampZoom(newZoom);
     const old = this.state.zoom;
+    if (z === old) return;
     if (old <= 0) {
       this.state.zoom = z;
       this.clampPan();
@@ -212,8 +204,8 @@ export class Viewport {
     if (this.cssWidth <= 0 || this.cssHeight <= 0) return;
     const w = this.docWidth * this.state.zoom;
     const h = this.docHeight * this.state.zoom;
-    const minX = Math.min(MIN_VISIBLE_PX, w);
-    const minY = Math.min(MIN_VISIBLE_PX, h);
+    const minX = Math.min(MIN_VISIBLE_PX, w, this.cssWidth);
+    const minY = Math.min(MIN_VISIBLE_PX, h, this.cssHeight);
     this.state.panX = clamp(this.state.panX, minX - w, this.cssWidth - minX);
     this.state.panY = clamp(this.state.panY, minY - h, this.cssHeight - minY);
   }

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 
@@ -143,6 +143,55 @@ describe('workspace store', () => {
     expect(s.setZoomFromInput('66.67')).toBe(true);
     expect(s.activeSummary?.title).toContain('@ 66.67%');
     expect(s.setZoomFromInput('nope')).toBe(false);
+  });
+
+  it('关闭当前标签后，恢复的视口使用最新宿主尺寸和 DPR', () => {
+    s.setHostSize(800, 600, 1);
+    seed(s);
+    const first = s.activeDocumentId;
+    s.actualPixels();
+    seed(s);
+    s.setHostSize(500, 300, 2);
+    s.closeDocument(s.activeDocumentId);
+
+    expect(s.activeDocumentId).toBe(first);
+    expect(s.activeView()?.viewport.bitmapWidth).toBe(1000);
+    expect(s.activeView()?.viewport.bitmapHeight).toBe(600);
+    expect(s.activeSummary?.zoomLabel).toBe('100');
+  });
+
+  it('平移和缩放复用图层摘要，避免重复读取图层像素', () => {
+    s.setHostSize(800, 600, 1);
+    seed(s);
+    const layer = s.activeDocument()!.activeLayer!;
+    const readThumbnail = vi.spyOn(layer, 'filled', 'get');
+    s.panBy(20, 20);
+    s.zoomIn();
+    expect(readThumbnail).not.toHaveBeenCalled();
+    expect(s.activeSummary?.zoomLabel).toBe('50');
+  });
+
+  it('横向修饰滚轮不会放大，行单位滚轮能平移', () => {
+    s.setHostSize(800, 600, 1);
+    seed(s);
+    s.actualPixels();
+    const viewport = s.activeView()!.viewport;
+    const wheel = {
+      deltaX: 1,
+      deltaY: 0,
+      deltaMode: 1,
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      offsetX: 400,
+      offsetY: 300,
+    };
+    const originalY = viewport.panY;
+    s.handleCanvasWheel(wheel);
+    expect(viewport.zoom).toBe(1);
+    s.handleCanvasWheel({ ...wheel, deltaX: 0, deltaY: 3, ctrlKey: false });
+    expect(viewport.panY).toBe(originalY - 48);
   });
 
   it('切换图层时提交原图层的不透明度，且先于后续显隐操作', () => {
