@@ -38,8 +38,8 @@ export function blendCoverage(
 }
 
 /**
- * 按覆盖度把快照中的源像素插值到目标（含 alpha）。
- * 源点在图层外视为透明，硬笔可因此擦除。
+ * 按覆盖度在预乘 alpha 空间插值，避免透明像素的 RGB 污染边缘。
+ * offset 为整数像素偏移，源点在图层外视为透明，硬笔可因此擦除。
  */
 export function blendCloneCoverage(
   dest: PixelBlock,
@@ -56,44 +56,31 @@ export function blendCloneCoverage(
   const x1 = Math.min(destRect.x + destRect.width, coverageRect.x + coverageRect.width);
   const y1 = Math.min(destRect.y + destRect.height, coverageRect.y + coverageRect.height);
   const tScale = Math.max(0, Math.min(1, opacity));
+  const dx = offset.x - sourceOrigin.x;
+  const dy = offset.y - sourceOrigin.y;
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const ci = (y - coverageRect.y) * coverageRect.width + (x - coverageRect.x);
       const t = ((coverage[ci] ?? 0) / 255) * tScale;
       if (t <= 0) continue;
       const di = ((y - destRect.y) * dest.width + (x - destRect.x)) * 4;
-      const src = sampleLayer(
-        source,
-        sourceOrigin,
-        Math.floor(x + offset.x),
-        Math.floor(y + offset.y),
-      );
-      dest.data[di] = lerpChannel(dest.data[di] ?? 0, src[0], t);
-      dest.data[di + 1] = lerpChannel(dest.data[di + 1] ?? 0, src[1], t);
-      dest.data[di + 2] = lerpChannel(dest.data[di + 2] ?? 0, src[2], t);
-      dest.data[di + 3] = lerpChannel(dest.data[di + 3] ?? 0, src[3], t);
+      const sx = x + dx;
+      const sy = y + dy;
+      const si =
+        sx >= 0 && sy >= 0 && sx < source.width && sy < source.height
+          ? (sy * source.width + sx) * 4
+          : -4;
+      const fromWeight = (dest.data[di + 3] ?? 0) * (1 - t);
+      const toWeight = (source.data[si + 3] ?? 0) * t;
+      const alpha = fromWeight + toWeight;
+      const outAlpha = Math.round(alpha);
+      for (let channel = 0; channel < 3; channel++) {
+        const from = dest.data[di + channel] ?? 0;
+        const to = source.data[si + channel] ?? 0;
+        dest.data[di + channel] =
+          outAlpha > 0 ? Math.round((from * fromWeight + to * toWeight) / alpha) : 0;
+      }
+      dest.data[di + 3] = outAlpha;
     }
   }
-}
-
-function sampleLayer(
-  source: PixelBlock,
-  origin: Point,
-  docX: number,
-  docY: number,
-): readonly [number, number, number, number] {
-  const lx = docX - origin.x;
-  const ly = docY - origin.y;
-  if (lx < 0 || ly < 0 || lx >= source.width || ly >= source.height) return [0, 0, 0, 0];
-  const i = (ly * source.width + lx) * 4;
-  return [
-    source.data[i] ?? 0,
-    source.data[i + 1] ?? 0,
-    source.data[i + 2] ?? 0,
-    source.data[i + 3] ?? 0,
-  ];
-}
-
-function lerpChannel(from: number, to: number, t: number): number {
-  return Math.round(from + (to - from) * t);
 }

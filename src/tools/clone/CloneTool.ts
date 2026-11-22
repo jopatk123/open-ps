@@ -1,3 +1,4 @@
+import type { Document } from '../../document/Document';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import type { Layer } from '../../document/Layer';
 import { blendCloneCoverage } from '../../document/ops/blendCoverage';
@@ -10,7 +11,13 @@ import { brushRadius } from '../brush/dab';
 import { walkStroke } from '../brush/walkStroke';
 import type { Tool, ToolContext, ToolOptionsSnapshot, ToolPointerEvent } from '../Tool';
 
+interface Sample {
+  source: Point;
+  alignedOffset: Point | null;
+}
+
 interface Stroke {
+  sample: Sample;
   layer: Layer;
   revision: number;
   selection: Selection | null;
@@ -27,8 +34,7 @@ interface Stroke {
 export class CloneTool implements Tool {
   readonly id = 'clone' as const;
   #stroke: Stroke | null = null;
-  #source: Point | null = null;
-  #alignedOffset: Point | null = null;
+  readonly #samples = new WeakMap<Document, Sample>();
 
   cursor(ctx: ToolContext): string {
     return ctx.altDown ? 'crosshair' : 'none';
@@ -46,22 +52,24 @@ export class CloneTool implements Tool {
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     if (e.alt) {
-      this.#source = { ...e.doc };
-      this.#alignedOffset = null;
+      this.#samples.set(ctx.doc, { source: pixelAt(e.doc), alignedOffset: null });
       ctx.requestOverlay();
       return;
     }
-    const source = this.#source;
-    if (!source) return;
+    const sample = this.#samples.get(ctx.doc);
+    if (!sample || ctx.options.clone.opacity === 0) return;
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
     if (!layer) return;
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
-    const aligned = ctx.options.clone.aligned;
-    const offset = aligned && this.#alignedOffset ? { ...this.#alignedOffset } : sub(source, e.doc);
-    if (aligned) this.#alignedOffset = { ...offset };
+    const dest = pixelAt(e.doc);
+    const offset = (ctx.options.clone.aligned ? sample.alignedOffset : null) ?? {
+      x: sample.source.x - dest.x,
+      y: sample.source.y - dest.y,
+    };
     const stroke: Stroke = {
+      sample,
       layer,
       revision: history.revision,
       selection,
@@ -82,7 +90,12 @@ export class CloneTool implements Tool {
     stamp(stroke, e.doc);
     if (layer.isText) {
       const patch = strokePatch(stroke, ctx);
-      if (patch && ctx.ensureRasterized(() => ctx.execute(patch))) ctx.execute(patch);
+      if (!patch) return;
+      const apply = () => {
+        ctx.execute(patch);
+        rememberAlignment(stroke);
+      };
+      if (ctx.ensureRasterized(apply)) apply();
       return;
     }
     this.#stroke = stroke;
@@ -107,8 +120,10 @@ export class CloneTool implements Tool {
     if (!stroke || !isCurrent(stroke, ctx)) return;
     walkStroke(stroke, e.doc, (at) => stamp(stroke, at));
     if (stroke.carry > 0) stamp(stroke, e.doc);
+    if (!stroke.coverage.painted) return;
     const patch = strokePatch(stroke, ctx);
     if (patch) ctx.execute(patch);
+    rememberAlignment(stroke);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -192,6 +207,10 @@ function strokePatch(
   });
 }
 
-function sub(a: Point, b: Point): Point {
-  return { x: a.x - b.x, y: a.y - b.y };
+function rememberAlignment({ sample, options, offset }: Stroke): void {
+  sample.alignedOffset = options.aligned ? offset : null;
+}
+
+function pixelAt(point: Point): Point {
+  return { x: Math.floor(point.x), y: Math.floor(point.y) };
 }

@@ -84,6 +84,53 @@ describe('仿制工具', () => {
     expect(px(d, 0, 0)).toEqual([...RED]);
   });
 
+  it('取样点与落点的小数部分不同也会复制正确的像素', () => {
+    const d = doc();
+    sampleThenPaint(new CloneTool(), toolContext(d), { x: 0.1, y: 0.1 }, { x: 3.9, y: 4.9 });
+    expect(px(d, 3, 4)).toEqual([...RED]);
+  });
+
+  it('每个文档独立保留取样点和对齐偏移', () => {
+    const first = doc();
+    const second = doc();
+    const tool = new CloneTool();
+    const firstCtx = toolContext(first);
+    const secondCtx = toolContext(second);
+    sampleThenPaint(tool, firstCtx, { x: 0.5, y: 0.5 }, { x: 3.5, y: 0.5 });
+
+    tool.pointerDown(pointer(3.5, 0.5), secondCtx);
+    tool.pointerUp(pointer(3.5, 0.5), secondCtx);
+    expect(second.history.canUndo).toBe(false);
+    sampleThenPaint(tool, secondCtx, { x: 0.5, y: 0.5 }, { x: 5.5, y: 0.5 });
+    expect(px(second, 5, 0)).toEqual([...RED]);
+
+    tool.pointerDown(pointer(2.5, 0.5), firstCtx);
+    tool.pointerUp(pointer(2.5, 0.5), firstCtx);
+    expect(px(first, 2, 0)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('取消第一笔后，下一笔仍从取样点开始对齐', () => {
+    const d = doc();
+    const tool = new CloneTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(0.5, 0.5, { alt: true }), ctx);
+    tool.pointerDown(pointer(3.5, 0.5), ctx);
+    tool.deactivate(ctx);
+    expect(d.history.canUndo).toBe(false);
+
+    tool.pointerDown(pointer(4.5, 0.5), ctx);
+    tool.pointerUp(pointer(4.5, 0.5), ctx);
+    expect(px(d, 4, 0)).toEqual([...RED]);
+  });
+
+  it('半透明地仿制透明像素时保留目标颜色，只降低 alpha', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    ctx.options.clone.opacity = 50;
+    sampleThenPaint(new CloneTool(), ctx, { x: -1, y: 0.5 }, { x: 0.5, y: 0.5 });
+    expect(px(d, 0, 0)).toEqual([255, 0, 0, 128]);
+  });
+
   it('对齐时跨笔触保持偏移；非对齐时每笔都从取样点重新开始', () => {
     const alignedDoc = doc();
     const aligned = new CloneTool();
