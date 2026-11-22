@@ -88,3 +88,30 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await page.getByRole('menu', { name: '编辑' }).getByRole('menuitem', { name: /撤销/ }).click();
   await expect(layers.getByRole('option')).toHaveText(['背景']);
 });
+
+test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输入', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const menubar = page.getByRole('menubar');
+  await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.getByRole('button', { name: '创建新图层' }).click();
+
+  const panel = page.getByRole('region', { name: '图层' });
+  const opacity = panel.getByRole('textbox', { name: '不透明度' });
+  await panel.locator('.popup-btn').click();
+  await panel.getByRole('slider', { name: '不透明度' }).press('ArrowLeft');
+  await expect(opacity).toHaveValue('99%');
+  await menubar.getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await page
+    .getByRole('menu', { name: '编辑' })
+    .getByRole('menuitem', { name: '撤销 图层不透明度' })
+    .click();
+  await expect(opacity).toHaveValue('100%');
+
+  await opacity.fill('45');
+  await panel.getByText('背景', { exact: true }).click();
+  await expect(opacity).toHaveValue('100%');
+  await panel.getByText('图层 1', { exact: true }).click();
+  await expect(opacity).toHaveValue('45%');
+});

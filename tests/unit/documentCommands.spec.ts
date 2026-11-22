@@ -109,6 +109,17 @@ describe('文档命令', () => {
     expect(layer.opacity).toBe(1);
   });
 
+  it('按不存在的图层 ID 删除时保留文档内容与历史', () => {
+    const d = doc();
+    expect(() =>
+      d.execute(
+        new RemoveLayerCommand({ layerId: 'missing', nextActiveId: '', label: '删除图层' }),
+      ),
+    ).toThrow();
+    expect(names(d)).toEqual(['背景']);
+    expect(d.history.canUndo).toBe(false);
+  });
+
   it('切换当前图层不入历史', () => {
     const d = doc();
     const extra = new Layer({ name: '图层 1', width: 8, height: 6 });

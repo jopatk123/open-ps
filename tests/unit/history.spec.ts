@@ -72,6 +72,20 @@ describe('History', () => {
     expect(log).toEqual(['revert:画笔']);
   });
 
+  it('撤销后创建新分支时，同深度的新状态仍有未保存修改', () => {
+    const doc = emptyDoc(1024);
+    doc.execute(new StubCommand('已保存', 10));
+    doc.history.markClean();
+    doc.undo();
+    doc.redo();
+    expect(doc.dirty).toBe(false);
+
+    doc.undo();
+    doc.execute(new StubCommand('替代修改', 10));
+    expect(doc.dirty).toBe(true);
+    expect(doc.history.canRedo).toBe(false);
+  });
+
   it('超出预算时从最旧处淘汰，不影响当前步骤', () => {
     const h = new History({ budgetBytes: 100 });
     const doc = emptyDoc(100);

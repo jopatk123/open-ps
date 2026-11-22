@@ -4,6 +4,12 @@ import { S } from '../../app/strings';
 import Icon from '../icons/Icon.vue';
 
 const workspace = useWorkspaceStore();
+
+function activateTab(id: typeof workspace.activeDocumentId) {
+  if (id === workspace.activeDocumentId) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  workspace.activateTab(id);
+}
 </script>
 
 <template>
@@ -16,7 +22,7 @@ const workspace = useWorkspaceStore();
       :class="{ active: tab.id === workspace.activeDocumentId }"
       :aria-selected="tab.id === workspace.activeDocumentId"
       :title="tab.title"
-      @pointerdown.left="workspace.activateTab(tab.id)"
+      @pointerdown.left="activateTab(tab.id)"
     >
       <span class="title">{{ tab.title }}</span>
       <button

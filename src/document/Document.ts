@@ -117,8 +117,9 @@ export class Document {
   }
 
   extractLayer(index: number): Layer {
-    const [layer] = this.layers.splice(index, 1);
+    const layer = this.layers[index];
     if (!layer) throw new Error(`没有下标 ${index} 的图层`);
+    this.layers.splice(index, 1);
     return layer;
   }
 

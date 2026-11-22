@@ -71,6 +71,10 @@ const drag = ref<DragState | null>(null);
 
 function onRowPointerDown(e: PointerEvent, l: LayerSummary, index: number) {
   if (e.button !== 0 || editingId.value === l.id) return;
+  // 数值输入框失焦时才提交，先把输入写回原图层。
+  if (l.id !== active.value?.id && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
   workspace.selectLayer(l.id);
   drag.value = {
     layerId: l.id,
@@ -158,6 +162,7 @@ onBeforeUnmount(removeDragListeners);
         <option>{{ S.layers.blendNormal }}</option>
       </select>
       <NumberField
+        :key="active?.id"
         v-model="opacity"
         :label="S.layers.opacity"
         :min="0"
@@ -166,8 +171,7 @@ onBeforeUnmount(removeDragListeners);
         :width="42"
         slider
         :disabled="!active"
-        @change-start="active && workspace.beginLayerOpacity(active.id)"
-        @change-end="active && workspace.commitLayerOpacity(active.id)"
+        @change-end="workspace.commitLayerOpacity()"
       />
     </div>
 

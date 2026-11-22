@@ -51,13 +51,3 @@ export function snapshotLayerProps(layer: {
     y: layer.y,
   };
 }
-
-export function layerPropsEqual(a: LayerProps, b: LayerProps): boolean {
-  return (
-    a.name === b.name &&
-    a.visible === b.visible &&
-    a.opacity === b.opacity &&
-    a.x === b.x &&
-    a.y === b.y
-  );
-}

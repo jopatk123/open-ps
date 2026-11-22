@@ -9,6 +9,7 @@ export class RemoveLayerCommand implements Command {
   #layer: Layer | undefined;
   readonly #layerId: LayerId;
   #index = 0;
+  #prevActiveId: LayerId = '';
   readonly #nextActiveId: LayerId;
 
   constructor(opts: { layerId: LayerId; nextActiveId: LayerId; label: string }) {
@@ -22,14 +23,17 @@ export class RemoveLayerCommand implements Command {
   }
 
   apply(doc: Document): void {
-    this.#index = doc.layerIndex(this.#layerId);
-    this.#layer = doc.extractLayer(this.#index);
-    doc.setActiveLayer(this.#nextActiveId);
+    const index = doc.layerIndex(this.#layerId);
+    const layer = doc.extractLayer(index);
+    this.#index = index;
+    this.#layer = layer;
+    this.#prevActiveId = doc.activeLayerId;
+    if (this.#prevActiveId === this.#layerId) doc.setActiveLayer(this.#nextActiveId);
   }
 
   revert(doc: Document): void {
     if (!this.#layer) return;
     doc.insertLayer(this.#layer, this.#index);
-    doc.setActiveLayer(this.#layerId);
+    doc.setActiveLayer(this.#prevActiveId);
   }
 }

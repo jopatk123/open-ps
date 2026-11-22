@@ -100,14 +100,12 @@ describe('workspace store', () => {
     s.renameLayer(l.id, '   ');
     expect(s.activeLayer?.name).toBe('天空');
 
-    s.beginLayerOpacity(l.id);
     s.previewLayerOpacity(l.id, 140);
-    s.commitLayerOpacity(l.id);
+    s.commitLayerOpacity();
     expect(s.activeLayer?.opacity).toBe(100);
 
-    s.beginLayerOpacity(l.id);
     s.previewLayerOpacity(l.id, 40);
-    s.commitLayerOpacity(l.id);
+    s.commitLayerOpacity();
     expect(s.activeLayer?.opacity).toBe(40);
 
     s.duplicateLayer(l.id);
@@ -118,5 +116,36 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['天空', '背景']);
     s.undo();
     expect(s.activeLayer?.opacity).toBe(100);
+  });
+
+  it('删除未选中的图层时保留当前图层', () => {
+    seed(s);
+    const background = s.activeLayer!.id;
+    s.createLayer();
+    s.createLayer();
+    const top = s.activeLayer!.id;
+
+    s.deleteLayer(background);
+    expect(s.activeLayer?.id).toBe(top);
+    s.undo();
+    expect(s.activeLayer?.id).toBe(top);
+    s.redo();
+    expect(s.activeLayer?.id).toBe(top);
+  });
+
+  it('切换图层时提交原图层的不透明度，且先于后续显隐操作', () => {
+    seed(s);
+    const background = s.activeLayer!.id;
+    s.createLayer();
+    const top = s.activeLayer!.id;
+    s.previewLayerOpacity(top, 60);
+    s.selectLayer(background);
+    expect(s.activeLayer?.opacity).toBe(100);
+    s.toggleVisibility(top);
+
+    s.undo();
+    expect(s.activeSummary?.undoLabel).toBe('图层不透明度');
+    s.undo();
+    expect(s.activeSummary?.layers.find((layer) => layer.id === top)?.opacity).toBe(100);
   });
 });

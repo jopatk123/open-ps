@@ -9,10 +9,8 @@ import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
 import {
-  layerPropsEqual,
   SetLayerPropsCommand,
   snapshotLayerProps,
-  type LayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { Layer } from '../../document/Layer';
 import { hexToRgba, RGBA_WHITE } from '../../lib/color';
@@ -51,7 +49,7 @@ export interface DocumentSummary {
 
 export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
 
-type OpacityGesture = { layerId: LayerId; before: LayerProps };
+type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
 
 function opacity100(opacity: number): number {
   return Math.max(0, Math.min(100, Math.round(opacity * 100)));
@@ -126,10 +124,13 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     activateTab(id: DocumentId) {
-      if (this.documents.has(id)) this.activeDocumentId = id;
+      if (id === this.activeDocumentId || !this.documents.has(id)) return;
+      this.commitLayerOpacity();
+      this.activeDocumentId = id;
     },
 
     requestCloseTab(id: DocumentId) {
+      if (this.opacityGesture?.documentId === id) this.commitLayerOpacity();
       const doc = this.documents.get(id);
       if (!doc) return;
       if (!doc.dirty) {
@@ -147,6 +148,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     closeDocument(id: DocumentId) {
       const i = this.summaries.findIndex((t) => t.id === id);
       if (i < 0) return;
+      if (this.opacityGesture?.documentId === id) this.opacityGesture = null;
       this.unsubscribers.get(id)?.();
       this.unsubscribers.delete(id);
       this.documents.delete(id);
@@ -189,6 +191,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     attachDocument(doc: Document) {
+      this.commitLayerOpacity();
       this.documents.set(doc.id, doc);
       const refresh = () => this.replaceSummary(doc.id);
       const off1 = doc.events.on('structure', refresh);
@@ -209,10 +212,14 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     selectLayer(layerId: LayerId) {
-      this.activeDocument()?.selectLayer(layerId);
+      const doc = this.activeDocument();
+      if (!doc || doc.activeLayerId === layerId || !doc.layerById(layerId)) return;
+      this.commitLayerOpacity();
+      doc.selectLayer(layerId);
     },
 
     toggleVisibility(layerId: LayerId) {
+      this.commitLayerOpacity();
       const doc = this.activeDocument();
       const layer = doc?.layerById(layerId);
       if (!doc || !layer) return;
@@ -229,6 +236,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     renameLayer(layerId: LayerId, name: string) {
+      this.commitLayerOpacity();
       const trimmed = name.trim();
       const doc = this.activeDocument();
       const layer = doc?.layerById(layerId);
@@ -245,36 +253,34 @@ export const useWorkspaceStore = defineStore('workspace', {
       );
     },
 
-    beginLayerOpacity(layerId: LayerId) {
-      const layer = this.activeDocument()?.layerById(layerId);
-      if (!layer) return;
-      this.opacityGesture = { layerId, before: snapshotLayerProps(layer) };
-    },
-
     previewLayerOpacity(layerId: LayerId, opacity: number) {
       const doc = this.activeDocument();
       const layer = doc?.layerById(layerId);
-      if (!doc || !layer) return;
-      if (!this.opacityGesture || this.opacityGesture.layerId !== layerId) {
-        this.opacityGesture = { layerId, before: snapshotLayerProps(layer) };
+      if (!doc || !layer || !Number.isFinite(opacity)) return;
+      const next = Math.max(0, Math.min(1, opacity / 100));
+      if (next === layer.opacity) return;
+      const gesture = this.opacityGesture;
+      if (gesture?.documentId !== doc.id || gesture.layerId !== layerId) {
+        this.commitLayerOpacity();
+        this.opacityGesture = { documentId: doc.id, layerId, before: layer.opacity };
       }
-      layer.opacity = Math.max(0, Math.min(1, opacity / 100));
+      layer.opacity = next;
       doc.notifyStructure();
     },
 
-    commitLayerOpacity(layerId: LayerId) {
-      const doc = this.activeDocument();
-      const layer = doc?.layerById(layerId);
-      const before =
-        this.opacityGesture?.layerId === layerId ? this.opacityGesture.before : undefined;
+    commitLayerOpacity() {
+      const gesture = this.opacityGesture;
+      if (!gesture) return;
       this.opacityGesture = null;
-      if (!doc || !layer || !before) return;
+      const { documentId, layerId, before } = gesture;
+      const doc = this.documents.get(documentId);
+      const layer = doc?.layerById(layerId);
+      if (!doc || !layer || layer.opacity === before) return;
       const after = snapshotLayerProps(layer);
-      if (layerPropsEqual(before, after)) return;
       doc.commit(
         new SetLayerPropsCommand({
           layerId,
-          before,
+          before: { ...after, opacity: before },
           after,
           label: S.history.layerOpacity,
         }),
@@ -282,12 +288,14 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     moveLayer(from: number, to: number) {
+      this.commitLayerOpacity();
       const doc = this.activeDocument();
       if (!doc || from === to) return;
       doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
     },
 
     createLayer() {
+      this.commitLayerOpacity();
       const doc = this.activeDocument();
       if (!doc) return;
       const at = doc.layerIndex(doc.activeLayerId);
@@ -308,6 +316,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     duplicateLayer(layerId: LayerId) {
+      this.commitLayerOpacity();
       const doc = this.activeDocument();
       const src = doc?.layerById(layerId);
       if (!doc || !src) return;
@@ -325,6 +334,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     deleteLayer(layerId: LayerId) {
+      this.commitLayerOpacity();
       const doc = this.activeDocument();
       if (!doc || doc.layers.length <= 1) return;
       const at = doc.layerIndex(layerId);
@@ -341,9 +351,11 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     undo() {
+      this.commitLayerOpacity();
       this.activeDocument()?.undo();
     },
     redo() {
+      this.commitLayerOpacity();
       this.activeDocument()?.redo();
     },
   },
