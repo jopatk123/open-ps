@@ -5,6 +5,7 @@ import ColorPickerDialog from './ColorPickerDialog.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import DuplicateToDialog from './DuplicateToDialog.vue';
 import ExportDialog from './ExportDialog.vue';
+import FilterDialog from './FilterDialog.vue';
 import ImageSizeDialog from './ImageSizeDialog.vue';
 import ModifySelectionDialog from './ModifySelectionDialog.vue';
 import NewDialog from './NewDialog.vue';
@@ -22,5 +23,11 @@ const ui = useUiStore();
   <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
   <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />
   <DuplicateToDialog v-else-if="ui.dialog === 'duplicateTo'" @close="ui.closeDialog()" />
+  <FilterDialog
+    v-else-if="ui.dialog === 'gaussianBlur'"
+    kind="gaussianBlur"
+    @close="ui.closeDialog()"
+  />
+  <FilterDialog v-else-if="ui.dialog === 'sharpen'" kind="sharpen" @close="ui.closeDialog()" />
   <ConfirmDialog />
 </template>

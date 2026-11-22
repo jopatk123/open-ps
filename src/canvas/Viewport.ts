@@ -1,4 +1,4 @@
-import { clamp, type Point } from '../lib/geometry';
+import { clamp, intersectRect, type Point, type Rect } from '../lib/geometry';
 import type { ViewState } from '../document/Document';
 
 /** PRODUCT §5.2 缩放档位。 */
@@ -187,6 +187,24 @@ export class Viewport {
     this.state.panX += dx;
     this.state.panY += dy;
     this.clampPan();
+  }
+
+  /** 当前视口覆盖的文档矩形，与画布求交；尚未布局时返回整幅文档。 */
+  visibleDocRect(): Rect | null {
+    if (this.cssWidth <= 0 || this.cssHeight <= 0 || this.state.zoom <= 0) {
+      return { x: 0, y: 0, width: this.docWidth, height: this.docHeight };
+    }
+    const tl = this.toDoc({ x: 0, y: 0 });
+    const br = this.toDoc({ x: this.cssWidth, y: this.cssHeight });
+    return intersectRect(
+      {
+        x: tl.x,
+        y: tl.y,
+        width: br.x - tl.x,
+        height: br.y - tl.y,
+      },
+      { x: 0, y: 0, width: this.docWidth, height: this.docHeight },
+    );
   }
 
   center(): Point {

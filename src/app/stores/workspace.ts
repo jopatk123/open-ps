@@ -31,6 +31,7 @@ import type { DocumentId, LayerId } from '../../lib/id';
 import type { Selection } from '../../document/Selection';
 import { ToolManager } from '../../tools/ToolManager';
 import type { ToolContext, ToolPointerEvent } from '../../tools/Tool';
+import { FilterSession, type FilterParams } from '../filterSession';
 import { DocumentView } from '../documentView';
 import {
   clearSelectedPixels as runClear,
@@ -168,6 +169,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     toolManager: markRaw(new ToolManager()),
     hoverScreen: null as Point | null,
     toolSession: false,
+    filterSession: null as FilterSession | null,
   }),
 
   getters: {
@@ -225,6 +227,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     closeDocument(id: DocumentId) {
+      if (this.filterSession?.doc.id === id) this.cancelFilter();
       const i = this.summaries.findIndex((t) => t.id === id);
       if (i < 0) return;
       if (this.activeDocumentId === id) this.cancelCanvasPointer();
@@ -833,8 +836,58 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (ctx) this.toolManager.cancelMode(ctx);
       this.refreshCursor();
     },
+
+    beginFilter(): boolean {
+      this.cancelFilter();
+      this.commitLayerOpacity();
+      const doc = this.activeDocument();
+      const layer = doc?.activeLayer;
+      if (!doc || !layer) return false;
+      this.filterSession = markRaw(new FilterSession(doc, layer));
+      return true;
+    },
+
+    cancelFilter() {
+      this.filterSession?.dispose();
+      this.filterSession = null;
+    },
+
+    restoreFilterPreview() {
+      this.filterSession?.restore();
+    },
+
+    async previewFilter(params: FilterParams, onProgress?: (value: number) => void): Promise<void> {
+      const session = this.filterSession;
+      if (!session) return;
+      try {
+        await session.preview(params, this.activeView()?.viewport, onProgress);
+      } catch (err) {
+        if (!isFilterAbort(err)) useUiStore().showToast(S.errors.filterFailed);
+      }
+    },
+
+    async commitFilter(
+      params: FilterParams,
+      onProgress?: (value: number) => void,
+    ): Promise<boolean> {
+      const session = this.filterSession;
+      if (!session) return false;
+      const label = params.kind === 'gaussianBlur' ? S.history.gaussianBlur : S.history.sharpen;
+      try {
+        const ok = await session.commit(params, label, onProgress);
+        this.filterSession = null;
+        return ok;
+      } catch (err) {
+        if (!isFilterAbort(err)) useUiStore().showToast(S.errors.filterFailed);
+        return false;
+      }
+    },
   },
 });
+
+function isFilterAbort(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
 
 function importErrorMessage(err: unknown, fileName: string): string {
   if (err instanceof ImportImageError) {

@@ -1,11 +1,25 @@
 import { floodFillMask, shouldOffloadFloodFill, type FloodFillInput } from './floodFill';
+import { gaussianBlur } from './gaussianBlur';
 import type { FilterRequest, FilterResponse } from './protocol';
+import { unsharpMask } from './unsharpMask';
+
+export type FilterPixelsInput = {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+};
+
+type JobOk = { pixels?: Uint8ClampedArray; mask?: Uint8Array };
 
 let worker: Worker | null = null;
 let nextJob = 1;
 const pending = new Map<
   number,
-  { resolve: (mask: Uint8Array) => void; reject: (err: Error) => void }
+  {
+    resolve: (value: JobOk) => void;
+    reject: (err: Error) => void;
+    onProgress?: (value: number) => void;
+  }
 >();
 
 function inBrowserCanvas(): boolean {
@@ -20,16 +34,24 @@ function getWorker(): Worker {
   instance.onmessage = (event: MessageEvent<FilterResponse>) => {
     if (worker !== instance) return;
     const msg = event.data;
-    if (msg.type === 'progress') return;
     const job = pending.get(msg.jobId);
     if (!job) return;
+    if (msg.type === 'progress') {
+      job.onProgress?.(msg.value);
+      return;
+    }
+    pending.delete(msg.jobId);
     if (msg.type === 'error') job.reject(new Error(msg.message));
-    else job.resolve(new Uint8Array(msg.mask ?? new ArrayBuffer(0)));
+    else {
+      job.resolve({
+        pixels: msg.pixels ? new Uint8ClampedArray(msg.pixels) : undefined,
+        mask: msg.mask ? new Uint8Array(msg.mask) : undefined,
+      });
+    }
   };
   instance.onerror = (event) => {
     if (worker !== instance) return;
-    const err = new Error(event.message || '滤镜 Worker 失败');
-    failAll(err);
+    failAll(new Error(event.message || '滤镜 Worker 失败'));
     resetWorker();
   };
   worker = instance;
@@ -37,7 +59,9 @@ function getWorker(): Worker {
 }
 
 function failAll(err: Error): void {
-  for (const job of pending.values()) job.reject(err);
+  const jobs = [...pending.values()];
+  pending.clear();
+  for (const job of jobs) job.reject(err);
 }
 
 function resetWorker(): void {
@@ -45,14 +69,63 @@ function resetWorker(): void {
   worker = null;
 }
 
+function abortError(): Error {
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function runOnWorker(
+  request: FilterRequest,
+  transfer: Transferable[],
+  signal: AbortSignal,
+  onProgress?: (value: number) => void,
+): Promise<JobOk> {
+  const jobId = request.jobId;
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const cleanup = () => {
+      pending.delete(jobId);
+      signal.removeEventListener('abort', abort);
+    };
+    const abort = () => {
+      signal.removeEventListener('abort', abort);
+      failAll(signal.reason instanceof Error ? signal.reason : abortError());
+      resetWorker();
+    };
+    pending.set(jobId, {
+      resolve: (value) => {
+        cleanup();
+        resolve(value);
+      },
+      reject: (error) => {
+        cleanup();
+        reject(error);
+      },
+      onProgress,
+    });
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      getWorker().postMessage(request, transfer);
+    } catch (error) {
+      cleanup();
+      if (pending.size === 0) resetWorker();
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
+
+function copyBuffer(data: Uint8ClampedArray): ArrayBuffer {
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+}
+
 type FloodFillSnapshot = FloodFillInput & { data: Uint8ClampedArray<ArrayBuffer> };
 
 function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promise<Uint8Array> {
   const pixels = input.data.buffer;
-  const jobId = nextJob++;
   const request: FilterRequest = {
     type: 'floodFill',
-    jobId,
+    jobId: nextJob++,
     width: input.width,
     height: input.height,
     pixels,
@@ -61,36 +134,7 @@ function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promi
     tolerance: input.tolerance,
     contiguous: input.contiguous,
   };
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const cleanup = () => {
-      pending.delete(jobId);
-      signal.removeEventListener('abort', abort);
-    };
-    const abort = () => {
-      cleanup();
-      if (pending.size === 0) resetWorker();
-      reject(signal.reason);
-    };
-    pending.set(jobId, {
-      resolve: (mask) => {
-        cleanup();
-        resolve(mask);
-      },
-      reject: (error) => {
-        cleanup();
-        reject(error);
-      },
-    });
-    signal.addEventListener('abort', abort, { once: true });
-    try {
-      getWorker().postMessage(request, [pixels]);
-    } catch (error) {
-      cleanup();
-      if (pending.size === 0) resetWorker();
-      reject(error);
-    }
-  });
+  return runOnWorker(request, [pixels], signal).then((result) => result.mask ?? new Uint8Array());
 }
 
 /** 小图同步；大图把 readPixels 刚生成的完整缓冲区转移给 Worker。 */
@@ -101,4 +145,58 @@ export function runFloodFill(
   const count = input.width * input.height;
   if (!shouldOffloadFloodFill(count) || !inBrowserCanvas()) return floodFillMask(input);
   return floodFillOnWorker(input, signal);
+}
+
+export function runGaussianBlur(
+  input: FilterPixelsInput,
+  radius: number,
+  signal: AbortSignal,
+  onProgress?: (value: number) => void,
+): Promise<Uint8ClampedArray> {
+  if (!inBrowserCanvas()) {
+    return Promise.resolve(gaussianBlur(input.data, input.width, input.height, radius, onProgress));
+  }
+  const pixels = copyBuffer(input.data);
+  const request: FilterRequest = {
+    type: 'gaussianBlur',
+    jobId: nextJob++,
+    width: input.width,
+    height: input.height,
+    pixels,
+    radius,
+  };
+  return runOnWorker(request, [pixels], signal, onProgress).then(
+    (result) => result.pixels ?? new Uint8ClampedArray(),
+  );
+}
+
+export function runUnsharpMask(
+  input: FilterPixelsInput,
+  amount: number,
+  radius: number,
+  signal: AbortSignal,
+  onProgress?: (value: number) => void,
+): Promise<Uint8ClampedArray> {
+  if (!inBrowserCanvas()) {
+    return Promise.resolve(
+      unsharpMask(input.data, input.width, input.height, amount, radius, onProgress),
+    );
+  }
+  const pixels = copyBuffer(input.data);
+  const request: FilterRequest = {
+    type: 'unsharpMask',
+    jobId: nextJob++,
+    width: input.width,
+    height: input.height,
+    pixels,
+    amount,
+    radius,
+  };
+  return runOnWorker(request, [pixels], signal, onProgress).then(
+    (result) => result.pixels ?? new Uint8ClampedArray(),
+  );
+}
+
+export function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
 }

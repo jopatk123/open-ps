@@ -38,6 +38,15 @@ export function unionRect(a: Rect | null, b: Rect): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+export function expandRect(r: Rect, pad: number): Rect {
+  return {
+    x: r.x - pad,
+    y: r.y - pad,
+    width: r.width + pad * 2,
+    height: r.height + pad * 2,
+  };
+}
+
 export function intersectRect(a: Rect, b: Rect): Rect | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);

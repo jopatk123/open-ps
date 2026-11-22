@@ -181,8 +181,20 @@ export const COMMANDS: readonly AppCommand[] = [
   ),
 
   // 特效
-  cmd('effects.gaussianBlur', { menu: 'effects', order: 10 }, [], comingSoon, hasDoc),
-  cmd('effects.sharpen', { menu: 'effects', order: 20 }, [], comingSoon, hasDoc),
+  cmd(
+    'effects.gaussianBlur',
+    { menu: 'effects', order: 10 },
+    [],
+    (ctx) => ctx.openDialog('gaussianBlur'),
+    hasDoc,
+  ),
+  cmd(
+    'effects.sharpen',
+    { menu: 'effects', order: 20 },
+    [],
+    (ctx) => ctx.openDialog('sharpen'),
+    hasDoc,
+  ),
 
   // 视口（无菜单项，PRODUCT §5.2）
   {

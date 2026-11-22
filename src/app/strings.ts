@@ -33,6 +33,8 @@ export const S = {
     mergeDown: '向下合并',
     mergeVisible: '合并图层',
     duplicateTo: '复制图层',
+    gaussianBlur: '高斯模糊',
+    sharpen: '锐化',
   },
 
   menus: {
@@ -243,6 +245,17 @@ export const S = {
       nearest: '邻近（硬边缘）',
       tooManyPixels: '总像素不能超过 6400 万。',
     },
+    filter: {
+      radius: '半径(R):',
+      amount: '数量(A):',
+      pixels: '像素',
+      percent: '%',
+      preview: '预览',
+      working: '正在计算…',
+      gaussianRange: '0.1–250 像素',
+      sharpenRadiusRange: '0.1–10 像素',
+      amountRange: '1–500%',
+    },
     duplicateTo: {
       title: '复制图层到',
       name: '新图层名称:',
@@ -282,6 +295,7 @@ export const S = {
     decodeFailed: (name: string) => `无法打开「${name}」：图片无法解码。`,
     exportFailed: '导出失败，请换一种格式重试。',
     floodFillFailed: '无法完成颜色选取或填充，请重试。',
+    filterFailed: '无法完成特效，请重试。',
     layerSurfaceTooLarge: (w: number, h: number) =>
       `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },

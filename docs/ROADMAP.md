@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 10 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 11 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -154,6 +154,7 @@
 
 ## Step 11 — 特效：高斯模糊、锐化
 
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
 - **范围**：`filters.worker.ts` 与 `client.ts`；高斯模糊（三次盒式近似、预乘 alpha）；锐化（USM）；对话框带预览（防抖、可视区域预览）；选区限制；进度与取消。
 - **验收**：纯函数单元测试（固定输入输出）；大半径模糊时界面不卡。
 

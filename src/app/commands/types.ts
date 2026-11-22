@@ -19,7 +19,9 @@ export type DialogId =
   | 'modifySelection'
   | 'canvasSize'
   | 'imageSize'
-  | 'duplicateTo';
+  | 'duplicateTo'
+  | 'gaussianBlur'
+  | 'sharpen';
 
 /** 命令执行与可用性判断所需的上下文。 */
 export interface AppContext {

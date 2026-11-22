@@ -109,6 +109,16 @@ describe('对话框', () => {
     expect(dialog().exists()).toBe(false);
   });
 
+  it('有文档时特效 › 高斯模糊打开对话框', async () => {
+    await createDocumentViaDialog();
+    await pointer(wrapper.findAll('.menu-title')[5]!.element, 'pointerdown');
+    await wrapper.find('[data-command="effects.gaussianBlur"]').trigger('click');
+    expect(dialogTitle()).toBe('高斯模糊');
+    expect(dialog().find('#filter-radius').exists()).toBe(true);
+    await namedKey('Escape');
+    expect(dialog().exists()).toBe(false);
+  });
+
   it('有文档时 Shift+Ctrl+S 打开导出对话框', async () => {
     await createDocumentViaDialog();
     await key('KeyS', { ctrlKey: true, shiftKey: true });

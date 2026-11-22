@@ -92,6 +92,14 @@ describe('Viewport 数学（PRODUCT §5.2）', () => {
     expect(v.panY).toBeLessThan(v.cssHeight);
   });
 
+  it('可见文档矩形是视口与画布的交集', () => {
+    const v = vp(200, 100, 400, 300);
+    v.state.panX = -50;
+    v.state.panY = -20;
+    const vis = v.visibleDocRect();
+    expect(vis).toEqual({ x: 50, y: 20, width: 200, height: 100 });
+  });
+
   it('位图尺寸乘以 DPR', () => {
     const v = vp(100, 50, 10, 10);
     expect(v.dpr).toBe(2);
