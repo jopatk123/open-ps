@@ -6,6 +6,7 @@ import { COMMANDS, isEnabled } from '../../app/commands/registry';
 import { formatShortcut } from '../../app/commands/shortcut';
 import type { MenuId } from '../../app/commands/types';
 import { useUiStore } from '../../app/stores/ui';
+import { S } from '../../app/strings';
 import { IS_MAC } from '../../lib/platform';
 
 const ui = useUiStore();
@@ -23,6 +24,12 @@ watch(
 );
 
 const enabled = (item: MenuItem) => isEnabled(item.command, ctx.value);
+const itemLabel = (item: MenuItem) => {
+  const { id, label } = item.command;
+  if (id === 'edit.undo' && ctx.value.undoLabel) return S.history.undo(ctx.value.undoLabel);
+  if (id === 'edit.redo' && ctx.value.redoLabel) return S.history.redo(ctx.value.redoLabel);
+  return label;
+};
 const shortcutText = (item: MenuItem) => {
   const s = item.command.shortcuts?.[0];
   return s ? formatShortcut(s, IS_MAC) : '';
@@ -146,7 +153,7 @@ onBeforeUnmount(() => {
             @pointerleave="hot = -1"
             @click="activate(item)"
           >
-            <span class="label">{{ item.command.label }}</span>
+            <span class="label">{{ itemLabel(item) }}</span>
             <span class="shortcut">{{ shortcutText(item) }}</span>
           </li>
         </template>

@@ -1,0 +1,214 @@
+import type { RGBA } from '../lib/color';
+
+/**
+ * 像素表面。浏览器优先 OffscreenCanvas，Node 测试走 SoftwareCanvas。
+ * 图层表面默认不开启 willReadFrequently（ARCHITECTURE §4.2）。
+ */
+export type Surface = OffscreenCanvas | HTMLCanvasElement | SoftwareCanvas;
+
+export type Surface2D =
+  OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | SoftwareContext;
+
+export class SoftwareCanvas {
+  width: number;
+  height: number;
+  readonly data: Uint8ClampedArray;
+
+  constructor(width: number, height: number, data?: Uint8ClampedArray) {
+    this.width = width;
+    this.height = height;
+    this.data = data ?? new Uint8ClampedArray(width * height * 4);
+  }
+
+  getContext(id: '2d'): SoftwareContext {
+    if (id !== '2d') throw new Error('SoftwareCanvas 只支持 2d 上下文');
+    return new SoftwareContext(this);
+  }
+}
+
+export class SoftwareContext {
+  fillStyle = 'rgba(0,0,0,0)';
+
+  constructor(private readonly canvas: SoftwareCanvas) {}
+
+  fillRect(x: number, y: number, w: number, h: number): void {
+    const color = parseCssColor(this.fillStyle);
+    blitRect(this.canvas, x, y, w, h, color, 'copy');
+  }
+
+  drawImage(source: Surface, dx: number, dy: number): void {
+    const src = readAll(source);
+    blitImage(this.canvas, src, dx, dy);
+  }
+
+  getImageData(x: number, y: number, w: number, h: number): ImageData {
+    return { data: extractRect(this.canvas, x, y, w, h), width: w, height: h } as ImageData;
+  }
+
+  putImageData(data: ImageData, x: number, y: number): void {
+    blitRaw(this.canvas, data.data, data.width, data.height, x, y);
+  }
+}
+
+function canUseDomCanvas(): boolean {
+  if (typeof document === 'undefined') return false;
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return false;
+  return true;
+}
+
+export function createSurface(width: number, height: number): Surface {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  if (typeof OffscreenCanvas === 'function') {
+    const c = new OffscreenCanvas(w, h);
+    if (c.getContext('2d')) return c;
+  }
+  if (canUseDomCanvas()) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    if (c.getContext('2d')) return c;
+  }
+  return new SoftwareCanvas(w, h);
+}
+
+export function isSoftwareCanvas(s: Surface): s is SoftwareCanvas {
+  return s instanceof SoftwareCanvas;
+}
+
+export function get2d(s: Surface): Surface2D {
+  if (s instanceof SoftwareCanvas) return s.getContext('2d');
+  const ctx = (s as HTMLCanvasElement).getContext('2d');
+  if (!ctx) throw new Error('无法创建 2D 上下文');
+  return ctx as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+}
+
+export function fillSurface(s: Surface, color: RGBA): void {
+  if (s instanceof SoftwareCanvas) {
+    const { data } = s;
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = color.r;
+      data[i + 1] = color.g;
+      data[i + 2] = color.b;
+      data[i + 3] = color.a;
+    }
+    return;
+  }
+  const ctx = get2d(s) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  ctx.save();
+  ctx.globalCompositeOperation = 'copy';
+  ctx.fillStyle = `rgba(${color.r},${color.g},${color.b},${color.a / 255})`;
+  ctx.fillRect(0, 0, s.width, s.height);
+  ctx.restore();
+}
+
+export function cloneSurface(s: Surface): Surface {
+  if (s instanceof SoftwareCanvas) {
+    return new SoftwareCanvas(s.width, s.height, new Uint8ClampedArray(s.data));
+  }
+  const next = createSurface(s.width, s.height);
+  const ctx = get2d(next);
+  ctx.drawImage(s, 0, 0);
+  return next;
+}
+
+export function surfaceByteSize(s: Surface): number {
+  return s.width * s.height * 4;
+}
+
+function readAll(s: Surface): { width: number; height: number; data: Uint8ClampedArray } {
+  if (s instanceof SoftwareCanvas) return { width: s.width, height: s.height, data: s.data };
+  const ctx = get2d(s) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  const img = ctx.getImageData(0, 0, s.width, s.height);
+  return { width: img.width, height: img.height, data: img.data };
+}
+
+function parseCssColor(style: string): RGBA {
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/.exec(style);
+  if (!m) return { r: 0, g: 0, b: 0, a: 0 };
+  const a = m[4] === undefined ? 255 : Math.round(Number(m[4]) * 255);
+  return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
+}
+
+function blitRect(
+  dest: SoftwareCanvas,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: RGBA,
+  _mode: 'copy',
+): void {
+  const x0 = Math.max(0, Math.floor(x));
+  const y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(dest.width, Math.ceil(x + w));
+  const y1 = Math.min(dest.height, Math.ceil(y + h));
+  for (let yy = y0; yy < y1; yy++) {
+    let i = (yy * dest.width + x0) * 4;
+    for (let xx = x0; xx < x1; xx++) {
+      dest.data[i] = color.r;
+      dest.data[i + 1] = color.g;
+      dest.data[i + 2] = color.b;
+      dest.data[i + 3] = color.a;
+      i += 4;
+    }
+  }
+}
+
+function extractRect(
+  src: SoftwareCanvas,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let yy = 0; yy < h; yy++) {
+    const sy = y + yy;
+    if (sy < 0 || sy >= src.height) continue;
+    for (let xx = 0; xx < w; xx++) {
+      const sx = x + xx;
+      if (sx < 0 || sx >= src.width) continue;
+      const si = (sy * src.width + sx) * 4;
+      const di = (yy * w + xx) * 4;
+      out[di] = src.data[si]!;
+      out[di + 1] = src.data[si + 1]!;
+      out[di + 2] = src.data[si + 2]!;
+      out[di + 3] = src.data[si + 3]!;
+    }
+  }
+  return out;
+}
+
+function blitRaw(
+  dest: SoftwareCanvas,
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): void {
+  for (let yy = 0; yy < h; yy++) {
+    const dy = y + yy;
+    if (dy < 0 || dy >= dest.height) continue;
+    for (let xx = 0; xx < w; xx++) {
+      const dx = x + xx;
+      if (dx < 0 || dx >= dest.width) continue;
+      const di = (dy * dest.width + dx) * 4;
+      const si = (yy * w + xx) * 4;
+      dest.data[di] = data[si]!;
+      dest.data[di + 1] = data[si + 1]!;
+      dest.data[di + 2] = data[si + 2]!;
+      dest.data[di + 3] = data[si + 3]!;
+    }
+  }
+}
+
+function blitImage(
+  dest: SoftwareCanvas,
+  src: { width: number; height: number; data: Uint8ClampedArray },
+  dx: number,
+  dy: number,
+): void {
+  blitRaw(dest, src.data, src.width, src.height, dx, dy);
+}

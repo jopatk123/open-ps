@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
-const shell = useShellStore();
-const tab = computed(() => shell.activeTab);
+const workspace = useWorkspaceStore();
+const tab = computed(() => workspace.activeSummary);
 
 // Step 2：缩放输入框可编辑但不生效，失焦或回车后恢复为当前缩放。
 const zoomText = ref('');

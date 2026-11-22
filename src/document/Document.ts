@@ -1,0 +1,145 @@
+import { Emitter } from '../lib/emitter';
+import type { Rect } from '../lib/geometry';
+import { createId, type DocumentId, type LayerId } from '../lib/id';
+import type { Command } from './history/Command';
+import { History } from './history/History';
+import type { LayerProps } from './history/commands/SetLayerPropsCommand';
+import type { Layer } from './Layer';
+
+export interface ViewState {
+  /** 1 = 100% */
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+export type DocumentEvents = {
+  pixels: { layerId: LayerId; rect: Rect };
+  structure: void;
+  selection: void;
+  history: void;
+};
+
+export class Document {
+  readonly id: DocumentId;
+  name: string;
+  width: number;
+  height: number;
+  readonly layers: Layer[] = [];
+  activeLayerId: LayerId = '';
+  selection: null = null;
+  readonly history: History;
+  readonly view: ViewState;
+  /** 图层命名用的下一个序号（"图层 N"）。 */
+  nextLayerNumber: number;
+  readonly events = new Emitter<DocumentEvents>();
+
+  constructor(init: {
+    id?: DocumentId;
+    name: string;
+    width: number;
+    height: number;
+    layers: Layer[];
+    activeLayerId?: LayerId;
+    nextLayerNumber?: number;
+    zoom?: number;
+    budgetBytes?: number;
+  }) {
+    this.id = init.id ?? createId('doc');
+    this.name = init.name;
+    this.width = init.width;
+    this.height = init.height;
+    this.layers.push(...init.layers);
+    const first = this.layers.at(-1);
+    this.activeLayerId = init.activeLayerId ?? first?.id ?? '';
+    this.nextLayerNumber = init.nextLayerNumber ?? this.layers.length + 1;
+    this.view = { zoom: init.zoom ?? 1, panX: 0, panY: 0 };
+    this.history = new History({ budgetBytes: init.budgetBytes });
+  }
+
+  get dirty(): boolean {
+    return this.history.dirty;
+  }
+
+  get activeLayer(): Layer | undefined {
+    return this.layerById(this.activeLayerId);
+  }
+
+  layerById(id: LayerId): Layer | undefined {
+    return this.layers.find((l) => l.id === id);
+  }
+
+  layerIndex(id: LayerId): number {
+    return this.layers.findIndex((l) => l.id === id);
+  }
+
+  execute(cmd: Command): void {
+    this.history.execute(this, cmd);
+    this.events.emit('structure');
+    this.events.emit('history');
+  }
+
+  commit(cmd: Command): void {
+    this.history.commit(cmd);
+    this.events.emit('structure');
+    this.events.emit('history');
+  }
+
+  undo(): void {
+    if (!this.history.canUndo) return;
+    this.history.undo(this);
+    this.events.emit('structure');
+    this.events.emit('history');
+  }
+
+  redo(): void {
+    if (!this.history.canRedo) return;
+    this.history.redo(this);
+    this.events.emit('structure');
+    this.events.emit('history');
+  }
+
+  setActiveLayer(id: LayerId): void {
+    if (!this.layerById(id) && this.layers.length > 0) return;
+    this.activeLayerId = id;
+  }
+
+  /** 不入历史：切换当前图层（与 PS 一致）。 */
+  selectLayer(id: LayerId): void {
+    if (this.activeLayerId === id || !this.layerById(id)) return;
+    this.activeLayerId = id;
+    this.events.emit('structure');
+  }
+
+  insertLayer(layer: Layer, index: number): void {
+    const i = Math.max(0, Math.min(this.layers.length, index));
+    this.layers.splice(i, 0, layer);
+  }
+
+  extractLayer(index: number): Layer {
+    const [layer] = this.layers.splice(index, 1);
+    if (!layer) throw new Error(`没有下标 ${index} 的图层`);
+    return layer;
+  }
+
+  moveLayer(from: number, to: number): void {
+    if (from === to) return;
+    if (from < 0 || from >= this.layers.length || to < 0 || to >= this.layers.length) return;
+    const [moved] = this.layers.splice(from, 1);
+    if (moved) this.layers.splice(to, 0, moved);
+  }
+
+  applyLayerProps(id: LayerId, props: LayerProps): void {
+    const layer = this.layerById(id);
+    if (!layer) return;
+    layer.name = props.name;
+    layer.visible = props.visible;
+    layer.opacity = props.opacity;
+    layer.x = props.x;
+    layer.y = props.y;
+  }
+
+  notifyStructure(): void {
+    this.events.emit('structure');
+  }
+}

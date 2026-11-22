@@ -18,7 +18,7 @@ const comingSoon = (ctx: AppContext) => ctx.comingSoon();
 
 /**
  * 菜单与快捷键的唯一来源（ARCHITECTURE §7）。文案、顺序与键位以 PRODUCT §6.1 为准。
- * Step 2：`run()` 只打开空对话框或提示"该功能将在后续版本提供"。
+ * 尚未落地的命令 `run()` 打开空对话框或提示"该功能将在后续版本提供"。
  * 浏览器保留键（PRODUCT §8.3）一律不注册。
  */
 export const COMMANDS: readonly AppCommand[] = [
@@ -45,7 +45,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'edit.undo',
     { menu: 'edit', order: 10 },
     [{ code: 'KeyZ', ctrl: true }],
-    comingSoon,
+    (ctx) => ctx.undo(),
     (ctx) => ctx.canUndo,
   ),
   cmd(
@@ -55,7 +55,7 @@ export const COMMANDS: readonly AppCommand[] = [
       { code: 'KeyZ', ctrl: true, shift: true },
       { code: 'KeyY', ctrl: true },
     ],
-    comingSoon,
+    (ctx) => ctx.redo(),
     (ctx) => ctx.canRedo,
   ),
   cmd(
@@ -97,7 +97,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'layer.duplicate',
     { menu: 'layer', order: 10 },
     [{ code: 'KeyJ', ctrl: true }],
-    comingSoon,
+    (ctx) => ctx.duplicateLayer(),
     (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
   ),
   cmd('layer.duplicateTo', { menu: 'layer', order: 20 }, [], comingSoon, (ctx) => {
@@ -107,7 +107,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'layer.new',
     { menu: 'layer', order: 30 },
     [{ code: 'KeyN', ctrl: true, shift: true, alt: true }],
-    comingSoon,
+    (ctx) => ctx.newLayer(),
     hasDoc,
   ),
   cmd(

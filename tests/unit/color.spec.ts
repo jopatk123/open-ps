@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { hexToRgb, hueToHex, normalizeHex, rgbToHex, rgbToHsb } from '../../src/lib/color';
+import {
+  hexToRgb,
+  hexToRgba,
+  hueToHex,
+  normalizeHex,
+  rgbToHex,
+  rgbToHsb,
+} from '../../src/lib/color';
 
 describe('lib/color', () => {
   it('normalizeHex 接受 3/6 位，可带 #，大小写不限', () => {
@@ -13,6 +20,7 @@ describe('lib/color', () => {
 
   it('hex 与 RGB 互转', () => {
     expect(hexToRgb('#ff8000')).toEqual({ r: 255, g: 128, b: 0 });
+    expect(hexToRgba('#ff8000', 128)).toEqual({ r: 255, g: 128, b: 0, a: 128 });
     expect(rgbToHex({ r: 255, g: 128, b: 0 })).toBe('#ff8000');
     expect(rgbToHex({ r: 300, g: -5, b: 12.4 })).toBe('#ff000c');
   });

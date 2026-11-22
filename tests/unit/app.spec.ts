@@ -29,6 +29,11 @@ const activeTool = () => wrapper.find('.tool.active').attributes('data-tool');
 const dialog = () => wrapper.find('[role="dialog"]');
 const dialogTitle = () => dialog().find('.title').text();
 
+async function createDocumentViaDialog() {
+  await key('KeyN', { ctrlKey: true, altKey: true });
+  await namedKey('Enter');
+}
+
 beforeEach(() => {
   document.body.innerHTML = '';
   wrapper = mount(App, { global: { plugins: [createPinia()] }, attachTo: document.body });
@@ -69,6 +74,9 @@ describe('菜单栏', () => {
     await fill.trigger('click');
     expect(wrapper.find('.dropdown').exists()).toBe(true);
 
+    await namedKey('Escape', window);
+    await createDocumentViaDialog();
+    await pointer(wrapper.findAll('.menu-title')[1]!.element, 'pointerdown');
     await wrapper.find('[data-command="edit.freeTransform"]').trigger('click');
     expect(wrapper.find('.dropdown').exists()).toBe(false);
     expect(wrapper.find('.toast').text()).toBe('该功能将在后续版本提供');
@@ -78,7 +86,7 @@ describe('菜单栏', () => {
     await pointer(wrapper.findAll('.menu-title')[0]!.element, 'pointerdown');
     await wrapper.find('[data-command="file.new"]').trigger('click');
     expect(dialogTitle()).toBe('新建');
-    expect((dialog().find('#new-name').element as HTMLInputElement).value).toBe('未命名-3');
+    expect((dialog().find('#new-name').element as HTMLInputElement).value).toBe('未命名-1');
   });
 });
 
@@ -86,7 +94,6 @@ describe('对话框', () => {
   it.each([
     [{ code: 'KeyN', ctrlKey: true, altKey: true }, '新建'],
     [{ code: 'KeyO', ctrlKey: true }, '打开'],
-    [{ code: 'KeyS', ctrlKey: true, shiftKey: true }, '导出（另存为）'],
   ])('快捷键 %o 打开「%s」，Esc 关闭', async (init, title) => {
     await key(init.code, init);
     expect(dialogTitle()).toBe(title);
@@ -94,17 +101,27 @@ describe('对话框', () => {
     expect(dialog().exists()).toBe(false);
   });
 
-  it('Enter 确定并关闭', async () => {
+  it('有文档时 Shift+Ctrl+S 打开导出对话框', async () => {
+    await createDocumentViaDialog();
+    await key('KeyS', { ctrlKey: true, shiftKey: true });
+    expect(dialogTitle()).toBe('导出（另存为）');
+    await namedKey('Escape');
+    expect(dialog().exists()).toBe(false);
+  });
+
+  it('Enter 确定并关闭，新建文档出现标签', async () => {
     await key('KeyN', { ctrlKey: true, altKey: true });
     expect(document.activeElement?.id).toBe('new-name');
     await namedKey('Enter');
     expect(dialog().exists()).toBe(false);
+    expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 100% (背景, RGB/8)');
   });
 
   it('确定 / 取消 按钮都只关闭', async () => {
     await key('KeyO', { ctrlKey: true });
     await dialog().find('[data-dialog-ok]').trigger('click');
     expect(dialog().exists()).toBe(false);
+    await createDocumentViaDialog();
     await key('KeyS', { ctrlKey: true });
     await dialog().find('[data-dialog-cancel]').trigger('click');
     expect(dialog().exists()).toBe(false);
@@ -166,22 +183,31 @@ describe('工具栏与选项栏', () => {
   });
 });
 
-describe('文档标签与图层面板（mock）', () => {
-  it('标签切换与关闭', async () => {
+describe('文档标签与图层面板', () => {
+  it('新建两个文档后可切换；干净标签直接关闭', async () => {
+    await createDocumentViaDialog();
+    await key('KeyN', { ctrlKey: true, altKey: true });
+    await dialog().find('#new-name').setValue('海报');
+    await dialog().find('#new-width').setValue('1280');
+    await dialog().find('#new-width').trigger('change');
+    await dialog().find('#new-height').setValue('720');
+    await dialog().find('#new-height').trigger('change');
+    await namedKey('Enter');
+
     const tabs = () => wrapper.findAll('.tab');
     expect(tabs().map((t) => t.find('.title').text())).toEqual([
-      '未命名-1 @ 100% (图层 2, RGB/8)',
-      '未命名-2 @ 100% (图层 1, RGB/8)',
+      '未命名-1 @ 100% (背景, RGB/8)',
+      '海报 @ 100% (背景, RGB/8)',
     ]);
-    await pointer(tabs()[1]!.element, 'pointerdown');
-    expect(tabs()[1]!.classes()).toContain('active');
-    expect(wrapper.find('.status-bar').text()).toContain('1280 × 720 像素');
-    await tabs()[1]!.find('.close').trigger('click');
-    expect(tabs()).toHaveLength(1);
+    await pointer(tabs()[0]!.element, 'pointerdown');
     expect(wrapper.find('.status-bar').text()).toContain('1920 × 1080 像素');
+    await tabs()[0]!.find('.close').trigger('click');
+    expect(tabs()).toHaveLength(1);
+    expect(wrapper.find('.status-bar').text()).toContain('1280 × 720 像素');
   });
 
-  it('在「不透明度」标签上左右拖动调整数值', async () => {
+  it('在「不透明度」标签上左右拖动调整数值，松手记入一步撤销', async () => {
+    await createDocumentViaDialog();
     const label = wrapper.find('.layer-props .scrub-label');
     const input = () => wrapper.find('.layer-props input.ps-input').element as HTMLInputElement;
     expect(input().value).toBe('100%');
@@ -191,26 +217,34 @@ describe('文档标签与图层面板（mock）', () => {
     expect(input().value).toBe('70%');
     await pointer(label.element, 'pointermove', { clientX: 100 });
     expect(input().value).toBe('70%');
+
+    await pointer(wrapper.findAll('.menu-title')[1]!.element, 'pointerdown');
+    expect(wrapper.find('[data-command="edit.undo"] .label').text()).toBe('撤销 图层不透明度');
+    await wrapper.find('[data-command="edit.undo"]').trigger('click');
+    expect(input().value).toBe('100%');
   });
 
-  it('选中、显隐、新建、删除、重命名', async () => {
+  it('选中、显隐、新建、删除、重命名，菜单显示撤销标签', async () => {
+    await createDocumentViaDialog();
+    await wrapper.find('[aria-label="创建新图层"]').trigger('click');
     const rows = () => wrapper.findAll('.layer-row');
     const rowNames = () => rows().map((r) => r.attributes('data-layer'));
-    expect(rowNames()).toEqual(['图层 2', '文字', '背景']);
+    expect(rowNames()).toEqual(['图层 1', '背景']);
+
+    await pointer(wrapper.findAll('.menu-title')[1]!.element, 'pointerdown');
+    expect(wrapper.find('[data-command="edit.undo"] .label').text()).toBe('撤销 新建图层');
+    await namedKey('Escape', window);
 
     await pointer(rows()[1]!.element, 'pointerdown');
     await pointer(window as unknown as Element, 'pointerup');
     expect(rows()[1]!.classes()).toContain('active');
-    expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 100% (文字, RGB/8)');
+    expect(wrapper.find('.tab.active .title').text()).toBe('未命名-1 @ 100% (背景, RGB/8)*');
 
-    await rows()[2]!.find('.eye').trigger('click');
-    expect(rows()[2]!.find('.eye').attributes('aria-pressed')).toBe('false');
-
-    await wrapper.find('[aria-label="创建新图层"]').trigger('click');
-    expect(rowNames()).toEqual(['图层 2', '图层 3', '文字', '背景']);
+    await rows()[1]!.find('.eye').trigger('click');
+    expect(rows()[1]!.find('.eye').attributes('aria-pressed')).toBe('false');
 
     await wrapper.find('[aria-label="删除图层"]').trigger('click');
-    expect(rowNames()).toEqual(['图层 2', '文字', '背景']);
+    expect(rowNames()).toEqual(['图层 1']);
 
     await rows()[0]!.find('.name').trigger('dblclick');
     await nextTick();
@@ -221,5 +255,18 @@ describe('文档标签与图层面板（mock）', () => {
     await input.setValue('天空');
     await input.trigger('keydown', { key: 'Enter' });
     expect(rowNames()[0]).toBe('天空');
+  });
+
+  it('关闭未保存标签时确认，取消则保留', async () => {
+    await createDocumentViaDialog();
+    await wrapper.find('[aria-label="创建新图层"]').trigger('click');
+    await wrapper.find('.tab .close').trigger('click');
+    expect(dialogTitle()).toBe('关闭');
+    expect(dialog().text()).toContain('是否放弃对"未命名-1"的修改？');
+    await namedKey('Escape');
+    expect(wrapper.findAll('.tab')).toHaveLength(1);
+    await wrapper.find('.tab .close').trigger('click');
+    await dialog().find('[data-dialog-ok]').trigger('click');
+    expect(wrapper.findAll('.tab')).toHaveLength(0);
   });
 });

@@ -4,6 +4,18 @@ export interface RGB {
   b: number;
 }
 
+export interface RGBA extends RGB {
+  /** 0..255 */
+  a: number;
+}
+
+export const RGBA_WHITE: RGBA = { r: 255, g: 255, b: 255, a: 255 };
+export const RGBA_TRANSPARENT: RGBA = { r: 0, g: 0, b: 0, a: 0 };
+
+export function hexToRgba(hex: string, a = 255): RGBA {
+  return { ...hexToRgb(hex), a };
+}
+
 export interface HSB {
   /** 0..360 */
   h: number;

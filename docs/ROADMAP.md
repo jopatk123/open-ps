@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：规划稿（Step 1）。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 3 进行中。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -101,6 +101,7 @@
 ## Step 3 — 文档模型 + 历史记录
 
 - **目标**：建立 `src/document/`，让外壳接上真实数据。
+- **状态**：已落地（本步）。
 - **范围**：`Layer`、`Surface`、`Document`、`History`、`Command` 及 `AddLayer` / `RemoveLayer` / `ReorderLayer` / `SetLayerProps` 命令；workspace store 持有 `markRaw` 的文档并发布摘要；"新建"对话框创建真实文档与标签；图层面板绑定真实图层（新建、删除、重排、显隐、不透明度、重命名）；`图层 › 新建图层`、`复制图层` 可用；编辑 › 撤销/重做 及快捷键可用，菜单显示"撤销 新建图层"；关闭未保存标签时确认；ESLint 依赖方向规则。
 - **不做**：画布像素显示（仍是占位矩形，但尺寸比例随文档变化）、文件 IO。
 - **验收**：`History` 与各命令单元测试覆盖撤销/重做/预算淘汰；面板操作全部可撤销；替换掉 Step 2 的 mock store。

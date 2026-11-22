@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { Document } from '../../src/document/Document';
+import type { Command } from '../../src/document/history/Command';
+import { CompositeCommand } from '../../src/document/history/Command';
+import { History } from '../../src/document/history/History';
+import { Layer } from '../../src/document/Layer';
+
+class StubCommand implements Command {
+  readonly log: string[];
+  constructor(
+    readonly label: string,
+    readonly byteSize: number,
+    log: string[] = [],
+  ) {
+    this.log = log;
+  }
+  apply(): void {
+    this.log.push(`apply:${this.label}`);
+  }
+  revert(): void {
+    this.log.push(`revert:${this.label}`);
+  }
+}
+
+function emptyDoc(budgetBytes: number): Document {
+  const layer = new Layer({ name: '背景', width: 2, height: 2 });
+  return new Document({
+    name: 't',
+    width: 2,
+    height: 2,
+    layers: [layer],
+    budgetBytes,
+  });
+}
+
+describe('History', () => {
+  it('execute 入栈，undo/redo 成对调用 apply/revert，新命令清空 redo', () => {
+    const log: string[] = [];
+    const doc = emptyDoc(1024);
+    const a = new StubCommand('A', 10, log);
+    const b = new StubCommand('B', 10, log);
+    const c = new StubCommand('C', 10, log);
+
+    doc.execute(a);
+    doc.execute(b);
+    expect(doc.history.canUndo).toBe(true);
+    expect(doc.history.undoLabel).toBe('B');
+    expect(doc.dirty).toBe(true);
+
+    doc.undo();
+    expect(doc.history.redoLabel).toBe('B');
+    doc.undo();
+    expect(doc.dirty).toBe(false);
+    expect(doc.history.canUndo).toBe(false);
+
+    doc.redo();
+    doc.execute(c);
+    expect(doc.history.canRedo).toBe(false);
+    expect(doc.history.undoLabel).toBe('C');
+    expect(log).toEqual(['apply:A', 'apply:B', 'revert:B', 'revert:A', 'apply:A', 'apply:C']);
+  });
+
+  it('commit 只入栈不 apply', () => {
+    const log: string[] = [];
+    const h = new History({ budgetBytes: 100 });
+    const cmd = new StubCommand('画笔', 8, log);
+    h.commit(cmd);
+    expect(log).toEqual([]);
+    expect(h.canUndo).toBe(true);
+    h.undo(emptyDoc(100));
+    expect(log).toEqual(['revert:画笔']);
+  });
+
+  it('超出预算时从最旧处淘汰，不影响当前步骤', () => {
+    const h = new History({ budgetBytes: 100 });
+    const doc = emptyDoc(100);
+    h.execute(doc, new StubCommand('1', 40));
+    h.execute(doc, new StubCommand('2', 40));
+    h.execute(doc, new StubCommand('3', 40));
+    expect(h.undoCount).toBe(2);
+    expect(h.usedBytes).toBe(80);
+    expect(h.undoLabel).toBe('3');
+    h.undo(doc);
+    expect(h.undoLabel).toBe('2');
+    h.undo(doc);
+    expect(h.canUndo).toBe(false);
+  });
+
+  it('CompositeCommand 正序 apply、逆序 revert', () => {
+    const log: string[] = [];
+    const doc = emptyDoc(1024);
+    doc.execute(
+      new CompositeCommand('复合', [new StubCommand('X', 1, log), new StubCommand('Y', 1, log)]),
+    );
+    doc.undo();
+    expect(log).toEqual(['apply:X', 'apply:Y', 'revert:Y', 'revert:X']);
+  });
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useUiStore } from '../../app/stores/ui';
 import ColorPickerDialog from './ColorPickerDialog.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import ExportDialog from './ExportDialog.vue';
 import NewDialog from './NewDialog.vue';
 import OpenDialog from './OpenDialog.vue';
@@ -13,4 +14,5 @@ const ui = useUiStore();
   <OpenDialog v-else-if="ui.dialog === 'open'" @close="ui.closeDialog()" />
   <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
   <ColorPickerDialog v-else-if="ui.dialog === 'colorPicker'" @close="ui.closeDialog()" />
+  <ConfirmDialog />
 </template>

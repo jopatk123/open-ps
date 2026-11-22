@@ -64,5 +64,56 @@ export default defineConfig(
       ],
     },
   },
+  {
+    files: ['src/document/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vue', message: 'document/ 不得依赖 Vue。' },
+            { name: 'pinia', message: 'document/ 不得依赖 Pinia。' },
+          ],
+          patterns: [
+            {
+              group: [
+                '**/app/**',
+                '**/ui/**',
+                '**/canvas/**',
+                '**/tools/**',
+                '**/filters/**',
+                '**/caf/**',
+                '**/export/**',
+              ],
+              message: '依赖方向：document 只能依赖 lib（ARCHITECTURE §2.1）。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/ui/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/document/**',
+                '**/canvas/**',
+                '**/tools/**',
+                '**/filters/**',
+                '**/caf/**',
+                '**/export/**',
+              ],
+              message: 'ui/ 只通过 app/ 操作文档，不直接 import document 等层。',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 );

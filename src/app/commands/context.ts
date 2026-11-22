@@ -1,24 +1,26 @@
 import { computed } from 'vue';
-import { useShellStore } from '../stores/shell';
 import { useUiStore } from '../stores/ui';
+import { useWorkspaceStore } from '../stores/workspace';
 import { isEnabled } from './registry';
 import type { AppCommand, AppContext } from './types';
 
 /** 由 store 组装命令上下文（响应式），供菜单与键盘分发共用。 */
 export function useAppContext() {
-  const shell = useShellStore();
+  const workspace = useWorkspaceStore();
   const ui = useUiStore();
 
   const ctx = computed<AppContext>(() => {
-    const tab = shell.activeTab;
-    const index = shell.activeLayerIndex;
+    const tab = workspace.activeSummary;
+    const index = workspace.activeLayerIndex;
     const active = tab?.layers[index];
     const below = index > 0 ? tab?.layers[index - 1] : undefined;
     return {
       hasDocument: !!tab,
-      hasSelection: false,
-      canUndo: false,
-      canRedo: false,
+      hasSelection: !!tab?.hasSelection,
+      canUndo: !!tab?.canUndo,
+      canRedo: !!tab?.canRedo,
+      undoLabel: tab?.undoLabel,
+      redoLabel: tab?.redoLabel,
       layerCount: tab?.layers.length ?? 0,
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
@@ -26,6 +28,13 @@ export function useAppContext() {
       layerBelowVisible: !!below?.visible,
       openDialog: (id) => ui.openDialog(id),
       comingSoon: () => ui.comingSoon(),
+      undo: () => workspace.undo(),
+      redo: () => workspace.redo(),
+      newLayer: () => workspace.createLayer(),
+      duplicateLayer: () => {
+        const id = workspace.activeLayer?.id;
+        if (id) workspace.duplicateLayer(id);
+      },
     };
   });
 

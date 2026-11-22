@@ -6,6 +6,18 @@ export const S = {
   appName: 'open-ps',
   comingSoon: '该功能将在后续版本提供',
 
+  history: {
+    undo: (action: string) => `撤销 ${action}`,
+    redo: (action: string) => `重做 ${action}`,
+    newLayer: '新建图层',
+    duplicateLayer: '复制图层',
+    deleteLayer: '删除图层',
+    reorderLayer: '排列图层',
+    renameLayer: '重命名图层',
+    layerVisibility: '图层可见性',
+    layerOpacity: '图层不透明度',
+  },
+
   menus: {
     file: '文件',
     edit: '编辑',
@@ -101,6 +113,8 @@ export const S = {
     dirtyMark: '*',
     close: '关闭',
     untitled: (n: number) => `未命名-${n}`,
+    discardTitle: '关闭',
+    discardChanges: (name: string) => `是否放弃对"${name}"的修改？`,
   },
 
   status: {
@@ -141,6 +155,7 @@ export const S = {
       bgForeground: '前景色',
       presetSize: (w: number, h: number) => `${w} × ${h}`,
       sizeRange: '1–8192 像素',
+      tooManyPixels: '总像素不能超过 6400 万。',
     },
     open: {
       title: '打开',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import Dialog from './Dialog.vue';
 
@@ -14,8 +14,8 @@ const FORMATS = [
 ] as const;
 type FormatId = (typeof FORMATS)[number]['id'];
 
-const shell = useShellStore();
-const fileName = ref(shell.activeTab?.name ?? S.tabs.untitled(1));
+const workspace = useWorkspaceStore();
+const fileName = ref(workspace.activeSummary?.name ?? S.tabs.untitled(1));
 const format = ref<FormatId>('png');
 const quality = ref(90);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);

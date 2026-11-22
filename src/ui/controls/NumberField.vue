@@ -18,7 +18,11 @@ const props = withDefaults(
   { label: '', suffix: '', width: 48, slider: false, disabled: false },
 );
 
-const emit = defineEmits<{ 'update:modelValue': [value: number] }>();
+const emit = defineEmits<{
+  'update:modelValue': [value: number];
+  'change-start': [];
+  'change-end': [];
+}>();
 
 const format = (v: number) => `${v}${props.suffix}`;
 const text = ref(format(props.modelValue));
@@ -39,6 +43,15 @@ function commit() {
   const n = parseFloat(text.value);
   if (Number.isFinite(n)) set(n);
   else text.value = format(props.modelValue);
+}
+
+function onFocus() {
+  emit('change-start');
+}
+
+function onBlur() {
+  commit();
+  emit('change-end');
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -64,6 +77,7 @@ function onScrubDown(e: PointerEvent) {
   if (props.disabled || e.button !== 0) return;
   (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   scrub = { x: e.clientX, value: props.modelValue };
+  emit('change-start');
   e.preventDefault();
 }
 
@@ -74,7 +88,9 @@ function onScrubMove(e: PointerEvent) {
 }
 
 function onScrubUp() {
+  if (!scrub) return;
   scrub = null;
+  emit('change-end');
 }
 
 const popupOpen = ref(false);
@@ -120,7 +136,8 @@ onBeforeUnmount(closePopup);
       :disabled="disabled"
       :style="{ width: `${width}px` }"
       @keydown="onKeydown"
-      @blur="commit"
+      @focus="onFocus"
+      @blur="onBlur"
     />
     <button
       v-if="slider"
@@ -140,6 +157,8 @@ onBeforeUnmount(closePopup);
         :max="max"
         :value="modelValue"
         :aria-label="label || undefined"
+        @pointerdown="emit('change-start')"
+        @pointerup="emit('change-end')"
         @input="set(Number(($event.target as HTMLInputElement).value))"
       />
     </span>

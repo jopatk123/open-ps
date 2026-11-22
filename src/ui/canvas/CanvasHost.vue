@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 
 const PADDING = 40;
 
-const shell = useShellStore();
+const workspace = useWorkspaceStore();
 const host = ref<HTMLElement | null>(null);
 const hostSize = ref({ w: 0, h: 0 });
 
-// Step 2 不做缩放平移：只把代表画布的白色矩形按比例放进可视区域并居中。
+// Step 3 仍不做缩放平移：占位矩形比例跟随文档尺寸。
 const rect = computed(() => {
-  const tab = shell.activeTab;
+  const tab = workspace.activeSummary;
   if (!tab) return null;
   const availW = Math.max(1, hostSize.value.w - PADDING * 2);
   const availH = Math.max(1, hostSize.value.h - PADDING * 2);

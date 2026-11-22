@@ -17,6 +17,10 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     layerBelowVisible: true,
     openDialog: () => {},
     comingSoon: () => {},
+    undo: () => {},
+    redo: () => {},
+    newLayer: () => {},
+    duplicateLayer: () => {},
     ...overrides,
   };
 }

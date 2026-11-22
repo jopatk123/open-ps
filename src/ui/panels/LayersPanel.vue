@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
-import { useShellStore, type MockLayer } from '../../app/stores/shell';
+import { useWorkspaceStore, type LayerSummary } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
@@ -8,16 +8,16 @@ import Icon from '../icons/Icon.vue';
 const THUMB_MAX = 30;
 const DRAG_THRESHOLD = 4;
 
-const shell = useShellStore();
-const tab = computed(() => shell.activeTab);
-const active = computed(() => shell.activeLayer);
+const workspace = useWorkspaceStore();
+const tab = computed(() => workspace.activeSummary);
+const active = computed(() => workspace.activeLayer);
 /** 列表顶部为最上层 */
 const rows = computed(() => (tab.value ? [...tab.value.layers].reverse() : []));
 
 const opacity = computed({
   get: () => active.value?.opacity ?? 100,
   set: (v: number) => {
-    if (active.value) shell.setLayerOpacity(active.value.id, v);
+    if (active.value) workspace.previewLayerOpacity(active.value.id, v);
   },
 });
 
@@ -29,11 +29,11 @@ const thumbStyle = computed(() => {
 });
 
 // ---------- 重命名 ----------
-const editingId = ref<number | null>(null);
+const editingId = ref<LayerSummary['id'] | null>(null);
 const editText = ref('');
 const editInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 
-async function startRename(l: MockLayer) {
+async function startRename(l: LayerSummary) {
   editingId.value = l.id;
   editText.value = l.name;
   await nextTick();
@@ -43,7 +43,7 @@ async function startRename(l: MockLayer) {
 }
 
 function commitRename() {
-  if (editingId.value !== null) shell.renameLayer(editingId.value, editText.value);
+  if (editingId.value !== null) workspace.renameLayer(editingId.value, editText.value);
   editingId.value = null;
 }
 
@@ -55,7 +55,7 @@ function onRenameKeydown(e: KeyboardEvent) {
 
 // ---------- 拖动排序 / 拖到"创建新图层"复制 ----------
 interface DragState {
-  layerId: number;
+  layerId: LayerSummary['id'];
   /** 显示顺序中的下标（0 = 最上层） */
   from: number;
   startY: number;
@@ -69,9 +69,9 @@ const list = ref<HTMLElement | null>(null);
 const newButton = ref<HTMLButtonElement | null>(null);
 const drag = ref<DragState | null>(null);
 
-function onRowPointerDown(e: PointerEvent, l: MockLayer, index: number) {
+function onRowPointerDown(e: PointerEvent, l: LayerSummary, index: number) {
   if (e.button !== 0 || editingId.value === l.id) return;
-  shell.selectLayer(l.id);
+  workspace.selectLayer(l.id);
   drag.value = {
     layerId: l.id,
     from: index,
@@ -125,12 +125,12 @@ function onDragEnd() {
   cancelDrag();
   if (!d?.active) return;
   if (d.overNew) {
-    shell.duplicateLayer(d.layerId);
+    workspace.duplicateLayer(d.layerId);
     return;
   }
   const n = rows.value.length;
   const to = d.insertAt > d.from ? d.insertAt - 1 : d.insertAt;
-  if (to !== d.from) shell.moveLayer(n - 1 - d.from, n - 1 - to);
+  if (to !== d.from) workspace.moveLayer(n - 1 - d.from, n - 1 - to);
 }
 
 function dropClass(i: number) {
@@ -166,6 +166,8 @@ onBeforeUnmount(removeDragListeners);
         :width="42"
         slider
         :disabled="!active"
+        @change-start="active && workspace.beginLayerOpacity(active.id)"
+        @change-end="active && workspace.commitLayerOpacity(active.id)"
       />
     </div>
 
@@ -190,7 +192,7 @@ onBeforeUnmount(removeDragListeners);
           :aria-label="S.layers.toggleVisibility"
           :aria-pressed="l.visible"
           @pointerdown.stop
-          @click="shell.toggleVisibility(l.id)"
+          @click="workspace.toggleVisibility(l.id)"
         >
           <Icon v-if="l.visible" name="eye" :size="16" />
         </button>
@@ -226,7 +228,7 @@ onBeforeUnmount(removeDragListeners);
         :title="S.layers.newLayer"
         :aria-label="S.layers.newLayer"
         :disabled="!tab"
-        @click="shell.createLayer()"
+        @click="workspace.createLayer()"
       >
         <Icon name="newLayer" :size="18" />
       </button>
@@ -236,7 +238,7 @@ onBeforeUnmount(removeDragListeners);
         :title="S.layers.deleteLayer"
         :aria-label="S.layers.deleteLayer"
         :disabled="!tab || rows.length <= 1"
-        @click="active && shell.deleteLayer(active.id)"
+        @click="active && workspace.deleteLayer(active.id)"
       >
         <Icon name="trash" :size="18" />
       </button>

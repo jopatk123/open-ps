@@ -1,31 +1,31 @@
 <script setup lang="ts">
-import { tabTitle, useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import Icon from '../icons/Icon.vue';
 
-const shell = useShellStore();
+const workspace = useWorkspaceStore();
 </script>
 
 <template>
   <div class="tabs" role="tablist">
     <div
-      v-for="tab in shell.tabs"
+      v-for="tab in workspace.summaries"
       :key="tab.id"
       class="tab"
       role="tab"
-      :class="{ active: tab.id === shell.activeTabId }"
-      :aria-selected="tab.id === shell.activeTabId"
-      :title="tabTitle(tab)"
-      @pointerdown.left="shell.activateTab(tab.id)"
+      :class="{ active: tab.id === workspace.activeDocumentId }"
+      :aria-selected="tab.id === workspace.activeDocumentId"
+      :title="tab.title"
+      @pointerdown.left="workspace.activateTab(tab.id)"
     >
-      <span class="title">{{ tabTitle(tab) }}</span>
+      <span class="title">{{ tab.title }}</span>
       <button
         type="button"
         class="close"
         :title="S.tabs.close"
         :aria-label="S.tabs.close"
         @pointerdown.stop
-        @click="shell.closeTab(tab.id)"
+        @click="workspace.requestCloseTab(tab.id)"
       >
         <Icon name="close" :size="12" />
       </button>

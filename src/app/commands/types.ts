@@ -13,12 +13,14 @@ export interface Shortcut {
 
 export type DialogId = 'new' | 'open' | 'export' | 'colorPicker';
 
-/** 命令执行与可用性判断所需的上下文。Step 2 由 mock 的 shell store 提供。 */
+/** 命令执行与可用性判断所需的上下文。 */
 export interface AppContext {
   hasDocument: boolean;
   hasSelection: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  undoLabel?: string;
+  redoLabel?: string;
   layerCount: number;
   /** 当前图层下标，0 = 最底层；无文档时为 -1 */
   activeLayerIndex: number;
@@ -28,6 +30,10 @@ export interface AppContext {
   openDialog(id: DialogId): void;
   /** 弹出"该功能将在后续版本提供"提示 */
   comingSoon(): void;
+  undo(): void;
+  redo(): void;
+  newLayer(): void;
+  duplicateLayer(): void;
 }
 
 export interface MenuPlacement {

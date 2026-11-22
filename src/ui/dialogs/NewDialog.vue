@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
+import { MAX_PIXELS, MAX_SIDE } from '../../lib/limits';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
 const T = S.dialogs.new;
-const MAX_SIDE = 8192;
 
 const PRESETS = [
   { w: 1920, h: 1080 },
@@ -17,7 +18,8 @@ const PRESETS = [
 const presetKey = (p: { w: number; h: number }) => `${p.w}x${p.h}`;
 
 const shell = useShellStore();
-const name = ref(shell.suggestedUntitledName);
+const workspace = useWorkspaceStore();
+const name = ref(workspace.suggestedUntitledName);
 const preset = ref(presetKey(PRESETS[0]!));
 const width = ref(PRESETS[0]!.w);
 const height = ref(PRESETS[0]!.h);
@@ -41,10 +43,25 @@ function onSizeChange() {
   const match = PRESETS.find((p) => p.w === width.value && p.h === height.value);
   preset.value = match ? presetKey(match) : 'custom';
 }
+
+const tooManyPixels = computed(() => width.value * height.value > MAX_PIXELS);
+
+function submit() {
+  onSizeChange();
+  if (tooManyPixels.value) return;
+  workspace.createNewDocument({
+    name: name.value,
+    width: width.value,
+    height: height.value,
+    background: background.value,
+    foregroundHex: shell.foregroundColor,
+  });
+  emit('close');
+}
 </script>
 
 <template>
-  <Dialog :title="T.title" @ok="emit('close')" @cancel="emit('close')">
+  <Dialog :title="T.title" :ok-disabled="tooManyPixels" @ok="submit" @cancel="emit('close')">
     <div class="ps-form new-form">
       <label class="ps-form-label" for="new-name">{{ T.name }}</label>
       <input id="new-name" v-model="name" class="ps-input" type="text" />
@@ -92,6 +109,7 @@ function onSizeChange() {
         <option value="transparent">{{ T.bgTransparent }}</option>
         <option value="foreground">{{ T.bgForeground }}</option>
       </select>
+      <p v-if="tooManyPixels" class="error">{{ T.tooManyPixels }}</p>
     </div>
   </Dialog>
 </template>
@@ -107,5 +125,11 @@ function onSizeChange() {
 
 .range {
   color: var(--ps-text-muted);
+}
+
+.error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a33;
 }
 </style>
