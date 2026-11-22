@@ -44,6 +44,14 @@ export class CropTool implements Tool {
     ctx.requestOverlay();
   }
 
+  commitSession(ctx: ToolContext): void {
+    this.commit(ctx);
+  }
+
+  cancelSession(ctx: ToolContext): void {
+    this.cancel(ctx);
+  }
+
   cancel(ctx: ToolContext): void {
     this.#frame = null;
     this.#drag = null;

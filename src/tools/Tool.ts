@@ -2,6 +2,7 @@ import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Viewport } from '../canvas/Viewport';
 import type { Command } from '../document/history/Command';
 import type { Document } from '../document/Document';
+import type { TextSource } from '../document/Layer';
 import type { Selection } from '../document/Selection';
 import type { RGBA } from '../lib/color';
 import type { Point } from '../lib/geometry';
@@ -28,6 +29,7 @@ export interface ToolOptionsSnapshot {
   brush: { size: number; hardness: number; opacity: number };
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
+  text: { fontFamily: string; fontSize: number; align: TextSource['align'] };
 }
 
 export interface ToolPointerEvent {
@@ -62,8 +64,20 @@ export interface ToolContext {
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
   reportFloodFillError(): void;
-  historyLabel(kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill' | 'crop'): string;
+  historyLabel(
+    kind: 'brush' | 'moveLayer' | 'movePixels' | 'fill' | 'crop' | 'type' | 'editText',
+  ): string;
   setToolSession(active: boolean): void;
+  setTextEditor(session: TextEditorSession | null): void;
+  loadTextStyle(source: TextSource): void;
+  textLayerName(content: string): string;
+  /** 非文字图层立即返回 true；否则弹出栅格化确认，确定后执行 then 并返回 false。 */
+  ensureRasterized(then: () => void): boolean;
+}
+
+export interface TextEditorSession {
+  content: string;
+  anchor: Point;
 }
 
 export interface Tool {
@@ -77,6 +91,8 @@ export interface Tool {
   pointerUp?(e: ToolPointerEvent, ctx: ToolContext): void;
   keyDown?(e: KeyboardEvent, ctx: ToolContext): boolean;
   drawOverlay?(g: CanvasRenderingContext2D, ctx: ToolContext): void;
+  commitSession?(ctx: ToolContext): void;
+  cancelSession?(ctx: ToolContext): void;
 }
 
 export class IdleTool implements Tool {

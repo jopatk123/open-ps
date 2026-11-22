@@ -32,6 +32,7 @@ function ctxOf(d: Document, space = false): ToolContext {
       brush: { size: 20, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'all' },
       fill: { tolerance: 32, contiguous: true, opacity: 100 },
+      text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
     },
     foreground: { r: 0, g: 0, b: 0, a: 255 },
     spaceDown: space,
@@ -63,6 +64,14 @@ function ctxOf(d: Document, space = false): ToolContext {
       return S.history[kind];
     },
     setToolSession() {},
+    setTextEditor() {},
+    loadTextStyle() {},
+    textLayerName() {
+      return '文字';
+    },
+    ensureRasterized() {
+      return true;
+    },
   };
 }
 

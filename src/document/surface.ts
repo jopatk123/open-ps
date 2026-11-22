@@ -33,8 +33,46 @@ export class SoftwareCanvas {
 export class SoftwareContext {
   fillStyle = 'rgba(0,0,0,0)';
   globalAlpha = 1;
+  font = '16px sans-serif';
+  textAlign: CanvasTextAlign = 'left';
+  textBaseline: CanvasTextBaseline = 'alphabetic';
 
   constructor(private readonly canvas: SoftwareCanvas) {}
+
+  measureText(text: string): TextMetrics {
+    const width = [...text].length * softwareGlyphAdvance(this.font);
+    return { width } as TextMetrics;
+  }
+
+  fillText(text: string, x: number, y: number): void {
+    const size = softwareFontSize(this.font);
+    const advance = softwareGlyphAdvance(this.font);
+    const width = [...text].length * advance;
+    let left = x;
+    if (this.textAlign === 'center') left = x - width / 2;
+    else if (this.textAlign === 'right' || this.textAlign === 'end') left = x - width;
+    let top = y;
+    if (this.textBaseline === 'alphabetic' || this.textBaseline === 'ideographic') {
+      top = y - size * 0.8;
+    } else if (this.textBaseline === 'middle') {
+      top = y - size / 2;
+    } else if (this.textBaseline === 'bottom') {
+      top = y - size;
+    }
+    const color = parseCssColor(this.fillStyle);
+    const glyphs = [...text];
+    for (let i = 0; i < glyphs.length; i++) {
+      blitRect(
+        this.canvas,
+        left + i * advance,
+        top,
+        Math.max(1, advance * 0.8),
+        size * 0.75,
+        color,
+        'copy',
+      );
+    }
+  }
 
   fillRect(x: number, y: number, w: number, h: number): void {
     const color = parseCssColor(this.fillStyle);
@@ -160,6 +198,15 @@ function readAll(s: Surface): { width: number; height: number; data: Uint8Clampe
   const ctx = get2d(s) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const img = ctx.getImageData(0, 0, s.width, s.height);
   return { width: img.width, height: img.height, data: img.data };
+}
+
+function softwareFontSize(font: string): number {
+  const match = /(\d+(?:\.\d+)?)px/.exec(font);
+  return match ? Number(match[1]) : 16;
+}
+
+function softwareGlyphAdvance(font: string): number {
+  return Math.max(1, softwareFontSize(font) * 0.6);
 }
 
 function parseCssColor(style: string): RGBA {

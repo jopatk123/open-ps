@@ -55,7 +55,12 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
   return (e) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (deps.isBlocked()) return;
-    if (isEditableTarget(e.target)) return;
+    if (isEditableTarget(e.target)) {
+      const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+      const commit = enter && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+      if ((e.code === 'Escape' || commit) && deps.handleToolKey?.(e)) e.preventDefault();
+      return;
+    }
 
     const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
     const modeKey = enter || e.code === 'Escape';

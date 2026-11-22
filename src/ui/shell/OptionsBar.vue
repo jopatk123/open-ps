@@ -260,18 +260,20 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
       <button
         type="button"
         class="ps-icon-btn"
-        disabled
+        :disabled="!workspace.toolSession"
         :title="S.options.cancel"
         :aria-label="S.options.cancel"
+        @click="workspace.cancelToolSession()"
       >
         <Icon name="cancel" :size="18" />
       </button>
       <button
         type="button"
         class="ps-icon-btn"
-        disabled
+        :disabled="!workspace.toolSession"
         :title="S.options.commit"
         :aria-label="S.options.commit"
+        @click="workspace.commitToolSession()"
       >
         <Icon name="commit" :size="18" />
       </button>

@@ -46,6 +46,8 @@ export function useAppContext() {
       fillForeground: () => workspace.fillForeground(),
       mergeDown: () => workspace.mergeDown(),
       mergeVisible: () => workspace.mergeVisible(),
+      rasterizeLayer: () => workspace.rasterizeActiveLayer(),
+      openFilter: (id) => workspace.openFilter(id),
     };
   });
 

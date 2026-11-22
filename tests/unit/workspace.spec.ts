@@ -355,6 +355,29 @@ describe('workspace store', () => {
     expect(s.activeSummary?.width).toBe(1920);
   });
 
+  it('像素操作前确认栅格化文字图层', () => {
+    seed(s);
+    const d = s.activeDocument()!;
+    d.layers[0]!.text = {
+      content: '字',
+      fontFamily: 'sans-serif',
+      fontSizePx: 12,
+      color: { r: 0, g: 0, b: 0, a: 255 },
+      align: 'left',
+    };
+    s.replaceSummary(d.id);
+    expect(s.activeLayer?.isText).toBe(true);
+    s.fillForeground();
+    expect(d.layers[0]!.isText).toBe(true);
+    useUiStore().acceptConfirm();
+    expect(d.layers[0]!.isText).toBe(false);
+    expect(d.history.undoLabel).toBe('填充');
+    s.undo();
+    expect(d.history.undoLabel).toBe('栅格化');
+    s.undo();
+    expect(d.layers[0]!.isText).toBe(true);
+  });
+
   it('导出只记录来源文档中已编码的修订', async () => {
     seed(s);
     s.createLayer();

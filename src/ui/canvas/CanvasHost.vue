@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
@@ -21,6 +21,13 @@ let antsTimer = 0;
 let captured: number | null = null;
 
 const cursor = computed(() => workspace.canvasCursor);
+const editor = computed(() => workspace.textEditorCss);
+const editorEl = ref<HTMLTextAreaElement | null>(null);
+
+function onEditorInput(e: Event) {
+  const target = e.target;
+  if (target instanceof HTMLTextAreaElement) workspace.updateTextDraft(target.value);
+}
 
 function measure() {
   const el = host.value;
@@ -226,6 +233,14 @@ watch(
   (on) => (on ? startAnts() : stopAnts()),
   { immediate: true },
 );
+watch(
+  () => workspace.textEditor,
+  async (session) => {
+    if (!session) return;
+    await nextTick();
+    editorEl.value?.focus();
+  },
+);
 </script>
 
 <template>
@@ -248,6 +263,25 @@ watch(
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />
+    <textarea
+      v-if="editor"
+      ref="editorEl"
+      class="text-editor"
+      :value="editor.content"
+      :aria-label="S.canvas.textEditor"
+      :style="{
+        left: `${editor.left}px`,
+        top: `${editor.top}px`,
+        transform: `scale(${editor.zoom})`,
+        transformOrigin: `${editor.align} top`,
+        fontFamily: editor.fontFamily,
+        fontSize: `${editor.fontSize}px`,
+        color: editor.color,
+        textAlign: editor.align,
+      }"
+      @pointerdown.stop
+      @input="onEditorInput"
+    />
   </section>
 </template>
 
@@ -270,5 +304,23 @@ watch(
 
 .overlay {
   pointer-events: none;
+}
+
+.text-editor {
+  position: absolute;
+  z-index: 2;
+  min-width: 1em;
+  min-height: 1em;
+  margin: 0;
+  padding: 2px;
+  border: 1px dashed #000;
+  outline: none;
+  background: transparent;
+  caret-color: currentColor;
+  line-height: 1.2;
+  white-space: pre;
+  overflow: hidden;
+  resize: none;
+  field-sizing: content;
 }
 </style>

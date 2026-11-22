@@ -10,6 +10,7 @@ import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canvasSize';
 import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
 import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
+import { rasterizeCommand } from '../../document/ops/rasterize';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -17,20 +18,21 @@ import {
   SetLayerPropsCommand,
   snapshotLayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
-import { Layer } from '../../document/Layer';
+import { Layer, type TextSource } from '../../document/Layer';
 import { isEmbeddedFrame, triggerDownload } from '../../export/download';
 import { encodeDocument } from '../../export/encode';
 import { exportFileName, type ExportFormat } from '../../export/formats';
 import { ImportImageError, importImageFile } from '../../export/importImage';
 import type { Command } from '../../document/history/Command';
 import type { LivePaint } from '../../document/ops/compositeLayers';
-import { hexToRgba, RGBA_WHITE, type RGBA } from '../../lib/color';
+import { hexToRgba, rgbToHex, RGBA_WHITE, type RGBA } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import { sampleSurface } from '../../tools/eyedropper/sample';
 import type { DocumentId, LayerId } from '../../lib/id';
 import type { Selection } from '../../document/Selection';
 import { ToolManager } from '../../tools/ToolManager';
-import type { ToolContext, ToolPointerEvent } from '../../tools/Tool';
+import type { TextEditorSession, ToolContext, ToolPointerEvent } from '../../tools/Tool';
+import type { DialogId } from '../commands/types';
 import { FilterSession, type FilterParams } from '../filterSession';
 import { DocumentView } from '../documentView';
 import {
@@ -89,6 +91,17 @@ export interface DocumentSummary {
 }
 
 export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
+
+export interface TextEditorCss {
+  content: string;
+  left: number;
+  top: number;
+  zoom: number;
+  align: TextSource['align'];
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+}
 
 export interface EncodedExport {
   documentId: DocumentId;
@@ -169,6 +182,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     toolManager: markRaw(new ToolManager()),
     hoverScreen: null as Point | null,
     toolSession: false,
+    textEditor: null as TextEditorSession | null,
     filterSession: null as FilterSession | null,
   }),
 
@@ -189,6 +203,25 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     hasDirtyDocuments(state): boolean {
       return state.summaries.some((t) => t.dirty);
+    },
+    textEditorCss(): TextEditorCss | null {
+      const session = this.textEditor;
+      if (!session) return null;
+      void this.viewEpoch;
+      const view = this.activeDocumentId ? this.views.get(this.activeDocumentId) : undefined;
+      if (!view) return null;
+      const shell = useShellStore();
+      const screen = view.viewport.toScreen(session.anchor);
+      return {
+        content: session.content,
+        left: screen.x,
+        top: screen.y,
+        zoom: view.viewport.zoom,
+        align: shell.toolOptions.text.align,
+        fontFamily: shell.toolOptions.text.fontFamily,
+        fontSize: shell.toolOptions.text.fontSize,
+        color: shell.foregroundColor,
+      };
     },
   },
 
@@ -609,6 +642,7 @@ export const useWorkspaceStore = defineStore('workspace', {
           brush: { ...shell.toolOptions.brush },
           eyedropper: { ...shell.toolOptions.eyedropper },
           fill: { ...shell.toolOptions.fill },
+          text: { ...shell.toolOptions.text },
         },
         foreground: hexToRgba(shell.foregroundColor),
         spaceDown: shell.spaceDown,
@@ -632,6 +666,17 @@ export const useWorkspaceStore = defineStore('workspace', {
         setToolSession: (active) => {
           if (this.toolSession !== active) this.toolSession = active;
         },
+        setTextEditor: (session) => {
+          this.textEditor = session;
+        },
+        loadTextStyle: (source) => {
+          shell.toolOptions.text.fontFamily = source.fontFamily;
+          shell.toolOptions.text.fontSize = source.fontSizePx;
+          shell.toolOptions.text.align = source.align;
+          shell.setForeground(rgbToHex(source.color));
+        },
+        textLayerName: (content) => textLayerName(content),
+        ensureRasterized: (then) => this.ensureRasterized(then),
       };
     },
 
@@ -733,13 +778,54 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (doc) runModify(doc, op, px);
     },
     clearSelectedPixels() {
-      const doc = this.activeDocument();
-      if (doc) runClear(doc);
+      const run = () => {
+        const doc = this.activeDocument();
+        if (doc) runClear(doc);
+      };
+      if (!this.ensureRasterized(run)) return;
+      run();
     },
     fillForeground() {
+      const run = () => {
+        const doc = this.activeDocument();
+        if (!doc) return;
+        fillWithColor(doc, hexToRgba(useShellStore().foregroundColor));
+      };
+      if (!this.ensureRasterized(run)) return;
+      run();
+    },
+
+    rasterizeActiveLayer() {
       const doc = this.activeDocument();
-      if (!doc) return;
-      fillWithColor(doc, hexToRgba(useShellStore().foregroundColor));
+      const layer = doc?.activeLayer;
+      if (!doc || !layer) return;
+      const cmd = rasterizeCommand(layer, S.history.rasterize);
+      if (cmd) doc.execute(cmd);
+    },
+
+    ensureRasterized(then: () => void): boolean {
+      const layer = this.activeDocument()?.activeLayer;
+      if (!layer?.isText) return true;
+      useUiStore().askConfirm({
+        title: S.dialogs.rasterize.title,
+        message: S.dialogs.rasterize.message,
+        onOk: () => {
+          this.rasterizeActiveLayer();
+          then();
+        },
+      });
+      return false;
+    },
+
+    openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>) {
+      const open = () => useUiStore().openDialog(id);
+      if (!this.ensureRasterized(open)) return;
+      open();
+    },
+
+    updateTextDraft(content: string) {
+      const ctx = this.makeToolContext();
+      if (ctx) this.toolManager.textTool()?.setContent(content, ctx);
     },
 
     mergeDown() {
@@ -833,12 +919,20 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     commitCrop() {
+      this.commitToolSession();
+    },
+
+    cancelCrop() {
+      this.cancelToolSession();
+    },
+
+    commitToolSession() {
       const ctx = this.makeToolContext();
       if (ctx) this.toolManager.commitMode(ctx);
       this.refreshCursor();
     },
 
-    cancelCrop() {
+    cancelToolSession() {
       const ctx = this.makeToolContext();
       if (ctx) this.toolManager.cancelMode(ctx);
       this.refreshCursor();
@@ -893,6 +987,16 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
   },
 });
+
+function textLayerName(content: string): string {
+  const line =
+    content
+      .split('\n')
+      .find((part) => part.trim())
+      ?.trim() ?? '';
+  if (!line) return S.layers.textLayerSample;
+  return line.length > 24 ? line.slice(0, 24) : line;
+}
 
 function importErrorMessage(err: unknown, fileName: string): string {
   if (err instanceof ImportImageError) {

@@ -150,7 +150,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'layer.rasterize',
     { menu: 'layer', order: 60, separatorBefore: true },
     [],
-    comingSoon,
+    (ctx) => ctx.rasterizeLayer(),
     (ctx) => ctx.hasDocument && ctx.activeLayerIsText,
   ),
 
@@ -185,14 +185,14 @@ export const COMMANDS: readonly AppCommand[] = [
     'effects.gaussianBlur',
     { menu: 'effects', order: 10 },
     [],
-    (ctx) => ctx.openDialog('gaussianBlur'),
+    (ctx) => ctx.openFilter('gaussianBlur'),
     hasDoc,
   ),
   cmd(
     'effects.sharpen',
     { menu: 'effects', order: 20 },
     [],
-    (ctx) => ctx.openDialog('sharpen'),
+    (ctx) => ctx.openFilter('sharpen'),
     hasDoc,
   ),
 

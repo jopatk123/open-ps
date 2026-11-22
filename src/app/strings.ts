@@ -35,6 +35,9 @@ export const S = {
     duplicateTo: '复制图层',
     gaussianBlur: '高斯模糊',
     sharpen: '锐化',
+    type: '文字',
+    editText: '编辑文字',
+    rasterize: '栅格化',
   },
 
   menus: {
@@ -150,6 +153,7 @@ export const S = {
 
   canvas: {
     region: '画布',
+    textEditor: '文字编辑',
   },
 
   layers: {

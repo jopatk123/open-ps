@@ -105,6 +105,36 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await expect(layers.getByRole('option')).toHaveText(['背景']);
 });
 
+test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('t');
+  const canvas = page.getByLabel('画布');
+  const box = await canvas.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  const editor = page.getByLabel('文字编辑');
+  await expect(editor).toBeVisible();
+  await editor.fill('你好');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
+    '你好',
+    '背景',
+  ]);
+
+  await page.getByRole('menubar').getByRole('menuitem', { name: '图层', exact: true }).click();
+  await page.getByRole('menu', { name: '图层' }).getByRole('menuitem', { name: '栅格化' }).click();
+  await expect(
+    page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('menubar').getByRole('menuitem', { name: '图层', exact: true }).click();
+  await expect(
+    page.getByRole('menu', { name: '图层' }).getByRole('menuitem', { name: '栅格化' }),
+  ).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输入', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   const menubar = page.getByRole('menubar');

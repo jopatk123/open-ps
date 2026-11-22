@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 11 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 12 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -160,6 +160,7 @@
 
 ## Step 12 — 文字 T + 栅格化
 
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
 - **范围**：文字工具（放置、`<textarea>` 编辑、字体/字号/对齐/颜色、提交/取消、再编辑）；文字图层缩略图 "T"；像素操作前的栅格化确认（`requireRasterized`）；`图层 › 栅格化`。
 - **验收**：文字图层可无损再编辑；合并/导出与普通图层一致；中文输入法下输入正常。
 

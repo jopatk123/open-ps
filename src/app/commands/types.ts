@@ -55,6 +55,8 @@ export interface AppContext {
   fillForeground(): void;
   mergeDown(): void;
   mergeVisible(): void;
+  rasterizeLayer(): void;
+  openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>): void;
 }
 
 export interface MenuPlacement {

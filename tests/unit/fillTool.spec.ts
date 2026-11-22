@@ -88,6 +88,7 @@ describe('填充工具', () => {
         brush: { size: 1, hardness: 100, opacity: 100 },
         eyedropper: { sampleSize: 'point', sample: 'current' },
         fill: { tolerance: 32, contiguous: true, opacity: 50 },
+        text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
       },
     });
     tool.pointerDown(pointer(0.1, 0.1), ctx);

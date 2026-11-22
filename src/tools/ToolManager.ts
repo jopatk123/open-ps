@@ -5,6 +5,7 @@ import { FillTool } from './fill/FillTool';
 import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
 import { MoveTool } from './move/MoveTool';
+import { TextTool } from './text/TextTool';
 import type { Tool, ToolContext, ToolId, ToolPointerEvent } from './Tool';
 import { IdleTool } from './Tool';
 
@@ -40,6 +41,7 @@ export class ToolManager {
         if (id === 'magicWand') return [id, new MagicWandTool()];
         if (id === 'fill') return [id, new FillTool()];
         if (id === 'crop') return [id, new CropTool()];
+        if (id === 'text') return [id, new TextTool()];
         return [id, new IdleTool(id)];
       }),
     );
@@ -137,15 +139,18 @@ export class ToolManager {
   }
 
   commitMode(ctx: ToolContext): void {
-    if (!(this.#active instanceof CropTool)) return;
-    this.#active.commit(ctx);
+    this.#active.commitSession?.(ctx);
     this.#endCropGesture();
   }
 
   cancelMode(ctx: ToolContext): void {
-    if (!(this.#active instanceof CropTool)) return;
-    this.#active.cancel(ctx);
+    this.#active.cancelSession?.(ctx);
     this.#endCropGesture();
+  }
+
+  textTool(): TextTool | undefined {
+    const tool = this.#tools.get('text');
+    return tool instanceof TextTool ? tool : undefined;
   }
 
   #endCropGesture(): void {

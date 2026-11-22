@@ -32,6 +32,8 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     fillForeground: () => {},
     mergeDown: () => {},
     mergeVisible: () => {},
+    rasterizeLayer: () => {},
+    openFilter: () => {},
     ...overrides,
   };
 }
@@ -94,6 +96,17 @@ describe('全局键盘分发', () => {
     press('KeyB', { key: 'B' });
     press('KeyM', { key: 'ь' });
     expect(setTool.mock.calls).toEqual([['brush'], ['marquee']]);
+  });
+
+  it('文本域中 Esc / Ctrl+Enter 仍交给工具模式', () => {
+    handleToolKey.mockReturnValue(true);
+    const textarea = document.createElement('textarea');
+    document.body.append(textarea);
+    expect(press('KeyB', {}, textarea).defaultPrevented).toBe(false);
+    expect(setTool).not.toHaveBeenCalled();
+    expect(press('Escape', {}, textarea).defaultPrevented).toBe(true);
+    expect(press('Enter', { ctrlKey: true }, textarea).defaultPrevented).toBe(true);
+    expect(handleToolKey).toHaveBeenCalledTimes(2);
   });
 
   it('在输入框、文本域、下拉框、可编辑区域中打字不会切换工具', () => {

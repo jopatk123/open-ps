@@ -59,6 +59,14 @@ const onBlur = () => {
   shell.setAltDown(false);
 };
 
+const onPointerDownCapture = (e: PointerEvent) => {
+  if (!workspace.toolSession || shell.activeToolId !== 'text') return;
+  const target = e.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest('textarea.text-editor, .options-bar, [role="dialog"]')) return;
+  workspace.commitToolSession();
+};
+
 watch(
   () => shell.activeToolId,
   () => {
@@ -82,6 +90,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('keyup', onKeyup);
   window.addEventListener('blur', onBlur);
+  window.addEventListener('pointerdown', onPointerDownCapture, true);
   window.addEventListener('dragover', preventNav);
   window.addEventListener('drop', onDrop);
   window.addEventListener('beforeunload', onBeforeUnload);
@@ -91,6 +100,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   window.removeEventListener('blur', onBlur);
+  window.removeEventListener('pointerdown', onPointerDownCapture, true);
   window.removeEventListener('dragover', preventNav);
   window.removeEventListener('drop', onDrop);
   window.removeEventListener('beforeunload', onBeforeUnload);

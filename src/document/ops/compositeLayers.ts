@@ -41,6 +41,11 @@ export type LivePaint =
       layerId: LayerId;
       rect: Rect;
       offset: Point;
+    }
+  | {
+      type: 'hideLayer';
+      layerId: LayerId;
+      rect: Rect;
     };
 
 export function compositeLayers(
@@ -68,6 +73,7 @@ export function compositeLayers(
 }
 
 function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?: LivePaint): void {
+  if (live?.type === 'hideLayer') return;
   const rect = layerRect(layer);
   if (live?.type === 'moveLayer') {
     rect.x += live.offset.x;

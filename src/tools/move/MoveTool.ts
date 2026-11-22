@@ -45,6 +45,9 @@ export class MoveTool implements Tool {
   }
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
+    if (ctx.doc.selection && ctx.doc.activeLayer?.isText) {
+      if (!ctx.ensureRasterized(() => this.pointerDown(e, ctx))) return;
+    }
     this.#drag = beginDrag(e.doc, ctx);
   }
 

@@ -16,6 +16,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
       brush: { size: 1, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'current' },
       fill: { tolerance: 32, contiguous: true, opacity: 100 },
+      text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
     },
     foreground: { r: 255, g: 0, b: 0, a: 255 },
     spaceDown: false,
@@ -47,6 +48,14 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
       return S.history[kind];
     },
     setToolSession() {},
+    setTextEditor() {},
+    loadTextStyle() {},
+    textLayerName(content) {
+      return content.split('\n')[0]?.trim() || '文字';
+    },
+    ensureRasterized() {
+      return true;
+    },
     ...extra,
   };
 }

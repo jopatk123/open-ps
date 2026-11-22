@@ -16,6 +16,10 @@ export function hexToRgba(hex: string, a = 255): RGBA {
   return { ...hexToRgb(hex), a };
 }
 
+export function rgbaToCss(color: RGBA): string {
+  return `rgba(${color.r},${color.g},${color.b},${color.a / 255})`;
+}
+
 export interface HSB {
   /** 0..360 */
   h: number;
