@@ -209,6 +209,11 @@ describe('工具栏与选项栏', () => {
     expect(wrapper.find('.options-bar').text()).toContain('硬度:');
     await key('KeyT');
     expect(wrapper.find('.options-bar').attributes('data-tool')).toBe('text');
+    await key('KeyP');
+    expect(wrapper.find('.options-bar').attributes('data-tool')).toBe('pen');
+    const makeSel = wrapper.find('[data-pen="make-selection"]');
+    expect(makeSel.text()).toBe('建立选区');
+    expect((makeSel.element as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('悬停提示为「移动工具 (V)」格式，点击切换', async () => {

@@ -153,6 +153,36 @@ describe('全局键盘分发', () => {
     expect(runCommand).not.toHaveBeenCalled();
   });
 
+  it('Ctrl+Enter 与 Backspace 在命令之前交给钢笔模式', () => {
+    handleToolKey.mockReturnValue(true);
+    const enter = press('Enter', { ctrlKey: true });
+    const backspace = press('Backspace');
+    expect(enter.defaultPrevented).toBe(true);
+    expect(backspace.defaultPrevented).toBe(true);
+    expect(handleToolKey).toHaveBeenCalledTimes(2);
+    expect(runCommand).not.toHaveBeenCalled();
+  });
+
+  it('钢笔未处理 Backspace 时仍可清除选区', () => {
+    handleToolKey.mockReturnValue(false);
+    document.removeEventListener('keydown', handler);
+    handler = (e) =>
+      createKeyDownHandler({
+        commands: COMMANDS,
+        isMac,
+        getContext: () => context({ hasSelection: true }),
+        isBlocked: () => blocked,
+        runCommand,
+        setTool,
+        resetForeground,
+        setSpaceDown,
+        handleToolKey,
+      })(e);
+    document.addEventListener('keydown', handler);
+    press('Backspace');
+    expect(runCommand.mock.calls[0]?.[0].id).toBe('edit.clear');
+  });
+
   it('工具键（如括号、方向键）在字母切换之前交给当前工具', () => {
     handleToolKey.mockReturnValue(true);
     const e = press('BracketRight');

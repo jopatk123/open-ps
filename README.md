@@ -2,7 +2,7 @@
 
 open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面与手感参照 Photoshop CS5，概念模型保持简单**——一个文档就是一组像素图层，只有一个前景色，核心卖点是基于 PatchMatch 的智能填充（内容识别填充）。简体中文界面，以静态 zip 包发布到 B 站 Toy。
 
-> 当前状态：**Step 14 — 自由变换**。可以打开图片、建立选区、绘画、仿制、加字、自由变换（移动/缩放/旋转）、调整画布/图像大小、裁剪，以及在当前图层上做高斯模糊和锐化（Worker + 预览）；智能填充仍待迁入仓库外的 PatchMatch Worker。
+> 当前状态：**Step 15 — 钢笔 v1**。可以打开图片、建立选区（含钢笔折线转选区）、绘画、仿制、加字、自由变换（移动/缩放/旋转）、调整画布/图像大小、裁剪，以及在当前图层上做高斯模糊和锐化（Worker + 预览）；智能填充仍待迁入仓库外的 PatchMatch Worker。
 
 ## 开发
 
@@ -36,7 +36,7 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–6、8–14 已落地。Step 7 智能填充仍缺 CAF 源码。 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–6、8–15 已落地。Step 7 智能填充仍缺 CAF 源码。 |
 
 ## 一览
 

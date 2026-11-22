@@ -1,4 +1,4 @@
-import { rectIsEmpty, type Rect } from '../lib/geometry';
+import { rectIsEmpty, type Point, type Rect } from '../lib/geometry';
 
 export type SelectionMode = 'replace' | 'add' | 'subtract' | 'intersect';
 
@@ -45,6 +45,12 @@ export class Selection {
     for (let y = y0; y < y1; y++) mask.fill(255, y * docW + x0, y * docW + x1);
     const bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
     return new Selection(docW, docH, mask, bounds, true);
+  }
+
+  /** 闭合多边形（偶数-奇数填充），像素中心在内部则为选中。少于 3 个点视为空。 */
+  static fromPolygon(docW: number, docH: number, points: readonly Point[]): Selection {
+    if (points.length < 3) return Selection.empty(docW, docH);
+    return Selection.fromMask(docW, docH, fillPolygonMask(docW, docH, points));
   }
 
   static fromMask(docW: number, docH: number, mask: Uint8Array): Selection {
@@ -179,6 +185,34 @@ export function normalizeRect(rect: Rect): Rect {
   const x = rect.width < 0 ? rect.x + rect.width : rect.x;
   const y = rect.height < 0 ? rect.y + rect.height : rect.y;
   return { x, y, width: Math.abs(rect.width), height: Math.abs(rect.height) };
+}
+
+function fillPolygonMask(docW: number, docH: number, points: readonly Point[]): Uint8Array {
+  const mask = new Uint8Array(docW * docH);
+  const n = points.length;
+  for (let y = 0; y < docH; y++) {
+    const sy = y + 0.5;
+    const xs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = points[i]!;
+      const b = points[(i + 1) % n]!;
+      if (a.y === b.y) continue;
+      const aAbove = a.y > sy;
+      const bAbove = b.y > sy;
+      if (aAbove === bAbove) continue;
+      const t = (sy - a.y) / (b.y - a.y);
+      xs.push(a.x + t * (b.x - a.x));
+    }
+    if (xs.length < 2) continue;
+    xs.sort((p, q) => p - q);
+    const row = y * docW;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const start = Math.max(0, Math.ceil(xs[k]! - 0.5));
+      const end = Math.min(docW, Math.ceil(xs[k + 1]! - 0.5));
+      if (end > start) mask.fill(255, row + start, row + end);
+    }
+  }
+  return mask;
 }
 
 function measureMask(

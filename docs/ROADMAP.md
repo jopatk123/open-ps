@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 14 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 15 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -179,7 +179,8 @@
 
 ## Step 15 — 钢笔 v1
 
-- **范围**：直线锚点、闭合、`Backspace` 删点、`Enter`/`Ctrl+Enter` 转选区、`Esc` 放弃；数据结构预留贝塞尔控制柄字段。
+- **状态**：已落地（本步）。Step 7 仍缺仓库外 CAF 源码。
+- **范围**：直线锚点、闭合、`Backspace` 删点、`Enter`/`Ctrl+Enter` 转选区（修饰键合并选区）、`Esc` 放弃；选项栏「建立选区」；数据结构预留贝塞尔控制柄字段。
 - **不做**：贝塞尔曲线、路径面板。
 - **验收**：路径转选区与选区模式组合正确。
 

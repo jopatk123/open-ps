@@ -105,6 +105,35 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await expect(layers.getByRole('option')).toHaveText(['背景']);
 });
 
+test('钢笔折线可转为选区', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('button', { name: '钢笔工具 (P)' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const makeSel = page.getByRole('button', { name: '建立选区' });
+  await expect(makeSel).toBeDisabled();
+  const canvas = page.getByLabel('画布');
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.click(x, y);
+  await page.mouse.click(x + 90, y);
+  await page.mouse.click(x, y + 90);
+  await expect(makeSel).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(makeSel).toBeDisabled();
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '智能填充' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});
+
 test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

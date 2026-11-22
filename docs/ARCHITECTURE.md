@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 14 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 15 实现同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -393,7 +393,7 @@ interface ToolContext {
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
 | 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。 |
 | 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 设前景色。不入历史。 |
-| 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` → `Selection.fromPolygon`（离屏 canvas `fill()` 后读 alpha 转 mask）→ `combine`。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
+| 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面。新建使用 `AddLayerCommand`，再编辑使用 `ReplaceSurfaceCommand`，记录修改前后的像素、位置和文字信息。 |

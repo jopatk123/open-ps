@@ -77,6 +77,24 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       return;
     }
 
+    const ctrlEnter = enter && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (ctrlEnter && deps.handleToolKey?.(e)) {
+      e.preventDefault();
+      return;
+    }
+
+    if (
+      e.code === 'Backspace' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      deps.handleToolKey?.(e)
+    ) {
+      e.preventDefault();
+      return;
+    }
+
     for (const c of deps.commands) {
       if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
       e.preventDefault();

@@ -184,6 +184,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     toolManager: markRaw(new ToolManager()),
     hoverScreen: null as Point | null,
     toolSession: false,
+    penCanSelect: false,
     transformSession: false,
     textEditor: null as TextEditorSession | null,
     filterSession: null as FilterSession | null,
@@ -680,6 +681,8 @@ export const useWorkspaceStore = defineStore('workspace', {
         setToolSession: (active) => {
           if (this.toolSession !== active) this.toolSession = active;
           if (!active && this.transformSession) this.transformSession = false;
+          const ready = active && (this.toolManager.penTool()?.canCommit() ?? false);
+          if (this.penCanSelect !== ready) this.penCanSelect = ready;
         },
         setTextEditor: (session) => {
           this.textEditor = session;

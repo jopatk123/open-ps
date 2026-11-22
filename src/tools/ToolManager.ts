@@ -6,6 +6,7 @@ import { FillTool } from './fill/FillTool';
 import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
 import { MoveTool } from './move/MoveTool';
+import { PenTool } from './pen/PenTool';
 import { TextTool } from './text/TextTool';
 import { FreeTransformMode } from './transform/FreeTransformMode';
 import type { Tool, ToolContext, ToolId, ToolPointerEvent } from './Tool';
@@ -46,6 +47,7 @@ export class ToolManager {
         if (id === 'crop') return [id, new CropTool()];
         if (id === 'text') return [id, new TextTool()];
         if (id === 'clone') return [id, new CloneTool()];
+        if (id === 'pen') return [id, new PenTool()];
         return [id, new IdleTool(id)];
       }),
     );
@@ -183,7 +185,9 @@ export class ToolManager {
       return handled;
     }
     const handled = this.#active.keyDown?.(e, ctx) ?? false;
-    if (handled && this.#active instanceof CropTool) this.#dropPointer();
+    if (handled && (this.#active instanceof CropTool || this.#active instanceof PenTool)) {
+      this.#dropPointer();
+    }
     return handled;
   }
 
@@ -226,6 +230,11 @@ export class ToolManager {
   textTool(): TextTool | undefined {
     const tool = this.#tools.get('text');
     return tool instanceof TextTool ? tool : undefined;
+  }
+
+  penTool(): PenTool | undefined {
+    const tool = this.#tools.get('pen');
+    return tool instanceof PenTool ? tool : undefined;
   }
 
   #dropPointer(): void {

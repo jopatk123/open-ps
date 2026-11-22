@@ -188,7 +188,15 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
     <!-- 钢笔工具 P -->
     <template v-else-if="tool.id === 'pen'">
       <span class="hint">{{ S.options.penHint }}</span>
-      <button type="button" class="ps-btn" disabled>{{ S.options.makeSelection }}</button>
+      <button
+        type="button"
+        class="ps-btn"
+        data-pen="make-selection"
+        :disabled="!workspace.penCanSelect"
+        @click="workspace.commitToolSession()"
+      >
+        {{ S.options.makeSelection }}
+      </button>
     </template>
 
     <!-- 仿制工具 S -->
