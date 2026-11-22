@@ -1,5 +1,5 @@
 import { aabbOf, integerTranslation, type TransformBox } from '../../lib/affine';
-import { unionRect, type Rect } from '../../lib/geometry';
+import { intersectRect, unionRect, type Rect } from '../../lib/geometry';
 import { CompositeCommand, type Command } from '../history/Command';
 import { PixelPatchCommand } from '../history/commands/PixelPatchCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
@@ -10,7 +10,7 @@ import type { Selection } from '../Selection';
 import { createSurface, drawOnto, readPixels, writePixels, type PixelBlock } from '../surface';
 import { stampAffine, warpSelection } from './affineSample';
 import { assertLayerSurfaceSize } from './canvasGeometry';
-import { cloneBlock, eraseSprite, layerRect, moveUnionRect, stampSprite } from './floatPixels';
+import { cloneBlock, eraseSprite, layerRect, stampSprite } from './floatPixels';
 
 export function liveTransformRect(sourceRect: Rect, box: TransformBox): Rect {
   return unionRect(sourceRect, aabbOf(box));
@@ -18,24 +18,42 @@ export function liveTransformRect(sourceRect: Rect, box: TransformBox): Rect {
 
 export function freeTransformCommand(opts: {
   layer: Layer;
-  source: PixelBlock;
+  source: PixelBlock | null;
   sourceRect: Rect;
   box: TransformBox;
   selection: Selection | null;
   label: string;
 }): Command | null {
   const shift = integerTranslation(opts.box, opts.sourceRect);
-  const selection = opts.selection;
-  if (shift) {
-    if (shift.x === 0 && shift.y === 0) return null;
-    return selection
-      ? translateSelection({ ...opts, selection }, shift)
-      : translateLayer(opts.layer, shift, opts.label);
+  if (shift?.x === 0 && shift.y === 0) return null;
+  const { selection, source, layer, label } = opts;
+  if (!selection) {
+    if (shift) return translateLayer(layer, shift, label);
+    return source ? resampleLayer({ ...opts, source }) : null;
   }
-  return selection ? resampleSelection({ ...opts, selection }) : resampleLayer(opts);
+  const mask = new SetSelectionCommand({
+    before: selection,
+    after: shift
+      ? selection.translate(shift.x, shift.y)
+      : warpSelection(selection, opts.sourceRect, opts.box),
+    label,
+  });
+  if (!source) return mask;
+  const pixels = shift
+    ? translateSelectionPixels({ ...opts, source }, shift)
+    : resampleSelection({ ...opts, source });
+  return new CompositeCommand(label, [pixels, mask]);
 }
 
 function translateLayer(layer: Layer, offset: { x: number; y: number }, label: string): Command {
+  if (layer.isText) {
+    return new ReplaceSurfaceCommand({
+      layerId: layer.id,
+      before: snapshotSurface(layer),
+      after: { surface: layer.surface, x: layer.x + offset.x, y: layer.y + offset.y },
+      label,
+    });
+  }
   const before = snapshotLayerProps(layer);
   return new SetLayerPropsCommand({
     layerId: layer.id,
@@ -45,53 +63,43 @@ function translateLayer(layer: Layer, offset: { x: number; y: number }, label: s
   });
 }
 
-function translateSelection(
+function translateSelectionPixels(
   opts: {
     layer: Layer;
     source: PixelBlock;
     sourceRect: Rect;
-    selection: Selection;
+    box: TransformBox;
     label: string;
   },
   offset: { x: number; y: number },
-): Command | null {
+): Command {
   const dest = {
     ...opts.sourceRect,
     x: opts.sourceRect.x + offset.x,
     y: opts.sourceRect.y + offset.y,
   };
-  const union = moveUnionRect(opts.layer, opts.sourceRect, dest);
-  const parts: Command[] = [];
-  if (union) {
-    const local = {
-      x: union.x - opts.layer.x,
-      y: union.y - opts.layer.y,
-      width: union.width,
-      height: union.height,
-    };
-    const before = readPixels(opts.layer.surface, local);
-    const after = cloneBlock(before);
-    eraseSprite(after, union, opts.source, opts.sourceRect);
-    stampSprite(after, union, opts.source, dest);
-    parts.push(
-      new PixelPatchCommand({
-        layerId: opts.layer.id,
-        rect: union,
-        before,
-        after,
-        label: opts.label,
-      }),
-    );
+  const bounds = layerRect(opts.layer);
+  const inside = intersectRect(bounds, dest);
+  if (!inside || inside.width !== dest.width || inside.height !== dest.height) {
+    return resampleSelection(opts);
   }
-  const next = opts.selection.translate(offset.x, offset.y);
-  parts.push(
-    new SetSelectionCommand({
-      before: opts.selection,
-      after: next.isEmpty() ? null : next,
-      label: opts.label,
-    }),
-  );
-  return new CompositeCommand(opts.label, parts);
+  const union = unionRect(intersectRect(bounds, opts.sourceRect), inside);
+  const before = readPixels(opts.layer.surface, {
+    ...union,
+    x: union.x - bounds.x,
+    y: union.y - bounds.y,
+  });
+  const after = cloneBlock(before);
+  eraseSprite(after, union, opts.source, opts.sourceRect);
+  stampSprite(after, union, opts.source, dest);
+  return new PixelPatchCommand({
+    layerId: opts.layer.id,
+    rect: union,
+    before,
+    after,
+    label: opts.label,
+    text: opts.layer.text,
+  });
 }
 
 function resampleLayer(opts: {
@@ -122,7 +130,6 @@ function resampleSelection(opts: {
   source: PixelBlock;
   sourceRect: Rect;
   box: TransformBox;
-  selection: Selection;
   label: string;
 }): Command {
   const aabb = aabbOf(opts.box);
@@ -136,18 +143,10 @@ function resampleSelection(opts: {
   eraseSprite(pixels, union, opts.source, opts.sourceRect);
   stampAffine(pixels, union, opts.source, opts.sourceRect, opts.box);
   writePixels(surface, pixels, 0, 0);
-  const next = warpSelection(opts.selection, opts.sourceRect, opts.box);
-  return new CompositeCommand(opts.label, [
-    new ReplaceSurfaceCommand({
-      layerId: opts.layer.id,
-      before: snapshotSurface(opts.layer),
-      after: { surface, x: union.x, y: union.y },
-      label: opts.label,
-    }),
-    new SetSelectionCommand({
-      before: opts.selection,
-      after: next.isEmpty() ? null : next,
-      label: opts.label,
-    }),
-  ]);
+  return new ReplaceSurfaceCommand({
+    layerId: opts.layer.id,
+    before: snapshotSurface(opts.layer),
+    after: { surface, x: union.x, y: union.y },
+    label: opts.label,
+  });
 }

@@ -1,4 +1,4 @@
-import { roundOutRect, type Point, type Rect } from './geometry';
+import type { Point, Rect } from './geometry';
 
 export type ScaleHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 export type TransformHit = ScaleHandle | 'move' | 'rotate';
@@ -74,7 +74,19 @@ export function aabbOf(box: TransformBox): Rect {
     if (p.x > maxX) maxX = p.x;
     if (p.y > maxY) maxY = p.y;
   }
-  return roundOutRect({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
+  const x = Math.floor(snapPixelEdge(minX));
+  const y = Math.floor(snapPixelEdge(minY));
+  return {
+    x,
+    y,
+    width: Math.ceil(snapPixelEdge(maxX)) - x,
+    height: Math.ceil(snapPixelEdge(maxY)) - y,
+  };
+}
+
+function snapPixelEdge(value: number): number {
+  const integer = Math.round(value);
+  return Math.abs(value - integer) < 1e-8 ? integer : value;
 }
 
 export function containsLocal(box: TransformBox, point: Point): boolean {
@@ -120,7 +132,7 @@ export function applyScale(
           width: h.x !== 0 ? local.x / h.x : start.width,
           height: h.y !== 0 ? local.y / h.y : start.height,
         };
-    return { ...start, width: keepMin(sized.width), height: keepMin(sized.height) };
+    return { ...start, ...clampSize(sized.width, sized.height, opts.shift ? opts.aspect : 1) };
   }
 
   const a = { x: -h.x, y: -h.y };
@@ -135,8 +147,7 @@ export function applyScale(
     width = locked.width;
     height = locked.height;
   }
-  width = keepMin(width);
-  height = keepMin(height);
+  ({ width, height } = clampSize(width, height, opts.shift ? opts.aspect : 1));
   const offset = rotateVec(a.x * width, a.y * height, start.rotation);
   return { ...start, width, height, cx: anchor.x - offset.x, cy: anchor.y - offset.y };
 }
@@ -171,10 +182,10 @@ function lockAspectCenter(
   }
   if (h.x !== 0) {
     const width = local.x / h.x;
-    return { width, height: start.height * (width / start.width) };
+    return { width, height: (width / aspect) * Math.sign(start.height / start.width) };
   }
   const height = local.y / h.y;
-  return { width: start.width * (height / start.height), height };
+  return { width: height * aspect * Math.sign(start.width / start.height), height };
 }
 
 function lockAspectAnchor(
@@ -194,13 +205,16 @@ function lockAspectAnchor(
     const t = (v.x * diagX + v.y * diagY) / (diagX * diagX + diagY * diagY);
     return { width: t * diagX, height: t * diagY };
   }
-  if (spanX !== 0) return { width, height: start.height * (width / start.width) };
-  return { width: start.width * (height / start.height), height };
+  if (spanX !== 0)
+    return { width, height: (width / aspect) * Math.sign(start.height / start.width) };
+  return { width: height * aspect * Math.sign(start.width / start.height), height };
 }
 
-function keepMin(n: number): number {
-  if (Math.abs(n) >= 1) return n;
-  return n < 0 ? -1 : 1;
+function clampSize(width: number, height: number, aspect: number) {
+  return {
+    width: Math.max(1, aspect, Math.abs(width)) * (width < 0 ? -1 : 1),
+    height: Math.max(1, 1 / aspect, Math.abs(height)) * (height < 0 ? -1 : 1),
+  };
 }
 
 function rotateVec(x: number, y: number, rot: number): Point {

@@ -368,6 +368,11 @@ export const useWorkspaceStore = defineStore('workspace', {
       const view = markRaw(new DocumentView(doc));
       this.views.set(doc.id, view);
       const refresh = () => {
+        if (this.transformSession && this.activeDocumentId === doc.id) {
+          const ctx = this.makeToolContext();
+          if (ctx) this.toolManager.cancelStaleTransform(ctx);
+          this.refreshCursor();
+        }
         view.syncDocumentSize(doc.width, doc.height);
         this.replaceSummary(doc.id);
         this.viewEpoch += 1;
@@ -767,7 +772,11 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     syncTool() {
-      this.toolManager.setActive(useShellStore().activeToolId, this.makeToolContext());
+      const shell = useShellStore();
+      this.toolManager.setActive(shell.activeToolId, this.makeToolContext());
+      if (shell.activeToolId !== this.toolManager.activeId) {
+        shell.setTool(this.toolManager.activeId);
+      }
     },
 
     releaseHand() {
@@ -946,6 +955,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     beginFreeTransform() {
       this.commitLayerOpacity();
       this.cancelFilter();
+      this.syncTool();
+      const ctx = this.makeToolContext();
+      if (!ctx || !this.toolManager.prepareTransform(ctx)) return;
       const run = () => {
         const ctx = this.makeToolContext();
         if (!ctx) return;
@@ -954,7 +966,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         this.bumpView();
         this.refreshCursor();
       };
-      if (!this.ensureRasterized(run)) return;
+      if (!this.confirmRasterization(run, false)) return;
       run();
     },
 

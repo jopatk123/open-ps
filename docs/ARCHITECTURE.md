@@ -310,7 +310,7 @@ overlay canvas（叠在上面，同尺寸）
 - **合成缓存**：每个文档一张文档尺寸的 `OffscreenCanvas`。`Compositor` 订阅 `pixels`/`structure` 事件，累积脏矩形，在下一帧只重合成脏区：清空脏区 → 从下到上 `drawImage(layer.surface)`（`globalAlpha = opacity`，跳过隐藏层）→ 叠加正在进行的笔触缓冲（见 §8.3）。
 - **按需渲染**：没有常驻循环。任何变化调用 `requestRender()`，用 `requestAnimationFrame` 合并到一帧；蚂蚁线动画是唯一的定时刷新，且只重画 overlay。
 - 平移/缩放只重画 ①–③ 的屏幕投影，不触碰合成缓存，保证手感。
-- 自由变换预览：合成时对目标图层改用 `setTransform` 绘制，不修改像素，直到提交。
+- 自由变换预览：在合成区域内对目标图层进行预乘 Alpha 的双线性采样，提交前保留原图层。
 - 文档预览、导出与图层合并共用 `compositeLayers`。导出合成画布范围，合并保留结果图层在画布外的内容。
 
 ## 7. 命令注册表与键盘（`src/app/commands/`、`src/app/keyboard.ts`）
@@ -397,7 +397,7 @@ interface ToolContext {
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面。新建使用 `AddLayerCommand`，再编辑使用 `ReplaceSurfaceCommand`，记录修改前后的像素、位置和文字信息。 |
-| 自由变换 | `transform/` 维护仿射矩阵（平移、等比/非等比缩放、旋转），overlay 画 8 手柄 + 旋转区；预览用 `setTransform`；提交时以 `imageSmoothingQuality = 'high'` 一次性重采样到新表面 → `ReplaceSurfaceCommand`。有选区时与移动工具一样先抬起像素。 |
+| 自由变换 | `transform/` 维护变换框，overlay 绘制 8 个手柄。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
 大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
 

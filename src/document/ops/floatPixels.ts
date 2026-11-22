@@ -19,16 +19,18 @@ function cloneBlock(block: PixelBlock): PixelBlock {
 export function extractSelectionSprite(
   layer: Layer,
   selection: Selection,
+  bounds?: Rect,
 ): { rect: Rect; pixels: PixelBlock } | null {
   const hit = intersectRect(selection.bounds, layerRect(layer));
   if (!hit) return null;
-  const local = { x: hit.x - layer.x, y: hit.y - layer.y, width: hit.width, height: hit.height };
+  const rect = bounds ?? hit;
+  const local = { ...rect, x: rect.x - layer.x, y: rect.y - layer.y };
   const pixels = readPixels(layer.surface, local);
   let any = false;
-  for (let y = 0; y < hit.height; y++) {
-    for (let x = 0; x < hit.width; x++) {
-      const i = (y * hit.width + x) * 4;
-      if (!selection.contains(hit.x + x, hit.y + y)) {
+  for (let y = 0; y < rect.height; y++) {
+    for (let x = 0; x < rect.width; x++) {
+      const i = (y * rect.width + x) * 4;
+      if (!selection.contains(rect.x + x, rect.y + y)) {
         pixels.data[i] = 0;
         pixels.data[i + 1] = 0;
         pixels.data[i + 2] = 0;
@@ -39,7 +41,7 @@ export function extractSelectionSprite(
     }
   }
   if (!any) return null;
-  return { rect: hit, pixels };
+  return { rect, pixels };
 }
 
 export function stampSprite(

@@ -63,8 +63,8 @@ export class ToolManager {
   setActive(id: ToolId, ctx: ToolContext | null): void {
     if (this.#active.id === id) return;
     if (this.#transform && ctx) {
-      this.#transform.commit(ctx);
-      if (this.#transform.closed) this.#transform = null;
+      this.commitMode(ctx);
+      if (this.#transform) return;
     }
     this.#dropPointer();
     if (ctx) this.#active.deactivate?.(ctx);
@@ -72,11 +72,20 @@ export class ToolManager {
     if (ctx) this.#active.activate?.(ctx);
   }
 
+  prepareTransform(ctx: ToolContext): boolean {
+    if (this.#transform) return false;
+    const text = this.textTool();
+    if (text?.editing()) {
+      text.commit(ctx);
+      if (text.editing()) return false;
+    }
+    this.#dropPointer();
+    this.#active.deactivate?.(ctx);
+    return true;
+  }
+
   beginTransform(ctx: ToolContext): boolean {
     if (this.#transform) return true;
-    this.#dropPointer();
-    if (this.#active.id === 'crop') this.#active.cancelSession?.(ctx);
-    else this.#active.commitSession?.(ctx);
     const mode = FreeTransformMode.start(ctx);
     if (!mode) return false;
     this.#transform = mode;
@@ -84,6 +93,10 @@ export class ToolManager {
     ctx.requestOverlay();
     ctx.requestRender();
     return true;
+  }
+
+  cancelStaleTransform(ctx: ToolContext): void {
+    if (this.#transform && !this.#transform.isCurrent(ctx.doc)) this.cancelMode(ctx);
   }
 
   cursor(ctx: ToolContext): string {
@@ -108,6 +121,7 @@ export class ToolManager {
     }
     if (this.#transform) {
       this.#transform.pointerDown(e, ctx);
+      if (!this.#transform.busy()) return false;
       this.#pointerId = pointerId;
       return true;
     }
@@ -165,11 +179,11 @@ export class ToolManager {
     if (this.#transform) {
       const handled = this.#transform.keyDown(e, ctx);
       if (this.#transform.closed) this.#transform = null;
-      if (handled) this.#endCropGesture();
+      if (handled) this.#dropPointer();
       return handled;
     }
     const handled = this.#active.keyDown?.(e, ctx) ?? false;
-    if (handled && this.#active instanceof CropTool) this.#endCropGesture();
+    if (handled && this.#active instanceof CropTool) this.#dropPointer();
     return handled;
   }
 
@@ -191,31 +205,27 @@ export class ToolManager {
     if (this.#transform) {
       this.#transform.commit(ctx);
       if (this.#transform.closed) this.#transform = null;
-      this.#endCropGesture();
+      this.#dropPointer();
       return;
     }
     this.#active.commitSession?.(ctx);
-    this.#endCropGesture();
+    this.#dropPointer();
   }
 
   cancelMode(ctx: ToolContext): void {
     if (this.#transform) {
       this.#transform.cancel(ctx);
       this.#transform = null;
-      this.#endCropGesture();
+      this.#dropPointer();
       return;
     }
     this.#active.cancelSession?.(ctx);
-    this.#endCropGesture();
+    this.#dropPointer();
   }
 
   textTool(): TextTool | undefined {
     const tool = this.#tools.get('text');
     return tool instanceof TextTool ? tool : undefined;
-  }
-
-  #endCropGesture(): void {
-    this.#dropPointer();
   }
 
   #dropPointer(): void {

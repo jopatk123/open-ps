@@ -36,6 +36,29 @@ describe('自由变换仿射框', () => {
     expect(snapRotation((14 * Math.PI) / 180)).toBeCloseTo(Math.PI / 12);
   });
 
+  it('直角旋转后的对齐边缘不产生多余像素', () => {
+    const start = boxFromRect({ x: 0, y: 0, width: 32, height: 8 });
+    expect(aabbOf({ ...start, rotation: Math.PI / 2 })).toEqual({
+      x: 12,
+      y: -12,
+      width: 8,
+      height: 32,
+    });
+  });
+
+  it.each([false, true])('Shift 单边缩放使用原始宽高比，Alt=%s', (alt) => {
+    const start = { ...box, width: 8, height: 2 };
+    const options = { alt, shift: true, aspect: 1 };
+    const next = applyScale(start, 'e', { x: 9, y: 2 }, options);
+    expect(next.width).toBe(next.height);
+  });
+
+  it('Shift 缩到最小时保持非正方形的宽高比', () => {
+    const start = boxFromRect({ x: 0, y: 0, width: 8, height: 2 });
+    const next = applyScale(start, 'se', { x: 0, y: 0 }, { alt: false, shift: true, aspect: 4 });
+    expect([next.width, next.height]).toEqual([4, 1]);
+  });
+
   it('仅整数平移时不需要重采样', () => {
     expect(integerTranslation({ ...box, cx: 4, cy: 5 }, src)).toEqual({ x: 2, y: 3 });
     expect(integerTranslation({ ...box, width: 5 }, src)).toBeNull();

@@ -64,7 +64,7 @@ export type LivePaint =
       type: 'transform';
       layerId: LayerId;
       rect: Rect;
-      source: PixelBlock;
+      source: PixelBlock | null;
       sourceRect: Rect;
       box: TransformBox;
       erase: boolean;
@@ -151,6 +151,10 @@ function drawTransform(
   bounds: Rect,
   live: Extract<LivePaint, { type: 'transform' }>,
 ): void {
+  if (!live.source) {
+    drawLayer(dest, layer, clip, bounds);
+    return;
+  }
   const hit = intersectRect(roundOutRect(live.rect), clip);
   if (!hit) return;
   const block: PixelBlock = {

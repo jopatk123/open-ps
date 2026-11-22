@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LivePaint } from '../../src/document/ops/compositeLayers';
 import { Compositor } from '../../src/canvas/Compositor';
 import { createDocument } from '../../src/document/createDocument';
+import { Layer } from '../../src/document/Layer';
 import { freeTransformCommand } from '../../src/document/ops/transform';
 import { Selection } from '../../src/document/Selection';
 import { readPixels, writePixels } from '../../src/document/surface';
@@ -122,6 +123,82 @@ describe('自由变换提交', () => {
 });
 
 describe('自由变换模式', () => {
+  it('跨出图层边界的选区平移与预览一致，并可撤销重做', () => {
+    const d = solidDoc(64, 64);
+    const layer = d.activeLayer!;
+    layer.surface = new Layer({
+      name: '局部图层',
+      width: 16,
+      height: 16,
+      fill: RGBA_WHITE,
+    }).surface;
+    layer.x = 8;
+    layer.y = 8;
+    const selection = Selection.fromRect(64, 64, { x: 4, y: 8, width: 16, height: 16 });
+    d.setSelection(selection);
+    const manager = new ToolManager();
+    const compositor = new Compositor(d);
+    let live: LivePaint | null = null;
+    const ctx = toolContext(d, {
+      setLivePaint: (paint) => {
+        live = paint;
+      },
+    });
+    ctx.viewport.setZoomPercent(100);
+    manager.beginTransform(ctx);
+    const at = (x: number, y: number) => pointer(x, y, { screen: ctx.viewport.toScreen({ x, y }) });
+    expect(manager.cursor({ ...ctx, hover: { x: 12, y: 16 } })).toBe('move');
+    expect(manager.pointerDown(1, at(12, 16), ctx)).toBe(true);
+    manager.pointerUp(1, at(32, 16), ctx);
+    const preview = compositor.compositeLive(live!)!;
+    const previewPixels = readPixels(preview.surface, { ...preview.rect, x: 0, y: 0 }).data;
+    manager.commitMode(ctx);
+    expect(readPixels(compositor.composite(), preview.rect).data).toEqual(previewPixels);
+    expect(d.selection?.bounds).toEqual({ ...selection.bounds, x: 24 });
+    expect(layer.x + layer.surface.width).toBe(40);
+    d.undo();
+    expect(layer.surface.width).toBe(16);
+    expect(d.selection).toBe(selection);
+    d.redo();
+    expect(readPixels(compositor.composite(), preview.rect).data).toEqual(previewPixels);
+    compositor.dispose();
+  });
+
+  it('在手柄边缘点按时保持原尺寸和历史', () => {
+    const d = solidDoc(32, 32);
+    const manager = new ToolManager();
+    const ctx = toolContext(d);
+    ctx.viewport.setZoomPercent(100);
+    manager.beginTransform(ctx);
+    const hit = { x: 30, y: 30 };
+    const event = pointer(hit.x, hit.y, { screen: ctx.viewport.toScreen(hit) });
+    expect(manager.cursor({ ...ctx, hover: hit })).toBe('nwse-resize');
+    expect(manager.pointerDown(1, event, ctx)).toBe(true);
+    manager.pointerUp(1, event, ctx);
+    manager.commitMode(ctx);
+    expect(d.activeLayer?.surface.width).toBe(32);
+    expect(d.history.undoCount).toBe(0);
+  });
+
+  it('启动变换时清除当前未完成的移动手势', () => {
+    const d = solidDoc(32, 32);
+    const manager = new ToolManager();
+    let live: LivePaint | null = null;
+    const ctx = toolContext(d, {
+      setLivePaint: (paint) => {
+        live = paint;
+      },
+    });
+    manager.pointerDown(1, pointer(16, 16), ctx);
+    manager.pointerMove(1, pointer(20, 16), ctx);
+    expect(live).not.toBeNull();
+    expect(manager.prepareTransform(ctx)).toBe(true);
+    expect(live).toBeNull();
+    expect(manager.beginTransform(ctx)).toBe(true);
+    manager.cancelMode(ctx);
+    expect(manager.pointerDown(2, pointer(16, 16), ctx)).toBe(true);
+  });
+
   it('Esc 取消不改图层，Enter 提交对角缩放', () => {
     const d = solidDoc(32, 32);
     const layer = d.activeLayer!;

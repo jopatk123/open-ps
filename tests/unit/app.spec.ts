@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
 import App from '../../src/app/App.vue';
+import { useWorkspaceStore } from '../../src/app/stores/workspace';
 
 let wrapper: VueWrapper;
 
@@ -83,6 +84,18 @@ describe('菜单栏', () => {
     expect(wrapper.find('.toast').exists()).toBe(false);
     await key('Escape');
     expect(wrapper.find('.options-bar').attributes('data-transform-session')).toBe('0');
+  });
+
+  it('切换图层后立即关闭旧图层的自由变换', async () => {
+    await createDocumentViaDialog();
+    const workspace = useWorkspaceStore();
+    const background = workspace.activeDocument()!.activeLayerId;
+    workspace.createLayer();
+    await key('KeyT', { ctrlKey: true, altKey: true });
+    expect(workspace.transformSession).toBe(true);
+    workspace.selectLayer(background);
+    expect(workspace.transformSession).toBe(false);
+    expect(workspace.activeView()?.livePaint).toBeNull();
   });
 
   it('文件 › 新建… 打开对话框', async () => {

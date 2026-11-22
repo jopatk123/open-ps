@@ -139,6 +139,57 @@ test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => 
   ).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('文字自由变换可取消，提交后一步撤销可恢复文字图层', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2);
+  const options = page.locator('.options-bar');
+  const editor = page.getByLabel('文字编辑');
+  const edit = page.getByRole('menuitem', { name: '编辑', exact: true });
+  const layerMenu = page.getByRole('menuitem', { name: '图层', exact: true });
+  const rasterize = page.getByRole('menuitem', { name: '栅格化', exact: true });
+
+  async function beginTransform() {
+    await edit.click();
+    await page.getByRole('menuitem', { name: /^自由变换/ }).click();
+    await page
+      .getByRole('dialog', { name: '栅格化' })
+      .getByRole('button', { name: '确定' })
+      .click();
+    await expect(options).toHaveAttribute('data-transform-session', '1');
+  }
+
+  await page.keyboard.press('t');
+  await page.mouse.click(x, y);
+  await editor.fill('Transform');
+  await beginTransform();
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveAttribute('data-transform-session', '0');
+  await layerMenu.click();
+  await expect(rasterize).toBeEnabled();
+  await page.keyboard.press('Escape');
+
+  await beginTransform();
+  await page.mouse.move(x + 16, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y + 8);
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  await expect(options).toHaveAttribute('data-transform-session', '0');
+  await layerMenu.click();
+  await expect(rasterize).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await edit.click();
+  await page.getByRole('menuitem', { name: '撤销 自由变换' }).click();
+  await layerMenu.click();
+  await expect(rasterize).toBeEnabled();
+});
+
 test('文字栅格化确认后，画笔和选区拖动可以继续操作', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
