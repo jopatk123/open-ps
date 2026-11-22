@@ -68,6 +68,20 @@ export const COMMANDS: readonly AppCommand[] = [
     comingSoon,
     hasSelection,
   ),
+  {
+    id: 'edit.clear',
+    label: S.commands['edit.clear'],
+    shortcuts: [{ code: 'Delete' }, { code: 'Backspace' }],
+    run: (ctx) => ctx.clearSelectedPixels(),
+    enabled: hasSelection,
+  },
+  {
+    id: 'edit.fillForeground',
+    label: S.commands['edit.fillForeground'],
+    shortcuts: [{ code: 'Backspace', alt: true }],
+    run: (ctx) => ctx.fillForeground(),
+    enabled: hasDoc,
+  },
   cmd(
     'edit.freeTransform',
     { menu: 'edit', order: 40, separatorBefore: true },
@@ -141,7 +155,7 @@ export const COMMANDS: readonly AppCommand[] = [
     'select.deselect',
     { menu: 'select', order: 10 },
     [{ code: 'KeyD', ctrl: true }],
-    comingSoon,
+    (ctx) => ctx.deselect(),
     hasSelection,
   ),
   cmd(
@@ -151,14 +165,14 @@ export const COMMANDS: readonly AppCommand[] = [
       { code: 'KeyI', ctrl: true, shift: true },
       { code: 'F7', shift: true },
     ],
-    comingSoon,
+    (ctx) => ctx.invertSelection(),
     hasSelection,
   ),
   cmd(
     'select.modify',
     { menu: 'select', order: 30, separatorBefore: true },
     [],
-    comingSoon,
+    (ctx) => ctx.openDialog('modifySelection'),
     hasSelection,
   ),
 

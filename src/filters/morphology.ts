@@ -1,0 +1,52 @@
+import { Selection } from '../document/Selection';
+
+/**
+ * 选区扩展/缩小（曼哈顿距离）。主线程实现；Step 11 可迁入 Worker。
+ */
+export function morphSelection(
+  selection: Selection,
+  op: 'expand' | 'contract',
+  px: number,
+): Selection {
+  const r = Math.max(0, Math.round(px));
+  if (r === 0 || selection.isEmpty()) return selection;
+  const dist = manhattanDistance(selection, op === 'expand' ? 255 : 0);
+  const { width: w, height: h } = selection;
+  const out = new Uint8Array(w * h);
+  if (op === 'expand') {
+    for (let i = 0; i < out.length; i++) out[i] = dist[i]! <= r ? 255 : 0;
+  } else {
+    for (let i = 0; i < out.length; i++) out[i] = dist[i]! > r ? 255 : 0;
+  }
+  return Selection.fromMask(w, h, out);
+}
+
+/** 到目标值像素的曼哈顿距离；目标像素为 0。未找到则为 w+h。 */
+function manhattanDistance(selection: Selection, target: number): Int32Array {
+  const { width: w, height: h, mask } = selection;
+  const inf = w + h + 1;
+  const dist = new Int32Array(w * h);
+  dist.fill(inf);
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === target) dist[i] = 0;
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let d = dist[i]!;
+      if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
+      if (y > 0) d = Math.min(d, dist[i - w]! + 1);
+      dist[i] = d;
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      let d = dist[i]!;
+      if (x + 1 < w) d = Math.min(d, dist[i + 1]! + 1);
+      if (y + 1 < h) d = Math.min(d, dist[i + w]! + 1);
+      dist[i] = d;
+    }
+  }
+  return dist;
+}

@@ -120,6 +120,53 @@ export default defineConfig(
     },
   },
   {
+    files: ['src/tools/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vue', message: 'tools/ 不得依赖 Vue。' },
+            { name: 'pinia', message: 'tools/ 不得依赖 Pinia。' },
+          ],
+          patterns: [
+            {
+              group: ['**/app/**', '**/ui/**', '**/export/**', '**/caf/**'],
+              message: '依赖方向：tools 只能依赖 canvas、document、filters 与 lib。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/filters/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vue', message: 'filters/ 不得依赖 Vue。' },
+            { name: 'pinia', message: 'filters/ 不得依赖 Pinia。' },
+          ],
+          patterns: [
+            {
+              group: [
+                '**/app/**',
+                '**/ui/**',
+                '**/tools/**',
+                '**/canvas/**',
+                '**/export/**',
+                '**/caf/**',
+              ],
+              message: '依赖方向：filters 只能依赖 document 与 lib。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/export/**/*.ts'],
     rules: {
       'no-restricted-imports': [

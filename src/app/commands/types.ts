@@ -11,7 +11,7 @@ export interface Shortcut {
   alt?: boolean;
 }
 
-export type DialogId = 'new' | 'open' | 'export' | 'colorPicker';
+export type DialogId = 'new' | 'open' | 'export' | 'colorPicker' | 'modifySelection';
 
 /** 命令执行与可用性判断所需的上下文。 */
 export interface AppContext {
@@ -38,6 +38,10 @@ export interface AppContext {
   zoomOut(): void;
   fitToWindow(): void;
   actualPixels(): void;
+  deselect(): void;
+  invertSelection(): void;
+  clearSelectedPixels(): void;
+  fillForeground(): void;
 }
 
 export interface MenuPlacement {

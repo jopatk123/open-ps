@@ -21,9 +21,33 @@ import { ImportImageError, importImageFile } from '../../export/importImage';
 import { hexToRgba, RGBA_WHITE } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import type { DocumentId, LayerId } from '../../lib/id';
+import type { Selection } from '../../document/Selection';
+import { ToolManager } from '../../tools/ToolManager';
+import type { ToolContext, ToolPointerEvent } from '../../tools/Tool';
 import { DocumentView } from '../documentView';
+import {
+  clearSelectedPixels as runClear,
+  commitSelection,
+  deselect as runDeselect,
+  fillWithColor,
+  invertSelection as runInvert,
+  modifySelection as runModify,
+} from '../selectionActions';
 import { S } from '../strings';
+import { useShellStore } from './shell';
 import { useUiStore } from './ui';
+
+const SELECT_LABEL: Record<
+  'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
+  string
+> = {
+  replace: S.history.select,
+  add: S.history.select,
+  subtract: S.history.select,
+  intersect: S.history.select,
+  move: S.history.moveSelection,
+  deselect: S.history.deselect,
+};
 
 export interface LayerSummary {
   id: LayerId;
@@ -117,9 +141,13 @@ export const useWorkspaceStore = defineStore('workspace', {
     unsubscribers: markRaw(new Map<DocumentId, () => void>()),
     opacityGesture: null as OpacityGesture | null,
     viewEpoch: 0,
+    overlayEpoch: 0,
+    pointerEpoch: 0,
+    canvasCursor: 'default',
     hostCssWidth: 0,
     hostCssHeight: 0,
     hostDpr: 1,
+    toolManager: markRaw(new ToolManager()),
   }),
 
   getters: {
@@ -156,6 +184,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.activeDocumentId = id;
       this.activeView()?.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
       this.bumpView();
+      this.refreshCursor();
     },
 
     requestCloseTab(id: DocumentId) {
@@ -187,7 +216,10 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (this.activeDocumentId === id) {
         const next = this.summaries[Math.min(i, this.summaries.length - 1)];
         if (next) this.activateTab(next.id);
-        else this.activeDocumentId = '';
+        else {
+          this.activeDocumentId = '';
+          this.refreshCursor();
+        }
       }
     },
 
@@ -238,7 +270,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     exportRevision(id: DocumentId): number | undefined {
-      return this.documents.get(id)?.history.revision;
+      return this.documents.get(id)?.history.contentRevision;
     },
 
     async encodeForExport(
@@ -247,7 +279,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     ): Promise<EncodedExport> {
       const doc = this.documents.get(id);
       if (!doc) throw new Error('no-document');
-      const revision = doc.history.revision;
+      const revision = doc.history.contentRevision;
       const blob = await encodeDocument(doc, opts);
       return { documentId: id, revision, format: opts.format, blob };
     },
@@ -274,10 +306,12 @@ export const useWorkspaceStore = defineStore('workspace', {
       const off1 = doc.events.on('structure', refresh);
       const off2 = doc.events.on('history', refresh);
       const off3 = doc.events.on('pixels', refresh);
+      const off4 = doc.events.on('selection', refresh);
       this.unsubscribers.set(doc.id, () => {
         off1();
         off2();
         off3();
+        off4();
       });
       this.summaries.push(summaryOf(doc));
       this.activateTab(doc.id);
@@ -499,8 +533,121 @@ export const useWorkspaceStore = defineStore('workspace', {
       return true;
     },
 
-    paintActiveView(screen: HTMLCanvasElement, overlay: HTMLCanvasElement) {
-      this.activeView()?.paint(screen, overlay);
+    paintActiveView(screen: HTMLCanvasElement, overlay: HTMLCanvasElement, overlayOnly = false) {
+      const ctx = this.makeToolContext();
+      this.activeView()?.paint(
+        screen,
+        overlay,
+        ctx ? (g) => this.toolManager.drawOverlay(g, ctx) : undefined,
+        overlayOnly,
+      );
+    },
+
+    bumpOverlay() {
+      this.overlayEpoch += 1;
+    },
+
+    bumpPointer() {
+      this.pointerEpoch += 1;
+      this.refreshCursor();
+    },
+
+    refreshCursor() {
+      const ctx = this.makeToolContext();
+      this.canvasCursor = ctx ? this.toolManager.cursor(ctx) : 'default';
+    },
+
+    tickAnts() {
+      this.activeView()?.tickAnts();
+      this.overlayEpoch += 1;
+    },
+
+    makeToolContext(): ToolContext | null {
+      const doc = this.activeDocument();
+      const view = this.activeView();
+      if (!doc || !view) return null;
+      const shell = useShellStore();
+      return {
+        doc,
+        viewport: view.viewport,
+        options: { marquee: { mode: shell.toolOptions.marquee.mode } },
+        foreground: hexToRgba(shell.foregroundColor),
+        spaceDown: shell.spaceDown,
+        requestRender: () => this.bumpView(),
+        requestOverlay: () => this.bumpOverlay(),
+        panBy: (dx, dy) => this.panBy(dx, dy),
+        commitSelection: (next: Selection | null, kind) => {
+          commitSelection(doc, next, SELECT_LABEL[kind]);
+        },
+      };
+    },
+
+    handleCanvasPointer(
+      phase: 'down' | 'move' | 'up' | 'cancel',
+      pointerId: number,
+      input: {
+        screenX: number;
+        screenY: number;
+        pressure: number;
+        buttons: number;
+        shift: boolean;
+        alt: boolean;
+        ctrl: boolean;
+      },
+    ): boolean {
+      this.syncTool();
+      const ctx = this.makeToolContext();
+      if (!ctx) return false;
+      const e: ToolPointerEvent = {
+        screen: { x: input.screenX, y: input.screenY },
+        doc: ctx.viewport.toDoc({ x: input.screenX, y: input.screenY }),
+        pressure: input.pressure,
+        buttons: input.buttons,
+        shift: input.shift,
+        alt: input.alt,
+        ctrl: input.ctrl,
+      };
+      if (phase === 'down') {
+        const captured = this.toolManager.pointerDown(pointerId, e, ctx);
+        this.bumpPointer();
+        return captured;
+      }
+      if (phase === 'move') this.toolManager.pointerMove(pointerId, e, ctx);
+      else if (phase === 'up') this.toolManager.pointerUp(pointerId, e, ctx);
+      else this.toolManager.cancel(ctx);
+      this.bumpPointer();
+      return this.toolManager.busy();
+    },
+
+    syncTool() {
+      this.toolManager.setActive(useShellStore().activeToolId, this.makeToolContext());
+    },
+
+    releaseHand() {
+      this.toolManager.releaseHand(this.makeToolContext());
+      this.bumpPointer();
+    },
+
+    deselect() {
+      const doc = this.activeDocument();
+      if (doc) runDeselect(doc);
+    },
+    invertSelection() {
+      const doc = this.activeDocument();
+      if (doc) runInvert(doc);
+    },
+    modifySelection(op: 'expand' | 'contract', px: number) {
+      const doc = this.activeDocument();
+      if (doc) runModify(doc, op, px);
+    },
+    clearSelectedPixels() {
+      const doc = this.activeDocument();
+      if (doc) runClear(doc);
+    },
+    fillForeground() {
+      const doc = this.activeDocument();
+      if (!doc) return;
+      fillWithColor(doc, hexToRgba(useShellStore().foregroundColor));
     },
   },
 });

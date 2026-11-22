@@ -1,30 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
 const workspace = useWorkspaceStore();
-const shell = useShellStore();
 const host = ref<HTMLElement | null>(null);
 const screen = ref<HTMLCanvasElement | null>(null);
 const overlay = ref<HTMLCanvasElement | null>(null);
 
 const GRAB_POINTER_BUTTON = 0;
 const PINCH_STEP_RATIO = 1.15;
-const grab = ref<{ id: number; x: number; y: number } | null>(null);
+const ANTS_MS = 120;
 let gestureScale: number | null = null;
 let observer: ResizeObserver | undefined;
 let resolution: MediaQueryList | undefined;
 let measuredDpr = 0;
 let raf = 0;
+let overlayRaf = 0;
+let antsTimer = 0;
+let captured = 0;
 
-const cursor = computed(() => {
-  if (!workspace.activeDocumentId) return 'default';
-  if (grab.value) return 'grabbing';
-  if (shell.spaceDown) return 'grab';
-  return 'default';
-});
+const cursor = computed(() => workspace.canvasCursor);
 
 function measure() {
   const el = host.value;
@@ -39,17 +35,38 @@ function measure() {
   workspace.setHostSize(el.clientWidth, el.clientHeight, dpr);
 }
 
-function paint() {
+function paint(overlayOnly = false) {
   raf = 0;
+  overlayRaf = 0;
   const a = screen.value;
   const b = overlay.value;
   if (!a || !b || !workspace.activeSummary) return;
-  workspace.paintActiveView(a, b);
+  workspace.paintActiveView(a, b, overlayOnly);
 }
 
 function schedulePaint() {
   if (raf) return;
-  raf = requestAnimationFrame(paint);
+  raf = requestAnimationFrame(() => paint(false));
+}
+
+function scheduleOverlay() {
+  if (raf || overlayRaf) return;
+  overlayRaf = requestAnimationFrame(() => paint(true));
+}
+
+function toInput(e: PointerEvent) {
+  const el = host.value;
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  return {
+    screenX: e.clientX - rect.left,
+    screenY: e.clientY - rect.top,
+    pressure: e.pressure || 0.5,
+    buttons: e.buttons,
+    shift: e.shiftKey,
+    alt: e.altKey,
+    ctrl: e.ctrlKey || e.metaKey,
+  };
 }
 
 function onWheel(e: WheelEvent) {
@@ -73,33 +90,44 @@ function onWheel(e: WheelEvent) {
 
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
-  if (e.button !== GRAB_POINTER_BUTTON || grab.value || !workspace.activeDocumentId || !el) return;
-  if (!shell.spaceDown) return;
+  if (e.button !== GRAB_POINTER_BUTTON || !workspace.activeDocumentId || !el) return;
+  const ev = toInput(e);
+  if (!ev) return;
   el.setPointerCapture(e.pointerId);
-  grab.value = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  captured = e.pointerId;
+  workspace.handleCanvasPointer('down', e.pointerId, ev);
   e.preventDefault();
 }
 
 function onPointerMove(e: PointerEvent) {
-  const pointer = grab.value;
-  if (pointer?.id !== e.pointerId) return;
-  workspace.panBy(e.clientX - pointer.x, e.clientY - pointer.y);
-  pointer.x = e.clientX;
-  pointer.y = e.clientY;
-}
-
-function stopGrab() {
-  const pointer = grab.value;
-  if (!pointer) return;
-  grab.value = null;
-  if (host.value?.hasPointerCapture(pointer.id)) host.value.releasePointerCapture(pointer.id);
+  if (captured !== e.pointerId && !e.buttons) return;
+  const ev = toInput(e);
+  if (!ev) return;
+  workspace.handleCanvasPointer('move', e.pointerId, ev);
 }
 
 function onPointerEnd(e: PointerEvent) {
-  if (grab.value?.id === e.pointerId) stopGrab();
+  const ev = toInput(e);
+  if (ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
+  if (captured === e.pointerId) {
+    captured = 0;
+    if (host.value?.hasPointerCapture(e.pointerId)) host.value.releasePointerCapture(e.pointerId);
+  }
 }
 
-// Safari 的 GestureEvent.scale 是相对手势起点的倍数。
+function onPointerCancel(e: PointerEvent) {
+  workspace.handleCanvasPointer('cancel', e.pointerId, {
+    screenX: 0,
+    screenY: 0,
+    pressure: 0,
+    buttons: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+  });
+  if (captured === e.pointerId) captured = 0;
+}
+
 function onGestureStart(e: Event) {
   if (!workspace.activeDocumentId) return;
   e.preventDefault();
@@ -126,6 +154,18 @@ function onGestureEnd() {
   gestureScale = null;
 }
 
+function startAnts() {
+  stopAnts();
+  antsTimer = window.setInterval(() => workspace.tickAnts(), ANTS_MS);
+}
+
+function stopAnts() {
+  if (antsTimer) {
+    clearInterval(antsTimer);
+    antsTimer = 0;
+  }
+}
+
 onMounted(() => {
   const el = host.value;
   if (!el) return;
@@ -145,17 +185,23 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   resolution?.removeEventListener('change', measure);
   window.removeEventListener('resize', measure);
-  stopGrab();
+  stopAnts();
   host.value?.removeEventListener('wheel', onWheel);
   host.value?.removeEventListener('gesturestart', onGestureStart);
   host.value?.removeEventListener('gesturechange', onGestureChange);
   host.value?.removeEventListener('gestureend', onGestureEnd);
   if (raf) cancelAnimationFrame(raf);
+  if (overlayRaf) cancelAnimationFrame(overlayRaf);
 });
 
 watch([() => workspace.activeDocumentId, () => workspace.viewEpoch], schedulePaint);
+watch(() => workspace.overlayEpoch, scheduleOverlay);
 watch(() => workspace.activeDocumentId, onGestureEnd, { flush: 'sync' });
-watch(() => [workspace.activeDocumentId, shell.spaceDown], stopGrab, { flush: 'sync' });
+watch(
+  () => workspace.activeSummary?.hasSelection,
+  (on) => (on ? startAnts() : stopAnts()),
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -172,7 +218,7 @@ watch(() => [workspace.activeDocumentId, shell.spaceDown], stopGrab, { flush: 's
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerEnd"
-    @pointercancel="onPointerEnd"
+    @pointercancel="onPointerCancel"
     @lostpointercapture="onPointerEnd"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />

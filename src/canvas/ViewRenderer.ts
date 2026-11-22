@@ -9,47 +9,53 @@ const CANVAS_OUTLINE = 'rgba(0,0,0,0.35)';
 
 let checkerPattern: CanvasPattern | null | undefined;
 
+export type OverlayPainter = (ctx: CanvasRenderingContext2D, viewport: Viewport) => void;
+
 /**
- * 把粘贴板、棋盘格与合成结果画到屏幕 canvas；overlay 本步只清空。
+ * 把粘贴板、棋盘格与合成结果画到屏幕 canvas；overlay 画蚂蚁线与工具预览。
  */
 export function renderView(opts: {
   screen: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
   viewport: Viewport;
   composite: Surface;
+  paintOverlay?: OverlayPainter;
+  overlayOnly?: boolean;
 }): void {
   const { screen, overlay, viewport, composite } = opts;
-  sizeToViewport(screen, viewport);
+  if (!opts.overlayOnly) {
+    sizeToViewport(screen, viewport);
+    const ctx = screen.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+    ctx.fillStyle = PASTEBOARD;
+    ctx.fillRect(0, 0, viewport.cssWidth, viewport.cssHeight);
+
+    const z = viewport.zoom;
+    const { panX, panY, docWidth, docHeight } = viewport;
+    ctx.save();
+    ctx.translate(panX, panY);
+    ctx.scale(z, z);
+    ctx.beginPath();
+    ctx.rect(0, 0, docWidth, docHeight);
+    ctx.clip();
+    fillChecker(ctx, docWidth, docHeight);
+    ctx.imageSmoothingEnabled = z < 2;
+    ctx.imageSmoothingQuality = z < 1 ? 'high' : 'low';
+    drawComposite(ctx, composite, docWidth, docHeight);
+    ctx.restore();
+
+    ctx.strokeStyle = CANVAS_OUTLINE;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(panX - 0.5, panY - 0.5, docWidth * z + 1, docHeight * z + 1);
+  }
+
   sizeToViewport(overlay, viewport);
-
-  const ctx = screen.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
-  ctx.fillStyle = PASTEBOARD;
-  ctx.fillRect(0, 0, viewport.cssWidth, viewport.cssHeight);
-
-  const z = viewport.zoom;
-  const { panX, panY, docWidth, docHeight } = viewport;
-  ctx.save();
-  ctx.translate(panX, panY);
-  ctx.scale(z, z);
-  ctx.beginPath();
-  ctx.rect(0, 0, docWidth, docHeight);
-  ctx.clip();
-  fillChecker(ctx, docWidth, docHeight);
-  ctx.imageSmoothingEnabled = z < 2;
-  ctx.imageSmoothingQuality = z < 1 ? 'high' : 'low';
-  drawComposite(ctx, composite, docWidth, docHeight);
-  ctx.restore();
-
-  ctx.strokeStyle = CANVAS_OUTLINE;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(panX - 0.5, panY - 0.5, docWidth * z + 1, docHeight * z + 1);
-
   const overlayCtx = overlay.getContext('2d');
   if (!overlayCtx) return;
   overlayCtx.setTransform(1, 0, 0, 1, 0, 0);
   overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+  opts.paintOverlay?.(overlayCtx, viewport);
 }
 
 function sizeToViewport(canvas: HTMLCanvasElement, viewport: Viewport): void {

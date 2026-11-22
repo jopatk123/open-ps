@@ -2,7 +2,7 @@
 
 open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面与手感参照 Photoshop CS5，概念模型保持简单**——一个文档就是一组像素图层，只有一个前景色，核心卖点是基于 PatchMatch 的智能填充（内容识别填充）。简体中文界面，以静态 zip 包发布到 B 站 Toy。
 
-> 当前状态：**Step 5 — 打开与导出**。可以打开 PNG/JPEG/WebP/GIF/BMP，在画布上查看并导出；智能填充与绘画工具尚未落地。
+> 当前状态：**Step 6 — 选区核心与选择工具**。可以打开图片、框选矩形选区、反选/扩展/缩小，并清除或填充选区；智能填充与绘画工具尚未落地。
 
 ## 开发
 
@@ -36,7 +36,7 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–5 已落地；下一步是选区核心与选择工具 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 小步路线图：Step 1–6 已落地；下一步是智能填充（或先做特效 Worker） |
 
 ## 一览
 

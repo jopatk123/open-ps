@@ -39,6 +39,10 @@ export function useAppContext() {
       zoomOut: () => workspace.zoomOut(),
       fitToWindow: () => workspace.fitToWindow(),
       actualPixels: () => workspace.actualPixels(),
+      deselect: () => workspace.deselect(),
+      invertSelection: () => workspace.invertSelection(),
+      clearSelectedPixels: () => workspace.clearSelectedPixels(),
+      fillForeground: () => workspace.fillForeground(),
     };
   });
 

@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 5 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 6 已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -123,6 +123,7 @@
 
 ## Step 6 — 选区核心 + 选择工具 M + 选择菜单
 
+- **状态**：已落地（本步）。
 - **范围**：`Selection`（不可变 mask）与 `SetSelectionCommand`；`ToolManager` 与 `Tool` 接口、`CanvasHost` 指针事件转发；临时抓手（空格）；选择工具（四种模式与修饰键）；蚂蚁线；`取消选择`、`反选`、`扩展/缩小选区…`（形态学先在主线程实现，Step 11 移入 Worker 亦可）；`Delete` 清除、`Alt+Backspace` 前景色填充（`PixelPatchCommand` 首次落地）。
 - **验收**：选区运算单元测试；所有选区变化可撤销。
 

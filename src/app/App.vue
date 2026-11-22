@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { useAppContext } from './commands/context';
 import { COMMANDS } from './commands/registry';
 import { createKeyDownHandler, createKeyUpHandler } from './keyboard';
@@ -53,6 +53,21 @@ const onBeforeUnload = (e: BeforeUnloadEvent) => {
 };
 
 const onBlur = () => shell.setSpaceDown(false);
+
+watch(
+  () => shell.activeToolId,
+  () => {
+    workspace.syncTool();
+    workspace.refreshCursor();
+  },
+);
+watch(
+  () => shell.spaceDown,
+  (down) => {
+    if (!down) workspace.releaseHand();
+    else workspace.refreshCursor();
+  },
+);
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);

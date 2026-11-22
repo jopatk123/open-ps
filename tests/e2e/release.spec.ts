@@ -168,6 +168,33 @@ test('显示百分比不会改动缩放档位，捏合事件会缩放画布', as
   await expect(zoom).toHaveValue('66.67%');
 });
 
+test('矩形选区、反选与取消选择', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.keyboard.press('m');
+  const host = page.getByRole('region', { name: '画布' });
+  await expect(host).toHaveCSS('cursor', 'crosshair');
+  const box = (await host.boundingBox())!;
+  await page.mouse.move(box.x + 80, box.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 220, box.y + 180);
+  await page.mouse.up();
+
+  const selectMenu = page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true });
+  await selectMenu.click();
+  const deselect = page
+    .getByRole('menu', { name: '选择' })
+    .getByRole('menuitem', { name: /取消选择/ });
+  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('menu', { name: '选择' }).getByRole('menuitem', { name: /反选/ }).click();
+  await selectMenu.click();
+  await deselect.click();
+  await selectMenu.click();
+  await expect(deselect).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

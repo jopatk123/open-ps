@@ -16,7 +16,8 @@ export class History {
   readonly #redo: HistoryEntry[] = [];
   #nextRevision = 1;
   #revision = 0;
-  #cleanRevision = 0;
+  #contentRevision = 0;
+  #cleanContentRevision = 0;
 
   constructor(opts: { budgetBytes?: number } = {}) {
     this.#budgetBytes = opts.budgetBytes ?? DEFAULT_HISTORY_BUDGET;
@@ -39,11 +40,24 @@ export class History {
   }
 
   get dirty(): boolean {
-    return this.#revision !== this.#cleanRevision;
+    return this.#contentRevision !== this.#cleanContentRevision;
   }
 
   get revision(): number {
     return this.#revision;
+  }
+
+  /** 像素/结构类命令的修订，选区变化不计入未导出修改。 */
+  get contentRevision(): number {
+    return this.#contentRevision;
+  }
+
+  get undoCommand(): Command | undefined {
+    return this.#undo.at(-1)?.command;
+  }
+
+  get redoCommand(): Command | undefined {
+    return this.#redo.at(-1)?.command;
   }
 
   get undoCount(): number {
@@ -54,8 +68,8 @@ export class History {
     return bytesOf(this.#undo) + bytesOf(this.#redo);
   }
 
-  markClean(revision = this.#revision): void {
-    this.#cleanRevision = revision;
+  markClean(revision = this.#contentRevision): void {
+    this.#cleanContentRevision = revision;
   }
 
   execute(doc: Document, cmd: Command): void {
@@ -74,6 +88,7 @@ export class History {
     this.#undo.pop();
     this.#redo.push(entry);
     this.#revision = entry.before;
+    this.#syncContentRevision();
   }
 
   redo(doc: Document): void {
@@ -83,6 +98,7 @@ export class History {
     this.#redo.pop();
     this.#undo.push(entry);
     this.#revision = entry.after;
+    this.#syncContentRevision();
   }
 
   clear(): void {
@@ -97,6 +113,17 @@ export class History {
     this.#redo.length = 0;
     this.#revision = after;
     this.evict();
+    this.#syncContentRevision();
+  }
+
+  #syncContentRevision(): void {
+    for (let i = this.#undo.length - 1; i >= 0; i--) {
+      if (this.#undo[i]!.command.affects !== 'selection') {
+        this.#contentRevision = this.#undo[i]!.after;
+        return;
+      }
+    }
+    this.#contentRevision = 0;
   }
 
   private evict(): void {

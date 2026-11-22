@@ -1,0 +1,107 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createViewState, Viewport } from '../../src/canvas/Viewport';
+import { createDocument } from '../../src/document/createDocument';
+import type { Document } from '../../src/document/Document';
+import { commitSelection } from '../../src/app/selectionActions';
+import { S } from '../../src/app/strings';
+import { RGBA_WHITE } from '../../src/lib/color';
+import { MarqueeTool } from '../../src/tools/marquee/MarqueeTool';
+import type { ToolContext, ToolPointerEvent } from '../../src/tools/Tool';
+
+function doc(): Document {
+  return createDocument({
+    name: 't',
+    width: 20,
+    height: 20,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+    fill: RGBA_WHITE,
+  });
+}
+
+function ctxOf(d: Document, space = false): ToolContext {
+  const viewport = new Viewport(createViewState(1), d.width, d.height);
+  viewport.setHostSize(20, 20, 1);
+  return {
+    doc: d,
+    viewport,
+    options: { marquee: { mode: 'new' } },
+    foreground: { r: 0, g: 0, b: 0, a: 255 },
+    spaceDown: space,
+    requestRender() {},
+    requestOverlay() {},
+    panBy() {},
+    commitSelection(next, kind) {
+      const label =
+        kind === 'deselect'
+          ? S.history.deselect
+          : kind === 'move'
+            ? S.history.moveSelection
+            : S.history.select;
+      commitSelection(d, next, label);
+    },
+  };
+}
+
+function ev(x: number, y: number, extra: Partial<ToolPointerEvent> = {}): ToolPointerEvent {
+  return {
+    doc: { x, y },
+    screen: { x, y },
+    pressure: 0.5,
+    buttons: 1,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    ...extra,
+  };
+}
+
+describe('选择工具', () => {
+  it('拖出矩形选区，点击空白取消', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(8, 6), ctx);
+    tool.pointerUp(ev(8, 6), ctx);
+    expect(d.selection?.bounds).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+    tool.pointerDown(ev(0, 0), ctx);
+    tool.pointerUp(ev(0, 0), ctx);
+    expect(d.selection).toBeNull();
+    d.undo();
+    expect(d.selection?.bounds.width).toBe(6);
+  });
+
+  it('Shift 添加、Alt 减去', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    tool.pointerDown(ev(0, 0), ctx);
+    tool.pointerMove(ev(4, 4), ctx);
+    tool.pointerUp(ev(4, 4), ctx);
+    tool.pointerDown(ev(2, 0, { shift: true }), ctx);
+    tool.pointerMove(ev(8, 4, { shift: true }), ctx);
+    tool.pointerUp(ev(8, 4, { shift: true }), ctx);
+    expect(d.selection?.contains(0, 0)).toBe(true);
+    expect(d.selection?.contains(7, 3)).toBe(true);
+    tool.pointerDown(ev(0, 0, { alt: true }), ctx);
+    tool.pointerMove(ev(3, 3, { alt: true }), ctx);
+    tool.pointerUp(ev(3, 3, { alt: true }), ctx);
+    expect(d.selection?.contains(0, 0)).toBe(false);
+    expect(d.selection?.contains(7, 3)).toBe(true);
+  });
+
+  it('在选区内部拖动平移轮廓', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    tool.pointerDown(ev(1, 1), ctx);
+    tool.pointerMove(ev(5, 5), ctx);
+    tool.pointerUp(ev(5, 5), ctx);
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(4, 3), ctx);
+    tool.pointerUp(ev(4, 3), ctx);
+    expect(d.selection?.bounds).toEqual({ x: 3, y: 2, width: 4, height: 4 });
+  });
+});

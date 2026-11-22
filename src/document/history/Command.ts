@@ -1,10 +1,17 @@
+import type { LayerId } from '../../lib/id';
+import type { Rect } from '../../lib/geometry';
 import type { Document } from '../Document';
+
+/** 决定 execute 后发出的文档事件，以及是否算作未导出修改。 */
+export type CommandAffects = 'structure' | 'selection' | 'pixels';
 
 export interface Command {
   readonly label: string;
   apply(doc: Document): void;
   revert(doc: Document): void;
   readonly byteSize: number;
+  readonly affects?: CommandAffects;
+  readonly pixelDirty?: { layerId: LayerId; rect: Rect };
 }
 
 /** 把多个命令合成一步撤销（例如将来的向下合并）。 */

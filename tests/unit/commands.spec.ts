@@ -48,7 +48,12 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     const ids = COMMANDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(COMMANDS.filter((c) => c.id.startsWith('view.')).every((c) => !c.menu)).toBe(true);
-    expect(COMMANDS.filter((c) => !c.id.startsWith('view.')).every((c) => c.menu)).toBe(true);
+    expect(
+      COMMANDS.filter((c) => !c.menu).every(
+        (c) => c.id.startsWith('view.') || c.id === 'edit.clear' || c.id === 'edit.fillForeground',
+      ),
+    ).toBe(true);
+    expect(COMMANDS.filter((c) => c.menu).every((c) => !c.id.startsWith('view.'))).toBe(true);
   });
 
   it('没有重复的快捷键绑定', () => {

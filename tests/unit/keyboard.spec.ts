@@ -25,6 +25,10 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     zoomOut: () => {},
     fitToWindow: () => {},
     actualPixels: () => {},
+    deselect: () => {},
+    invertSelection: () => {},
+    clearSelectedPixels: () => {},
+    fillForeground: () => {},
     ...overrides,
   };
 }

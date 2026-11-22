@@ -1,5 +1,6 @@
 import { Compositor } from '../canvas/Compositor';
-import { renderView } from '../canvas/ViewRenderer';
+import { drawMarchingAnts } from '../canvas/overlays/marchingAnts';
+import { renderView, type OverlayPainter } from '../canvas/ViewRenderer';
 import { Viewport } from '../canvas/Viewport';
 import type { Document } from '../document/Document';
 
@@ -10,11 +11,14 @@ const WHEEL_LINE_PX = 16;
  * 每个文档一份视口 + 合成器。UI 经 workspace 调用，不直接碰 canvas/。
  */
 export class DocumentView {
+  readonly doc: Document;
   readonly viewport: Viewport;
   readonly compositor: Compositor;
   #wheelAcc = 0;
+  antsOffset = 0;
 
   constructor(doc: Document) {
+    this.doc = doc;
     this.viewport = new Viewport(doc.view, doc.width, doc.height);
     this.compositor = new Compositor(doc);
   }
@@ -64,9 +68,28 @@ export class DocumentView {
     );
   }
 
-  paint(screen: HTMLCanvasElement, overlay: HTMLCanvasElement): void {
-    const composite = this.compositor.composite();
-    renderView({ screen, overlay, viewport: this.viewport, composite });
+  paint(
+    screen: HTMLCanvasElement,
+    overlay: HTMLCanvasElement,
+    extra?: OverlayPainter,
+    overlayOnly = false,
+  ): void {
+    const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
+    renderView({
+      screen,
+      overlay,
+      viewport: this.viewport,
+      composite,
+      overlayOnly,
+      paintOverlay: (g, viewport) => {
+        if (this.doc.selection) drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset);
+        extra?.(g, viewport);
+      },
+    });
+  }
+
+  tickAnts(): void {
+    this.antsOffset = (this.antsOffset + 1) % 8;
   }
 
   #zoomByWheel(deltaY: number, deltaMode: number, around: { x: number; y: number }): void {

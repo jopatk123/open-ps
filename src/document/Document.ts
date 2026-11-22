@@ -5,6 +5,7 @@ import type { Command } from './history/Command';
 import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
 import type { Layer } from './Layer';
+import type { Selection } from './Selection';
 
 export interface ViewState {
   /** 1 = 100% */
@@ -29,7 +30,7 @@ export class Document {
   height: number;
   readonly layers: Layer[] = [];
   activeLayerId: LayerId = '';
-  selection: null = null;
+  selection: Selection | null = null;
   readonly history: History;
   readonly view: ViewState;
   /** 图层命名用的下一个序号（"图层 N"）。 */
@@ -83,28 +84,34 @@ export class Document {
 
   execute(cmd: Command): void {
     this.history.execute(this, cmd);
-    this.events.emit('structure');
-    this.events.emit('history');
+    this.emitCommandEffects(cmd);
   }
 
   commit(cmd: Command): void {
     this.history.commit(cmd);
-    this.events.emit('structure');
-    this.events.emit('history');
+    this.emitCommandEffects(cmd);
   }
 
   undo(): void {
-    if (!this.history.canUndo) return;
+    const cmd = this.history.undoCommand;
+    if (!cmd) return;
     this.history.undo(this);
-    this.events.emit('structure');
-    this.events.emit('history');
+    this.emitCommandEffects(cmd);
   }
 
   redo(): void {
-    if (!this.history.canRedo) return;
+    const cmd = this.history.redoCommand;
+    if (!cmd) return;
     this.history.redo(this);
-    this.events.emit('structure');
-    this.events.emit('history');
+    this.emitCommandEffects(cmd);
+  }
+
+  setSelection(next: Selection | null): void {
+    this.selection = next && !next.isEmpty() ? next : null;
+  }
+
+  notifyPixels(layerId: LayerId, rect: Rect): void {
+    this.events.emit('pixels', { layerId, rect });
   }
 
   setActiveLayer(id: LayerId): void {
@@ -150,5 +157,16 @@ export class Document {
 
   notifyStructure(): void {
     this.events.emit('structure');
+  }
+
+  private emitCommandEffects(cmd: Command): void {
+    const kind = cmd.affects ?? 'structure';
+    if (kind === 'selection') this.events.emit('selection');
+    else if (kind === 'pixels') {
+      const dirty = cmd.pixelDirty;
+      if (dirty) this.events.emit('pixels', dirty);
+      else this.events.emit('structure');
+    } else this.events.emit('structure');
+    this.events.emit('history');
   }
 }

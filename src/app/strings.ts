@@ -16,6 +16,14 @@ export const S = {
     renameLayer: '重命名图层',
     layerVisibility: '图层可见性',
     layerOpacity: '图层不透明度',
+    select: '选择',
+    deselect: '取消选择',
+    invert: '反选',
+    expand: '扩展选区',
+    contract: '缩小选区',
+    moveSelection: '移动选区',
+    clear: '清除',
+    fill: '填充',
   },
 
   menus: {
@@ -35,6 +43,8 @@ export const S = {
     'edit.redo': '重做',
     'edit.contentAwareFill': '智能填充',
     'edit.freeTransform': '自由变换',
+    'edit.clear': '清除',
+    'edit.fillForeground': '填充',
     'image.canvasSize': '画布大小…',
     'image.imageSize': '图像大小…',
     'layer.duplicate': '复制图层',
@@ -185,6 +195,19 @@ export const S = {
       preview: '导出预览',
       saveAsHint: '若未开始下载，请在预览图上右键另存为。保存后点击「已保存」。',
       saved: '已保存',
+    },
+    modifySelection: {
+      title: '扩展/缩小选区',
+      mode: '模式(M):',
+      expand: '扩展',
+      contract: '缩小',
+      amount: '数量(A):',
+      pixels: '像素',
+      range: '1–100 像素',
+    },
+    rasterize: {
+      title: '栅格化',
+      message: '此文字图层必须栅格化后才能继续。是否栅格化？',
     },
     colorPicker: {
       title: '拾色器（前景色）',
