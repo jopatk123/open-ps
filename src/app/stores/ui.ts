@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import type { PdfImportChoice, PdfInspect } from '../../export/pdfTypes';
 import type { DialogId, MenuId } from '../commands/types';
 
 const TOAST_MS = 2400;
@@ -11,17 +12,26 @@ export interface ConfirmRequest {
   onOk: () => void;
 }
 
+export interface PdfImportRequest extends PdfInspect {
+  working: boolean;
+  progress: number;
+  onConfirm: (choice: PdfImportChoice) => Promise<void>;
+  onCancel: () => void;
+}
+
 /** 界面状态：打开的菜单、模态对话框、确认框、提示条。 */
 export const useUiStore = defineStore('ui', {
   state: () => ({
     openMenu: null as MenuId | null,
     dialog: null as DialogId | null,
     confirm: null as ConfirmRequest | null,
+    pdfImport: null as PdfImportRequest | null,
     toast: null as { id: number; message: string } | null,
   }),
 
   getters: {
-    isModalOpen: (state) => state.dialog !== null || state.confirm !== null,
+    isModalOpen: (state) =>
+      state.dialog !== null || state.confirm !== null || state.pdfImport !== null,
   },
 
   actions: {
@@ -46,6 +56,18 @@ export const useUiStore = defineStore('ui', {
     },
     cancelConfirm() {
       this.confirm = null;
+    },
+    beginPdfImport(req: Omit<PdfImportRequest, 'working' | 'progress'>) {
+      this.openMenu = null;
+      this.pdfImport = { ...req, working: false, progress: 0 };
+    },
+    setPdfImportWorking(working: boolean, progress = 0) {
+      if (!this.pdfImport) return;
+      this.pdfImport.working = working;
+      this.pdfImport.progress = progress;
+    },
+    clearPdfImport() {
+      this.pdfImport = null;
     },
     showToast(message: string) {
       this.toast = { id: ++toastSeq, message };

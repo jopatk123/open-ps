@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
+import { OPEN_FILE_ACCEPT } from '../../app/importDocuments';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -11,8 +12,7 @@ const dragOver = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
 
-const ACCEPT =
-  '.png,.jpg,.jpeg,.webp,.gif,.bmp,image/png,image/jpeg,image/webp,image/gif,image/bmp';
+const ACCEPT = OPEN_FILE_ACCEPT;
 
 async function handleFiles(list: FileList | File[] | null) {
   if (!list || list.length === 0 || busy.value) return;

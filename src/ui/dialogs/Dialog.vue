@@ -4,8 +4,8 @@ import { S } from '../../app/strings';
 import Icon from '../icons/Icon.vue';
 
 const props = withDefaults(
-  defineProps<{ title: string; okDisabled?: boolean; okText?: string }>(),
-  { okDisabled: false, okText: S.dialogs.ok },
+  defineProps<{ title: string; okDisabled?: boolean; okText?: string; stacked?: boolean }>(),
+  { okDisabled: false, okText: S.dialogs.ok, stacked: false },
 );
 const emit = defineEmits<{ ok: []; cancel: [] }>();
 
@@ -109,7 +109,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="overlay" @pointerdown.self.prevent @contextmenu.prevent>
+  <div
+    class="overlay"
+    :class="{ stacked: props.stacked }"
+    @pointerdown.self.prevent
+    @contextmenu.prevent
+  >
     <div
       ref="box"
       class="dialog"
@@ -170,6 +175,10 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding-bottom: 8vh;
   background: rgba(0, 0, 0, 0.04);
+}
+
+.overlay.stacked {
+  z-index: 240;
 }
 
 .dialog {

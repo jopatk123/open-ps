@@ -12,6 +12,9 @@ export const EXPORT_EXT: Record<ExportFormat, string> = {
   webp: 'webp',
 };
 
+export const OPEN_FILE_ACCEPT =
+  '.png,.jpg,.jpeg,.webp,.gif,.bmp,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,application/pdf';
+
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']);
 const IMAGE_TYPES = new Set([
   'image/png',
@@ -22,6 +25,7 @@ const IMAGE_TYPES = new Set([
   'image/bmp',
   'image/x-ms-bmp',
 ]);
+const PDF_TYPES = new Set(['application/pdf', 'application/x-pdf']);
 
 export function extensionOf(fileName: string): string {
   const base = fileName.replace(/^.*[/\\]/, '');
@@ -34,6 +38,16 @@ export function isSupportedImageFile(file: { name: string; type?: string }): boo
   const type = file.type?.toLowerCase() ?? '';
   if (type && IMAGE_TYPES.has(type)) return true;
   return IMAGE_EXTS.has(extensionOf(file.name));
+}
+
+export function isPdfFile(file: { name: string; type?: string }): boolean {
+  const type = file.type?.toLowerCase() ?? '';
+  if (type && PDF_TYPES.has(type)) return true;
+  return extensionOf(file.name) === 'pdf';
+}
+
+export function isSupportedOpenFile(file: { name: string; type?: string }): boolean {
+  return isPdfFile(file) || isSupportedImageFile(file);
 }
 
 export function documentNameFromFileName(fileName: string): string {

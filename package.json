@@ -21,6 +21,7 @@
     "pack": "npm run build && node scripts/pack.mjs"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^4.1.0",
     "vue": "^3.5.44"
   },

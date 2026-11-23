@@ -9,6 +9,7 @@ import FilterDialog from './FilterDialog.vue';
 import ImageSizeDialog from './ImageSizeDialog.vue';
 import ModifySelectionDialog from './ModifySelectionDialog.vue';
 import NewDialog from './NewDialog.vue';
+import ImportPdfDialog from './ImportPdfDialog.vue';
 import OpenDialog from './OpenDialog.vue';
 
 const ui = useUiStore();
@@ -30,4 +31,5 @@ const ui = useUiStore();
   />
   <FilterDialog v-else-if="ui.dialog === 'sharpen'" kind="sharpen" @close="ui.closeDialog()" />
   <ConfirmDialog />
+  <ImportPdfDialog />
 </template>

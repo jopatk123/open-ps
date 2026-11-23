@@ -14,7 +14,14 @@ const effectiveLineRules = {
 };
 
 export default defineConfig(
-  globalIgnores(['dist/', 'release/', 'coverage/', 'playwright-report/', 'test-results/']),
+  globalIgnores([
+    'dist/',
+    'release/',
+    'coverage/',
+    'playwright-report/',
+    'test-results/',
+    'public/pdfjs/',
+  ]),
   {
     files: ['**/*.{js,cjs,mjs,ts,cts,mts,vue}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

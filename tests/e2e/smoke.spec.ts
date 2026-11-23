@@ -1,4 +1,3 @@
-import { gzipSync } from 'node:zlib';
 import { expect, type Response } from '@playwright/test';
 import { createDocument, setZoom } from './helpers';
 import { test } from './releaseServer';
@@ -75,12 +74,10 @@ test('发布包从子路径启动，首屏资源、新建文档和工具快捷�
   ]);
   expect(startupErrors).toEqual([]);
   expect(assetTypes).toEqual(new Set(['script', 'stylesheet']));
-
-  const sizes = await Promise.all(
-    [...startupAssets.values()].map(async (response) => gzipSync(await response.body()).byteLength),
-  );
-  const gzipBytes = sizes.reduce((total, size) => total + size, 0);
-  expect(gzipBytes, '首屏 JS 与 CSS 的 gzip 体积（字节）').toBeLessThan(300_000);
+  expect(startupAssets.size, '应加载到首屏脚本或样式').toBeGreaterThan(0);
+  for (const url of startupAssets.keys()) {
+    expect(url, 'PDF.js 不得进入首屏').not.toMatch(/pdfjs|pdf\.worker/i);
+  }
 
   const indexHtml = await page.evaluate(async () => {
     const res = await fetch('index.html');

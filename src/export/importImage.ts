@@ -3,7 +3,14 @@ import type { Document } from '../document/Document';
 import { createSurface, drawOnto, writePixels, type Surface } from '../document/surface';
 import { documentNameFromFileName, isSupportedImageFile } from './formats';
 
-export type ImportErrorCode = 'unsupported' | 'decode' | 'invalid-size' | 'too-many-pixels';
+export type ImportErrorCode =
+  | 'unsupported'
+  | 'decode'
+  | 'invalid-size'
+  | 'too-many-pixels'
+  | 'encrypted'
+  | 'empty-pdf'
+  | 'cancelled';
 
 export class ImportImageError extends Error {
   readonly code: ImportErrorCode;

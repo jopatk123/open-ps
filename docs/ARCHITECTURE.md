@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16 打磨同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16 打磨及 v1.x PDF 进出方案同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -16,7 +16,7 @@
 | 测试 | **Vitest**（单元）+ **Playwright**（端到端冒烟） | 与 Vite 同源配置；纯算法在 Node 下测试，交互在真实浏览器中测试。 |
 | 代码规范 | ESLint（`@typescript-eslint`、`eslint-plugin-vue`）+ Prettier + `vue-tsc --noEmit` | |
 
-运行时依赖尽量只有 `vue` 和 `pinia`。新增运行时依赖需在 PR 中说明理由。
+运行时依赖默认只有 `vue` 和 `pinia`。PDF 打开额外引入 `pdfjs-dist`（Mozilla PDF.js），**仅在用户打开 PDF 时动态 `import()`**，Worker、CMap、标准字体作为独立静态资源进 zip，不得打入 `index.html` 或首屏主包。导出扁平 PDF 不引入第二套 PDF 库，用自写的「JPEG → 单页 PDF」封装。其它新运行时依赖仍需在 PR 中说明理由。
 
 ## 2. 目录结构
 
@@ -72,7 +72,11 @@ open-ps/
 │  │  └─ client.ts            # 发送、进度、取消
 │  ├─ export/                 # 文件进出
 │  │  ├─ importImage.ts       # File → ImageBitmap → 新文档
-│  │  ├─ encode.ts            # 合成 → Blob（PNG/JPEG/WebP）
+│  │  ├─ importPdf.ts         # PDF.js 页 → ImageData（由 loadPdfEngine 动态加载）
+│  │  ├─ loadPdfEngine.ts     # 动态 import 入口，避免 PDF.js 进入首屏
+│  │  ├─ pdfRaster.ts         # PPI→像素、上限缩放（纯函数）
+│  │  ├─ encode.ts            # 合成 → Blob（PNG/JPEG/WebP/扁平 PDF）
+│  │  ├─ encodePdf.ts         # 合成 JPEG → 单页 PDF
 │  │  └─ download.ts          # <a download> + iframe 降级
 │  ├─ ui/                     # CS5 外壳（Vue 组件）
 │  │  ├─ shell/               # MenuBar、OptionsBar、Toolbar、DocumentTabs、PanelDock、StatusBar
@@ -448,10 +452,12 @@ type FilterResponse =
 
 ## 11. 文件进出（`src/export/`）
 
-- 打开：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。
-- 导出：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
-- 下载：`URL.createObjectURL` + `<a download>`；若检测到失败（iframe sandbox 禁止下载），在导出对话框中显示结果图片并提示"右键另存为"。
-- 文档名：打开时取文件名（去扩展名）；导出默认文件名 = 文档名 + 扩展名。
+- 打开栅格：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。
+- 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。PDF.js 的 `workerSrc`、`cMapUrl`、`standardFontDataUrl` 一律指向包内相对路径（Vite `new URL(..., import.meta.url)` 或 `public/pdfjs/`），禁止 CDN。渲染可取消；大页在 Worker/主线程渲染期间显示进度。
+- 导出栅格：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
+- 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为画布像素点。不嵌入 ICC、字体或多页。
+- 下载：`URL.createObjectURL` + `<a download>`；栅格在 iframe sandbox 禁止下载时，导出对话框显示结果图并提示「右键另存为」。PDF 无法当 `<img>` 预览，降级为对象 URL + 中文说明，用户点击「已保存」后清 dirty。
+- 文档名：打开时取文件名（去扩展名）；多页 PDF 第 2 页起为 `文件名-pN`。导出默认文件名 = 文档名 + 扩展名。
 - v1 没有工程文件格式。导出记录来源文档的已编码修订。下载请求发出后更新保存状态，预览降级路径等待用户点击「已保存」。
 
 ## 12. UI 外壳（`src/ui/`）
@@ -468,7 +474,7 @@ type FilterResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17 起覆盖打开夹具 PDF 并检查文档尺寸。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 
@@ -480,7 +486,7 @@ type FilterResponse =
 - `npm run build`：`vue-tsc --noEmit && vite build`，`base: './'`，产物 `dist/`。
 - `npm run pack`：`scripts/pack.mjs` 把 `dist/` 打成 `release/open-ps-<package.json version>.zip`（`index.html` 在 zip 根）。
 - `npm run lint` 包含源码有效行数检查，适用于手写 JS、TS、Vue、CSS、HTML。只含注释的行与空行不计，混合代码和注释的行计入。超过 1000 行告警，超过 1200 行报错。
-- `npm run e2e` 构建 ZIP，使用 `unzip` 验证归档完整性并解压，检查根目录入口、子路径启动、首屏网络请求、gzip 体积与 Toy 入口 `index.html` ≤ 1MiB。服务从解压目录启动。
+- `npm run e2e` 构建 ZIP，使用 `unzip` 验证归档完整性并解压，检查根目录入口、子路径启动、首屏无外部请求、Toy 入口 `index.html` ≤ 1MiB。服务从解压目录启动。不把首屏 JS/CSS gzip 体积当作失败条件。
 - GitHub Actions 运行 lint、类型检查、Vitest 覆盖率、打包和浏览器验收。覆盖率报告与通过验收的 ZIP 可作为 CI 产物下载，浏览器验收失败时上传 Playwright 报告。
 - 开发和 CI 采用 `.nvmrc` 中的 Node 24.22.2，依赖用 npm 和 `package-lock.json` 安装。
 - 浏览器支持：最新版 Chrome / Edge（主力）、Firefox、Safari 16.4+（`OffscreenCanvas` 2D）。不支持 IE、旧版 Safari。
@@ -496,3 +502,5 @@ type FilterResponse =
 | Canvas 2D 而非 WebGL | 能力够用、调试简单；性能瓶颈出现后再局部替换 `Compositor` |
 | 多级撤销而非 CS5 的 Ctrl+Z 切换 | 更符合当代用户习惯 |
 | 不复用 BitMappery 代码 | 全新实现，避免继承其双图层类型设计与许可问题 |
+| 取消首屏 300KB gzip 硬门槛 | 该预算不是 Toy 限制；入口 1MiB 与按需拆包才是硬约束。PDF.js 不得进入 `index.html` |
+| PDF 只栅格化进出 | 文档模型只有像素图层；导出用自写 JPEG-in-PDF，避免再引入写库 |

@@ -23,7 +23,12 @@ import { Layer, type TextSource } from '../../document/Layer';
 import { isEmbeddedFrame, triggerDownload } from '../../export/download';
 import { encodeDocument } from '../../export/encode';
 import { exportFileName, type ExportFormat } from '../../export/formats';
-import { ImportImageError, importImageFile } from '../../export/importImage';
+import {
+  importErrorMessage,
+  openImageFile,
+  openPdfFile,
+  shouldOpenAsPdf,
+} from '../importDocuments';
 import type { Command } from '../../document/history/Command';
 import type { LivePaint } from '../../document/ops/compositeLayers';
 import { hexToRgba, rgbToHex, RGBA_WHITE, type RGBA } from '../../lib/color';
@@ -269,7 +274,13 @@ export const useWorkspaceStore = defineStore('workspace', {
       let opened = 0;
       for (const file of files) {
         try {
-          const doc = markRaw(await importImageFile(file, S.layers.background));
+          if (shouldOpenAsPdf(file)) {
+            opened += await openPdfFile(file, S.layers.background, (doc) => {
+              this.attachDocument(doc);
+            });
+            continue;
+          }
+          const doc = markRaw(await openImageFile(file, S.layers.background));
           this.attachDocument(doc);
           opened += 1;
         } catch (err) {
@@ -1013,18 +1024,4 @@ function textLayerName(content: string): string {
       ?.trim() ?? '';
   if (!line) return S.layers.textLayerSample;
   return line.length > 24 ? line.slice(0, 24) : line;
-}
-
-function importErrorMessage(err: unknown, fileName: string): string {
-  if (err instanceof ImportImageError) {
-    if (err.code === 'invalid-size') {
-      return S.errors.imageTooLarge(err.width ?? 0, err.height ?? 0);
-    }
-    if (err.code === 'too-many-pixels') {
-      return S.errors.tooManyPixels(err.width ?? 0, err.height ?? 0);
-    }
-    if (err.code === 'unsupported') return S.errors.unsupportedFile(fileName);
-    if (err.code === 'decode') return S.errors.decodeFailed(fileName);
-  }
-  return S.errors.decodeFailed(fileName);
 }

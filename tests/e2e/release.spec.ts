@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
+import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
 import { createDocument, embedFrame } from './helpers';
 import { test } from './releaseServer';
 
@@ -962,6 +963,29 @@ test('把图片拖到打开对话框的标题也能导入', async ({ page, relea
   );
   await expect(page.getByRole('tab')).toHaveText(/^拖入 @ /);
   await expect(dialog).toBeHidden();
+});
+
+test('打开 PDF 并按默认 150 PPI 栅格化', async ({ page, releaseUrl }) => {
+  const pdf = Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40] }]));
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
+  const open = page.getByRole('dialog', { name: '打开' });
+  const chooserPromise = page.waitForEvent('filechooser');
+  await open.getByRole('button', { name: '选择文件…', exact: true }).click();
+  await (
+    await chooserPromise
+  ).setFiles({
+    name: '色块.pdf',
+    mimeType: 'application/pdf',
+    buffer: pdf,
+  });
+  const importPdf = page.getByRole('dialog', { name: '导入 PDF' });
+  await expect(importPdf).toBeVisible();
+  await expect(importPdf.getByText(/150 × 150 像素/)).toBeVisible();
+  await importPdf.getByRole('button', { name: '确定' }).click();
+  await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
+  await expect(page.getByText('150 × 150 像素')).toBeVisible();
 });
 
 test('受限 iframe 的导出预览允许右键另存为，确认保存后才清除未保存标记', async ({

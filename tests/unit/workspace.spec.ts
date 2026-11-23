@@ -9,11 +9,15 @@ import {
   ImportImageError,
   importImageFile,
 } from '../../src/export/importImage';
+import { loadPdfEngine } from '../../src/export/loadPdfEngine';
 
 vi.mock('../../src/export/importImage', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, importImageFile: vi.fn() };
 });
+vi.mock('../../src/export/loadPdfEngine', () => ({
+  loadPdfEngine: vi.fn(),
+}));
 vi.mock('../../src/export/encode', () => ({ encodeDocument: vi.fn() }));
 
 const names = (s: ReturnType<typeof useWorkspaceStore>) =>
@@ -39,6 +43,7 @@ describe('workspace store', () => {
     setActivePinia(createPinia());
     s = useWorkspaceStore();
     vi.mocked(importImageFile).mockReset();
+    vi.mocked(loadPdfEngine).mockReset();
   });
 
   it('启动时没有文档，新建后标题格式与 CS5 一致', () => {
@@ -367,6 +372,49 @@ describe('workspace store', () => {
     expect(s.activeSummary?.name).toBe('假期');
     expect(s.activeSummary?.dirty).toBe(false);
     expect(useUiStore().toast?.message).toContain('notes.txt');
+  });
+
+  it('打开 PDF 弹出导入对话框，确定后建成像素文档', async () => {
+    const image = {
+      data: new Uint8ClampedArray([10, 20, 30, 255]),
+      width: 2,
+      height: 2,
+    } as ImageData;
+    vi.mocked(loadPdfEngine).mockResolvedValue({
+      inspectPdf: vi.fn().mockResolvedValue({
+        fileName: '海报',
+        pageCount: 2,
+        pages: [
+          { widthPt: 72, heightPt: 72 },
+          { widthPt: 72, heightPt: 72 },
+        ],
+      }),
+      rasterizePdf: vi.fn().mockResolvedValue([{ name: '海报', image, scaled: false }]),
+    } as Awaited<ReturnType<typeof loadPdfEngine>>);
+
+    const pending = s.openFiles([
+      new File([new Uint8Array([1])], '海报.pdf', { type: 'application/pdf' }),
+    ]);
+    const ui = useUiStore();
+    await vi.waitFor(() => expect(ui.pdfImport?.pageCount).toBe(2));
+    await ui.pdfImport!.onConfirm({ page: 1, allPages: false, ppi: 150, antialias: true });
+    expect(await pending).toBe(1);
+    expect(s.activeSummary?.name).toBe('海报');
+    expect(s.activeSummary?.width).toBe(2);
+  });
+
+  it('加密 PDF 提示且不建档', async () => {
+    vi.mocked(loadPdfEngine).mockResolvedValue({
+      inspectPdf: vi.fn().mockRejectedValue(new ImportImageError('encrypted')),
+      rasterizePdf: vi.fn(),
+    } as Awaited<ReturnType<typeof loadPdfEngine>>);
+    const n = await s.openFiles([
+      new File([new Uint8Array([1])], '锁.pdf', { type: 'application/pdf' }),
+    ]);
+    expect(n).toBe(0);
+    expect(s.summaries).toHaveLength(0);
+    expect(useUiStore().toast?.message).toContain('锁.pdf');
+    expect(useUiStore().toast?.message).toContain('加密');
   });
 
   it('向下合并与复制图层到新文档', () => {

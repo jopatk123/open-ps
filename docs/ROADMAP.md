@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地，Step 16 打磨进行中。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17–18 为 v1.x PDF 进出。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -29,8 +29,10 @@
 | 14 | 自由变换 v1 | 移动 + 缩放 + 旋转 | |
 | 15 | 钢笔 v1 | 直线路径 → 选区 | M4 功能清单齐全 |
 | 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip（进行中） | M5 v1.0 |
+| 17 | PDF 栅格化打开 | 打开/拖放 PDF → 导入对话框 → 像素文档 | M6 v1.x 格式 |
+| 18 | 导出扁平 PDF | 合成 JPEG 包进单页 PDF | |
 
-依赖关系：3 → 4 → 5 是主干；6 之后的大部分 Step 只依赖 6（选区）和 8（笔触框架）。Step 7 在 Step 11 之后落地，沿用现有像素补丁和 Worker 构建方式。
+依赖关系：3 → 4 → 5 是主干；6 之后的大部分 Step 只依赖 6（选区）和 8（笔触框架）。Step 7 在 Step 11 之后落地，沿用现有像素补丁和 Worker 构建方式。Step 17–18 只依赖 Step 5 的打开/导出管线，**不阻塞** Step 16 的 v1.0 发布。
 
 ---
 
@@ -190,6 +192,27 @@
 - **已完成**：ESLint 检查 `src/ui` 的 Vue 源码，文案统一放在 `strings.ts`；默认历史预算 512 MiB 与 8192 / 6400 万像素上限有单元断言；主流程端到端测试核对导出的 PNG 尺寸和像素；快捷键端到端测试覆盖浏览器保留键、应用快捷键取消默认行为及受限 iframe 焦点切换；CI 用 Chromium / Firefox 全量 + WebKit 冒烟，三种浏览器均检查首屏资源。
 - **未完成**：全量 Safari 手测、把试用包上传到 Toy 账号、将版本号升为 `v1.0.0`。
 - **验收**：PRODUCT 中 v1 清单全部达成；发布包在 Toy 正常运行。
+
+## Step 17 — PDF 栅格化打开（v1.x）
+
+- **目标**：把 PDF 当作图片打开：选页、按 PPI 栅格化，进入现有像素文档模型。
+- **状态**：已落地（本步）。
+- **范围**
+  1. 产品与文案：打开对话框格式列表含 PDF；`isSupportedImageFile` 与 `accept` 增加 `application/pdf` / `.pdf`；错误码增加 `encrypted` / `empty-pdf`。
+  2. 依赖：`pdfjs-dist`。`importPdf.ts` 仅在识别为 PDF 后动态加载。Vite 把 pdf.worker、cmaps、standard fonts 拷进发布包（相对路径）。CI 断言入口 `index.html` 仍 ≤ 1MiB，且这些资源不出现在首屏 script/stylesheet 请求里。
+  3. 「导入 PDF」对话框（CS5 风格 `Dialog`）：页码（1…N）、全部页（每页一个文档）、分辨率 72 / 150（默认）/ 300 / 自定义 PPI、抗锯齿开关、预估像素尺寸。确定后渲染；取消跳过该文件。
+  4. 渲染：CropBox × (ppi/72)，再按 8192 / 6400 万像素上限等比缩小；进度可取消。多页第 2 页起文档名 `文件名-pN`。
+  5. 测试：纯函数测 PPI→像素与上限缩放；夹具 PDF（单页色块、多页、损坏文件）单元/组件测试对话框；e2e 打开夹具 PDF，检查标签尺寸与画布非空。加密 PDF 给出中文提示且不建档。
+- **不做**：密码解密、表单/注释交互、保留文字图层、置入为智能对象、CMYK/分色、按页码范围任意切片、导出 PDF（Step 18）。
+- **验收**：`lint` / `typecheck` / `test` / `e2e` / `pack` 通过；Toy 入口体积仍合格；未打开 PDF 时不下载 PDF.js；打开后的文档可走现有智能填充与导出 PNG。
+
+## Step 18 — 导出扁平 PDF（v1.x）
+
+- **目标**：导出对话框增加 PDF：合成结果铺白、按品质打成 JPEG、自写单页 PDF 容器。
+- **状态**：方案已写入，依赖 Step 17 的格式枚举扩展方式，可与 17 同 PR 或紧随其后。
+- **范围**：`ExportFormat` 增加 `pdf`；`encodePdf.ts` 单元测试（`%PDF-` 头、内嵌 DCT JPEG、MediaBox = 画布尺寸）；品质滑杆对 PDF 生效；iframe 下载失败时不使用 `<img>` 预览，改为对象 URL +「已保存」。e2e 下载 PDF 并检查文件签名 `%PDF`。
+- **不做**：多页 PDF、无损 PNG-in-PDF、矢量文字、PDF/X、打印标记。
+- **验收**：导出的 PDF 可在系统阅读器打开并看到与 JPEG 导出一致的画面（白底）；品质越低文件越小。
 
 ---
 
