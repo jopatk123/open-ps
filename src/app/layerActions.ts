@@ -191,10 +191,6 @@ export function confirmRasterization(
   return false;
 }
 
-export function ensureRasterized(store: WorkspaceHost, then: () => void): boolean {
-  return confirmRasterization(store, then, true);
-}
-
 export function mergeDown(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   store.cancelCanvasPointer();

@@ -65,7 +65,6 @@ import {
   deleteLayer as runDeleteLayer,
   duplicateLayer as runDuplicateLayer,
   duplicateLayerTo as runDuplicateLayerTo,
-  ensureRasterized as runEnsureRasterized,
   mergeDown as runMergeDown,
   mergeVisible as runMergeVisible,
   moveLayer as runMoveLayer,
@@ -241,11 +240,11 @@ export const useWorkspaceStore = defineStore('workspace', {
     rasterizeActiveLayer() {
       runRasterizeActiveLayer(this);
     },
-    confirmRasterization(then: () => void, rasterize: boolean) {
+    confirmRasterization(then: () => void, rasterize: boolean): boolean {
       return runConfirmRasterization(this, then, rasterize);
     },
-    ensureRasterized(then: () => void) {
-      return runEnsureRasterized(this, then);
+    ensureRasterized(then: () => void): boolean {
+      return this.confirmRasterization(then, true);
     },
     mergeDown() {
       runMergeDown(this);

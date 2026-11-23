@@ -63,6 +63,18 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['图层 1']);
   });
 
+  it('工具请求栅格化时会通知工作区的确认 action 订阅者', () => {
+    seed(s);
+    const actions: string[] = [];
+    const unsubscribe = s.$onAction(({ name }) => actions.push(name));
+    const proceed = vi.fn();
+    expect(s.makeToolContext()!.ensureRasterized(proceed)).toBe(true);
+    unsubscribe();
+
+    expect(actions).toContain('confirmRasterization');
+    expect(proceed).not.toHaveBeenCalled();
+  });
+
   it('切换文档会取消拖动，旧指针松开时不会提交到新文档', () => {
     seed(s);
     const first = s.activeDocument()!;

@@ -15,6 +15,7 @@ export type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before:
 
 export interface WorkspaceHost {
   summaries: DocumentSummary[];
+  readonly activeSummary: DocumentSummary | undefined;
   activeDocumentId: DocumentId | '';
   nextUntitled: number;
   documents: Map<DocumentId, Document>;

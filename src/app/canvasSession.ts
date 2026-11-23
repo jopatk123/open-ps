@@ -30,7 +30,7 @@ const SELECT_LABEL: Record<
 
 export function bumpView(store: WorkspaceHost): void {
   const doc = store.activeDocument();
-  const summary = store.summaries.find((t) => t.id === store.activeDocumentId);
+  const summary = store.activeSummary;
   if (doc && summary) Object.assign(summary, viewSummaryOf(doc));
   store.viewEpoch += 1;
 }
