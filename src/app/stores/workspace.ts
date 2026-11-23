@@ -1,16 +1,88 @@
 /**
  * Workspace：持有 markRaw 的 Document，向 UI 发布响应式摘要。
+ * 文档生命周期、图层动作与画布会话分别外提，本文件只保留状态与薄入口。
  */
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
-import { parseZoomPercent } from '../../canvas/Viewport';
-import { createDocument } from '../../document/createDocument';
-import { Document } from '../../document/Document';
-import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
-import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canvasSize';
-import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
-import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
-import { rasterizeCommand } from '../../document/ops/rasterize';
+import type { Document } from '../../document/Document';
+import type { CanvasSizeOpts } from '../../document/ops/canvasSize';
+import type { ImageSizeOpts } from '../../document/ops/imageSize';
+import type { ExportFormat } from '../../export/formats';
+import { hexToRgba } from '../../lib/color';
+import type { Point } from '../../lib/geometry';
+import type { DocumentId, LayerId } from '../../lib/id';
+import type { TextEditorSession, TextToolOptions } from '../../tools/Tool';
+import { ToolManager } from '../../tools/ToolManager';
+import type { DialogId } from '../commands/types';
+import {
+  actualPixels as runActualPixels,
+  beginFreeTransform as runBeginFreeTransform,
+  bumpView as runBumpView,
+  cancelCanvasPointer as runCancelCanvasPointer,
+  cancelToolSession as runCancelToolSession,
+  commitToolSession as runCommitToolSession,
+  fitToWindow as runFitToWindow,
+  handleCanvasHover as runHandleCanvasHover,
+  handleCanvasPointer as runHandleCanvasPointer,
+  handleCanvasWheel as runHandleCanvasWheel,
+  handleToolKey as runHandleToolKey,
+  makeToolContext as runMakeToolContext,
+  paintActiveView as runPaintActiveView,
+  panBy as runPanBy,
+  refreshCursor as runRefreshCursor,
+  releaseHand as runReleaseHand,
+  sampleColor as runSampleColor,
+  setHostSize as runSetHostSize,
+  setZoomFromInput as runSetZoomFromInput,
+  syncTool as runSyncTool,
+  tickAnts as runTickAnts,
+  zoomByFactor as runZoomByFactor,
+  zoomByStop as runZoomByStop,
+} from '../canvasSession';
+import {
+  activateTab as runActivateTab,
+  applyCanvasSize as runApplyCanvasSize,
+  applyImageSize as runApplyImageSize,
+  attachDocument as runAttachDocument,
+  closeDocument as runCloseDocument,
+  confirmExport as runConfirmExport,
+  createNewDocument as runCreateNewDocument,
+  downloadExport as runDownloadExport,
+  encodeForExport as runEncodeForExport,
+  exportRevision as runExportRevision,
+  openFiles as runOpenFiles,
+  replaceSummary as runReplaceSummary,
+  requestCloseTab as runRequestCloseTab,
+  type EncodedExport,
+  type NewDocumentBackground,
+} from '../documentLifecycle';
+import type { DocumentView } from '../documentView';
+import { FilterSession, type FilterParams } from '../filterSession';
+import {
+  commitLayerOpacity as runCommitLayerOpacity,
+  confirmRasterization as runConfirmRasterization,
+  createLayer as runCreateLayer,
+  deleteLayer as runDeleteLayer,
+  duplicateLayer as runDuplicateLayer,
+  duplicateLayerTo as runDuplicateLayerTo,
+  ensureRasterized as runEnsureRasterized,
+  mergeDown as runMergeDown,
+  mergeVisible as runMergeVisible,
+  moveLayer as runMoveLayer,
+  previewLayerOpacity as runPreviewLayerOpacity,
+  rasterizeActiveLayer as runRasterizeActiveLayer,
+  renameLayer as runRenameLayer,
+  selectLayer as runSelectLayer,
+  toggleVisibility as runToggleVisibility,
+} from '../layerActions';
+import {
+  clearSelectedPixels as runClear,
+  deselect as runDeselect,
+  fillWithColor,
+  invertSelection as runInvert,
+  modifySelection as runModify,
+} from '../selectionActions';
+import { S } from '../strings';
 import {
   applyTextColor as runApplyTextColor,
   commitTextStyleGesture as runCommitTextStyleGesture,
@@ -18,103 +90,16 @@ import {
   resetCharacterStyle as runResetCharacterStyle,
   syncTextStyleFromActiveLayer as runSyncTextStyleFromActiveLayer,
 } from '../textStyleActions';
-import {
-  buildTextEditorCss,
-  textToolOptionsFromSource,
-  type TextEditorCss,
-  type TextStyleGesture,
-} from '../textStyleSession';
-import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
-import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
-import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
-import {
-  SetLayerPropsCommand,
-  snapshotLayerProps,
-} from '../../document/history/commands/SetLayerPropsCommand';
-import { Layer } from '../../document/Layer';
-import { isEmbeddedFrame, triggerDownload } from '../../export/download';
-import { encodeDocument } from '../../export/encode';
-import { exportFileName, type ExportFormat } from '../../export/formats';
-import {
-  importErrorMessage,
-  openImageFile,
-  openPdfFile,
-  shouldOpenAsPdf,
-} from '../importDocuments';
-import type { Command } from '../../document/history/Command';
-import type { LivePaint } from '../../document/ops/compositeLayers';
-import { hexToRgba, rgbToHex, RGBA_WHITE, type RGBA } from '../../lib/color';
-import type { Point } from '../../lib/geometry';
-import { sampleSurface } from '../../tools/eyedropper/sample';
-import type { DocumentId, LayerId } from '../../lib/id';
-import type { Selection } from '../../document/Selection';
-import { ToolManager } from '../../tools/ToolManager';
-import type {
-  TextEditorSession,
-  TextToolOptions,
-  ToolContext,
-  ToolPointerEvent,
-} from '../../tools/Tool';
-import type { DialogId } from '../commands/types';
-import { FilterSession, type FilterParams } from '../filterSession';
-import { DocumentView } from '../documentView';
-import {
-  clearSelectedPixels as runClear,
-  commitSelection,
-  deselect as runDeselect,
-  fillWithColor,
-  invertSelection as runInvert,
-  modifySelection as runModify,
-} from '../selectionActions';
-import { S } from '../strings';
+import { buildTextEditorCss, type TextEditorCss, type TextStyleGesture } from '../textStyleSession';
 import { useContentAwareFillStore } from './contentAwareFill';
 import { useShellStore } from './shell';
 import { useUiStore } from './ui';
-import {
-  summaryOf,
-  viewSummaryOf,
-  type DocumentSummary,
-  type LayerSummary,
-} from './workspaceSummary';
+import type { DocumentSummary, LayerSummary } from './workspaceSummary';
+import type { OpacityGesture } from '../workspaceHost';
 
 export type { DocumentSummary, LayerSummary } from './workspaceSummary';
-
-const SELECT_LABEL: Record<
-  'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
-  string
-> = {
-  replace: S.history.select,
-  add: S.history.select,
-  subtract: S.history.select,
-  intersect: S.history.select,
-  move: S.history.moveSelection,
-  deselect: S.history.deselect,
-};
-
-export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
-
+export type { EncodedExport, NewDocumentBackground };
 export type { TextEditorCss };
-
-export interface EncodedExport {
-  documentId: DocumentId;
-  revision: number;
-  format: ExportFormat;
-  blob: Blob;
-}
-
-type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
-
-function runGeometryEdit(doc: Document, createCommand: () => Command | null): boolean {
-  try {
-    const command = createCommand();
-    if (command) doc.execute(command);
-    return true;
-  } catch (error) {
-    if (!(error instanceof LayerSurfaceSizeError)) throw error;
-    useUiStore().showToast(S.errors.layerSurfaceTooLarge(error.width, error.height));
-    return false;
-  }
-}
 
 export const useWorkspaceStore = defineStore('workspace', {
   state: () => ({
@@ -176,77 +161,25 @@ export const useWorkspaceStore = defineStore('workspace', {
   },
 
   actions: {
-    documentOf(id: DocumentId): Document | undefined {
+    documentOf(id: DocumentId) {
       return this.documents.get(id);
     },
-    activeDocument(): Document | undefined {
+    activeDocument() {
       return this.activeDocumentId ? this.documents.get(this.activeDocumentId) : undefined;
+    },
+    activeView() {
+      return this.activeDocumentId ? this.views.get(this.activeDocumentId) : undefined;
     },
 
     activateTab(id: DocumentId) {
-      if (id === this.activeDocumentId || !this.documents.has(id)) return;
-      useContentAwareFillStore().cancel();
-      if (this.filterSession) {
-        this.cancelFilter();
-        useUiStore().closeDialog();
-      }
-      this.commitLayerOpacity();
-      this.cancelCanvasPointer();
-      this.activeDocumentId = id;
-      this.syncTextStyleFromActiveLayer();
-      this.activeView()?.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
-      this.bumpView();
-      this.refreshCursor();
+      runActivateTab(this, id);
     },
-
     requestCloseTab(id: DocumentId) {
-      if (this.opacityGesture?.documentId === id || this.textStyleGesture?.documentId === id) {
-        this.commitLayerOpacity();
-      }
-      const doc = this.documents.get(id);
-      if (!doc) return;
-      if (!doc.dirty) {
-        this.closeDocument(id);
-        return;
-      }
-      const ui = useUiStore();
-      ui.askConfirm({
-        title: S.tabs.discardTitle,
-        message: S.tabs.discardChanges(doc.name),
-        onOk: () => this.closeDocument(id),
-      });
+      runRequestCloseTab(this, id);
     },
-
     closeDocument(id: DocumentId) {
-      if (this.activeDocumentId === id) useContentAwareFillStore().cancel();
-      if (this.filterSession?.doc.id === id) {
-        this.cancelFilter();
-        useUiStore().closeDialog();
-      }
-      const i = this.summaries.findIndex((t) => t.id === id);
-      if (i < 0) return;
-      if (this.activeDocumentId === id) this.cancelCanvasPointer();
-      if (this.opacityGesture?.documentId === id) this.opacityGesture = null;
-      if (this.textStyleGesture?.documentId === id) {
-        if (this.textStyleGesture.raf) cancelAnimationFrame(this.textStyleGesture.raf);
-        this.textStyleGesture = null;
-      }
-      this.unsubscribers.get(id)?.();
-      this.unsubscribers.delete(id);
-      this.views.get(id)?.dispose();
-      this.views.delete(id);
-      this.documents.delete(id);
-      this.summaries.splice(i, 1);
-      if (this.activeDocumentId === id) {
-        const next = this.summaries[Math.min(i, this.summaries.length - 1)];
-        if (next) this.activateTab(next.id);
-        else {
-          this.activeDocumentId = '';
-          this.refreshCursor();
-        }
-      }
+      runCloseDocument(this, id);
     },
-
     createNewDocument(opts: {
       name: string;
       width: number;
@@ -254,262 +187,82 @@ export const useWorkspaceStore = defineStore('workspace', {
       background: NewDocumentBackground;
       foregroundHex: string;
     }) {
-      const trimmed = opts.name.trim() || this.suggestedUntitledName;
-      const transparent = opts.background === 'transparent';
-      const fill =
-        opts.background === 'white'
-          ? RGBA_WHITE
-          : opts.background === 'foreground'
-            ? hexToRgba(opts.foregroundHex)
-            : undefined;
-      const doc = markRaw(
-        createDocument({
-          name: trimmed,
-          width: opts.width,
-          height: opts.height,
-          baseLayerName: transparent ? S.layers.layerName(1) : S.layers.background,
-          nextLayerNumber: transparent ? 2 : 1,
-          fill,
-        }),
-      );
-      this.attachDocument(doc);
-      if (trimmed === S.tabs.untitled(this.nextUntitled) || opts.name.trim() === '') {
-        this.nextUntitled += 1;
-      }
+      runCreateNewDocument(this, opts);
     },
-
-    async openFiles(files: readonly File[]): Promise<number> {
-      const ui = useUiStore();
-      let opened = 0;
-      for (const file of files) {
-        try {
-          if (shouldOpenAsPdf(file)) {
-            opened += await openPdfFile(file, S.layers.background, (doc) => {
-              this.attachDocument(doc);
-            });
-            continue;
-          }
-          const doc = markRaw(await openImageFile(file, S.layers.background));
-          this.attachDocument(doc);
-          opened += 1;
-        } catch (err) {
-          ui.showToast(importErrorMessage(err, file.name));
-        }
-      }
-      return opened;
+    openFiles(files: readonly File[]) {
+      return runOpenFiles(this, files);
     },
-
-    exportRevision(id: DocumentId): number | undefined {
-      if (this.textStyleGesture?.documentId === id) this.commitTextStyleGesture();
-      return this.documents.get(id)?.history.contentRevision;
+    exportRevision(id: DocumentId) {
+      return runExportRevision(this, id);
     },
-
-    async encodeForExport(
-      id: DocumentId,
-      opts: { format: ExportFormat; quality: number },
-    ): Promise<EncodedExport> {
-      const doc = this.documents.get(id);
-      if (!doc) throw new Error('no-document');
-      if (this.textStyleGesture?.documentId === id) this.commitTextStyleGesture();
-      const revision = doc.history.contentRevision;
-      const blob = await encodeDocument(doc, opts);
-      return { documentId: id, revision, format: opts.format, blob };
+    encodeForExport(id: DocumentId, opts: { format: ExportFormat; quality: number }) {
+      return runEncodeForExport(this, id, opts);
     },
-
-    /** 顶层窗口发出下载请求后可直接记录保存，嵌入环境仍需用户确认。 */
-    downloadExport(
-      file: EncodedExport,
-      name: string,
-    ): { filename: string; needsConfirmation: boolean } {
-      const filename = exportFileName(name, file.format);
-      const dispatched = triggerDownload(file.blob, filename);
-      return { filename, needsConfirmation: !dispatched || isEmbeddedFrame() };
+    downloadExport(file: EncodedExport, name: string) {
+      return runDownloadExport(file, name);
     },
-
     confirmExport(file: EncodedExport) {
-      this.documents.get(file.documentId)?.markClean(file.revision);
+      runConfirmExport(this, file);
     },
-
     attachDocument(doc: Document) {
-      this.documents.set(doc.id, doc);
-      const view = markRaw(new DocumentView(doc));
-      this.views.set(doc.id, view);
-      const refresh = () => {
-        if (this.transformSession && this.activeDocumentId === doc.id) {
-          const ctx = this.makeToolContext();
-          if (ctx) this.toolManager.cancelStaleTransform(ctx);
-          this.refreshCursor();
-        }
-        view.syncDocumentSize(doc.width, doc.height);
-        this.replaceSummary(doc.id);
-        this.viewEpoch += 1;
-      };
-      let activeLayerId = doc.activeLayerId;
-      const off1 = doc.events.on('structure', () => {
-        if (doc.activeLayerId !== activeLayerId) {
-          activeLayerId = doc.activeLayerId;
-          if (this.activeDocumentId === doc.id) this.syncTextStyleFromActiveLayer();
-        }
-        refresh();
-      });
-      const off2 = doc.events.on('history', refresh);
-      const off3 = doc.events.on('pixels', refresh);
-      const off4 = doc.events.on('selection', refresh);
-      this.unsubscribers.set(doc.id, () => {
-        off1();
-        off2();
-        off3();
-        off4();
-      });
-      this.summaries.push(summaryOf(doc));
-      this.activateTab(doc.id);
+      runAttachDocument(this, doc);
     },
-
     replaceSummary(id: DocumentId) {
-      const doc = this.documents.get(id);
-      const i = this.summaries.findIndex((t) => t.id === id);
-      if (!doc || i < 0) return;
-      this.summaries.splice(i, 1, summaryOf(doc));
+      runReplaceSummary(this, id);
     },
 
     selectLayer(layerId: LayerId) {
-      const doc = this.activeDocument();
-      if (!doc || doc.activeLayerId === layerId || !doc.layerById(layerId)) return;
-      this.commitLayerOpacity();
-      doc.selectLayer(layerId);
+      runSelectLayer(this, layerId);
     },
-
     toggleVisibility(layerId: LayerId) {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      const layer = doc?.layerById(layerId);
-      if (!doc || !layer) return;
-      const before = snapshotLayerProps(layer);
-      const after = { ...before, visible: !before.visible };
-      doc.execute(
-        new SetLayerPropsCommand({
-          layerId,
-          before,
-          after,
-          label: S.history.layerVisibility,
-        }),
-      );
+      runToggleVisibility(this, layerId);
     },
-
     renameLayer(layerId: LayerId, name: string) {
-      this.commitLayerOpacity();
-      const trimmed = name.trim();
-      const doc = this.activeDocument();
-      const layer = doc?.layerById(layerId);
-      if (!doc || !layer || !trimmed || trimmed === layer.name) return;
-      const before = snapshotLayerProps(layer);
-      const after = { ...before, name: trimmed };
-      doc.execute(
-        new SetLayerPropsCommand({
-          layerId,
-          before,
-          after,
-          label: S.history.renameLayer,
-        }),
-      );
+      runRenameLayer(this, layerId, name);
     },
-
     previewLayerOpacity(layerId: LayerId, opacity: number) {
-      const doc = this.activeDocument();
-      const layer = doc?.layerById(layerId);
-      if (!doc || !layer || !Number.isFinite(opacity)) return;
-      const next = Math.max(0, Math.min(1, opacity / 100));
-      if (next === layer.opacity) return;
-      const gesture = this.opacityGesture;
-      if (gesture?.documentId !== doc.id || gesture.layerId !== layerId) {
-        this.commitLayerOpacity();
-        this.opacityGesture = { documentId: doc.id, layerId, before: layer.opacity };
-      }
-      layer.opacity = next;
-      doc.notifyStructure();
+      runPreviewLayerOpacity(this, layerId, opacity);
     },
-
     commitLayerOpacity() {
-      this.commitTextStyleGesture();
-      const gesture = this.opacityGesture;
-      if (!gesture) return;
-      this.opacityGesture = null;
-      const { documentId, layerId, before } = gesture;
-      const doc = this.documents.get(documentId);
-      const layer = doc?.layerById(layerId);
-      if (!doc || !layer || layer.opacity === before) return;
-      const after = snapshotLayerProps(layer);
-      doc.commit(
-        new SetLayerPropsCommand({
-          layerId,
-          before: { ...after, opacity: before },
-          after,
-          label: S.history.layerOpacity,
-        }),
-      );
+      runCommitLayerOpacity(this);
     },
-
     moveLayer(from: number, to: number) {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      if (!doc || from === to) return;
-      doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
+      runMoveLayer(this, from, to);
     },
-
     createLayer() {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      if (!doc) return;
-      const at = doc.layerIndex(doc.activeLayerId);
-      const layer = new Layer({
-        name: S.layers.layerName(doc.nextLayerNumber),
-        width: doc.width,
-        height: doc.height,
-      });
-      doc.execute(
-        new AddLayerCommand({
-          layer,
-          index: at + 1,
-          prevActiveId: doc.activeLayerId,
-          numberDelta: 1,
-          label: S.history.newLayer,
-        }),
-      );
+      runCreateLayer(this);
     },
-
     duplicateLayer(layerId: LayerId) {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      const src = doc?.layerById(layerId);
-      if (!doc || !src) return;
-      const at = doc.layerIndex(layerId);
-      const copy = src.clone(src.name + S.layers.copySuffix);
-      doc.execute(
-        new AddLayerCommand({
-          layer: copy,
-          index: at + 1,
-          prevActiveId: doc.activeLayerId,
-          numberDelta: 0,
-          label: S.history.duplicateLayer,
-        }),
-      );
+      runDuplicateLayer(this, layerId);
     },
-
     deleteLayer(layerId: LayerId) {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      if (!doc || doc.layers.length <= 1) return;
-      const at = doc.layerIndex(layerId);
-      if (at < 0) return;
-      const fallback = doc.layers[at === 0 ? 1 : at - 1];
-      if (!fallback) return;
-      doc.execute(
-        new RemoveLayerCommand({
-          layerId,
-          nextActiveId: fallback.id,
-          label: S.history.deleteLayer,
-        }),
-      );
+      runDeleteLayer(this, layerId);
+    },
+    rasterizeActiveLayer() {
+      runRasterizeActiveLayer(this);
+    },
+    confirmRasterization(then: () => void, rasterize: boolean) {
+      return runConfirmRasterization(this, then, rasterize);
+    },
+    ensureRasterized(then: () => void) {
+      return runEnsureRasterized(this, then);
+    },
+    mergeDown() {
+      runMergeDown(this);
+    },
+    mergeVisible() {
+      runMergeVisible(this);
+    },
+    applyCanvasSize(
+      opts: Omit<CanvasSizeOpts, 'label' | 'foreground'> & { foregroundHex: string },
+    ) {
+      return runApplyCanvasSize(this, opts);
+    },
+    applyImageSize(opts: Omit<ImageSizeOpts, 'label'>) {
+      return runApplyImageSize(this, opts);
+    },
+    duplicateLayerTo(opts: { name: string; targetId: DocumentId | 'new' }) {
+      runDuplicateLayerTo(this, opts);
     },
 
     undo() {
@@ -527,50 +280,23 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.syncTextStyleFromActiveLayer();
     },
 
-    activeView(): DocumentView | undefined {
-      return this.activeDocumentId ? this.views.get(this.activeDocumentId) : undefined;
-    },
-
     bumpView() {
-      const doc = this.activeDocument();
-      const summary = this.activeSummary;
-      if (doc && summary) Object.assign(summary, viewSummaryOf(doc));
-      this.viewEpoch += 1;
+      runBumpView(this);
     },
-
     setHostSize(cssWidth: number, cssHeight: number, dpr: number) {
-      this.hostCssWidth = cssWidth;
-      this.hostCssHeight = cssHeight;
-      this.hostDpr = dpr > 0 ? dpr : 1;
-      const view = this.activeView();
-      if (!view) return;
-      view.setHostSize(cssWidth, cssHeight, this.hostDpr);
-      this.bumpView();
+      runSetHostSize(this, cssWidth, cssHeight, dpr);
     },
-
     handleCanvasWheel(e: Parameters<DocumentView['handleWheel']>[0]) {
-      const view = this.activeView();
-      if (!view) return;
-      view.handleWheel(e);
-      this.bumpView();
+      runHandleCanvasWheel(this, e);
     },
-
     panBy(dx: number, dy: number) {
-      const view = this.activeView();
-      if (!view) return;
-      view.viewport.panBy(dx, dy);
-      this.bumpView();
+      runPanBy(this, dx, dy);
     },
-
     zoomByStop(direction: 1 | -1, around?: Point) {
-      this.activeView()?.viewport.zoomByStop(direction, around);
-      this.bumpView();
+      runZoomByStop(this, direction, around);
     },
     zoomByFactor(factor: number, around: Point) {
-      const viewport = this.activeView()?.viewport;
-      if (!viewport || !Number.isFinite(factor) || factor <= 0 || factor === 1) return;
-      viewport.zoomAround(around, viewport.zoom * factor);
-      this.bumpView();
+      runZoomByFactor(this, factor, around);
     },
     zoomIn() {
       this.zoomByStop(1);
@@ -579,134 +305,38 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.zoomByStop(-1);
     },
     fitToWindow() {
-      this.activeView()?.viewport.fitToWindow();
-      this.bumpView();
+      runFitToWindow(this);
     },
     actualPixels() {
-      this.activeView()?.viewport.actualPixels();
-      this.bumpView();
+      runActualPixels(this);
     },
-    setZoomFromInput(text: string): boolean {
-      const percent = parseZoomPercent(text);
-      if (percent === null) return false;
-      this.activeView()?.viewport.setZoomPercent(percent);
-      this.bumpView();
-      return true;
+    setZoomFromInput(text: string) {
+      return runSetZoomFromInput(this, text);
     },
-
     paintActiveView(screen: HTMLCanvasElement, overlay: HTMLCanvasElement, overlayOnly = false) {
-      const ctx = this.makeToolContext();
-      this.activeView()?.paint(
-        screen,
-        overlay,
-        ctx ? (g) => this.toolManager.drawOverlay(g, ctx) : undefined,
-        overlayOnly,
-      );
+      runPaintActiveView(this, screen, overlay, overlayOnly);
     },
-
     bumpOverlay() {
       this.overlayEpoch += 1;
     },
-
     refreshCursor() {
-      const ctx = this.makeToolContext();
-      const cursor = ctx ? this.toolManager.cursor(ctx) : 'default';
-      if (cursor !== this.canvasCursor) {
-        this.canvasCursor = cursor;
-        this.bumpOverlay();
-      }
+      runRefreshCursor(this);
     },
-
     tickAnts() {
-      this.activeView()?.tickAnts();
-      this.overlayEpoch += 1;
+      runTickAnts(this);
     },
-
-    makeToolContext(): ToolContext | null {
-      const doc = this.activeDocument();
-      const view = this.activeView();
-      if (!doc || !view) return null;
-      const shell = useShellStore();
-      return {
-        doc,
-        viewport: view.viewport,
-        options: {
-          marquee: { mode: shell.toolOptions.marquee.mode },
-          magicWand: { ...shell.toolOptions.magicWand },
-          brush: { ...shell.toolOptions.brush },
-          eyedropper: { ...shell.toolOptions.eyedropper },
-          clone: { ...shell.toolOptions.clone },
-          fill: { ...shell.toolOptions.fill },
-          text: { ...shell.toolOptions.text },
-        },
-        foreground: hexToRgba(shell.foregroundColor),
-        spaceDown: shell.spaceDown,
-        altDown: shell.altDown,
-        hover: this.hoverScreen ? view.viewport.toDoc(this.hoverScreen) : null,
-        requestRender: () => this.bumpView(),
-        requestOverlay: () => this.bumpOverlay(),
-        panBy: (dx, dy) => this.panBy(dx, dy),
-        commitSelection: (next: Selection | null, kind) => {
-          commitSelection(doc, next, SELECT_LABEL[kind]);
-        },
-        execute: (cmd: Command) => doc.execute(cmd),
-        setForeground: (hex: string) => shell.setForeground(hex),
-        setLivePaint: (paint: LivePaint | null) => {
-          view.livePaint = paint;
-        },
-        sampleColor: (x, y) => this.sampleColor(x, y),
-        adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
-        reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),
-        reportLayerSurfaceTooLarge: (width, height) =>
-          useUiStore().showToast(S.errors.layerSurfaceTooLarge(width, height)),
-        historyLabel: (kind) => S.history[kind],
-        setToolSession: (active) => {
-          if (this.toolSession !== active) this.toolSession = active;
-          if (!active && this.transformSession) this.transformSession = false;
-          const ready = active && (this.toolManager.penTool()?.canCommit() ?? false);
-          if (this.penCanSelect !== ready) this.penCanSelect = ready;
-        },
-        setTextEditor: (session) => {
-          this.textEditor = session;
-        },
-        loadTextStyle: (source) => {
-          Object.assign(shell.toolOptions.text, textToolOptionsFromSource(source));
-          shell.setForeground(rgbToHex(source.color));
-        },
-        textLayerName: (content) => textLayerName(content),
-        ensureRasterized: (then) => this.ensureRasterized(then),
-      };
+    makeToolContext() {
+      return runMakeToolContext(this);
     },
-
-    sampleColor(docX: number, docY: number): RGBA | null {
-      const doc = this.activeDocument();
-      const view = this.activeView();
-      const shell = useShellStore();
-      if (!doc || !view) return null;
-      const size = shell.toolOptions.eyedropper.sampleSize;
-      if (shell.toolOptions.eyedropper.sample === 'current') {
-        const layer = doc.activeLayer;
-        if (!layer) return null;
-        return sampleSurface(layer.surface, docX - layer.x, docY - layer.y, size);
-      }
-      return sampleSurface(view.compositor.composite(), docX, docY, size);
+    sampleColor(docX: number, docY: number) {
+      return runSampleColor(this, docX, docY);
     },
-
-    handleToolKey(e: KeyboardEvent): boolean {
-      this.syncTool();
-      const ctx = this.makeToolContext();
-      if (!ctx) return false;
-      const handled = this.toolManager.keyDown(e, ctx);
-      if (handled) this.refreshCursor();
-      return handled;
+    handleToolKey(e: KeyboardEvent) {
+      return runHandleToolKey(this, e);
     },
-
     handleCanvasHover(screen: Point | null) {
-      this.hoverScreen = screen;
-      this.refreshCursor();
-      this.bumpOverlay();
+      runHandleCanvasHover(this, screen);
     },
-
     handleCanvasPointer(
       phase: 'down' | 'move' | 'up',
       pointerId: number,
@@ -720,56 +350,17 @@ export const useWorkspaceStore = defineStore('workspace', {
         ctrl: boolean;
         coalesced?: Point[];
       },
-    ): boolean {
-      this.syncTool();
-      if (phase === 'down') this.commitTextStyleGesture();
-      const ctx = this.makeToolContext();
-      if (!ctx) return false;
-      const e: ToolPointerEvent = {
-        screen: { x: input.screenX, y: input.screenY },
-        doc: ctx.viewport.toDoc({ x: input.screenX, y: input.screenY }),
-        pressure: input.pressure,
-        buttons: input.buttons,
-        shift: input.shift,
-        alt: input.alt,
-        ctrl: input.ctrl,
-        coalesced: (input.coalesced ?? []).map((p) => ctx.viewport.toDoc(p)),
-      };
-      this.hoverScreen = e.screen;
-      this.bumpOverlay();
-      if (phase === 'down') {
-        if (!ctx.spaceDown) useContentAwareFillStore().cancel();
-        const captured = this.toolManager.pointerDown(pointerId, e, ctx);
-        this.refreshCursor();
-        return captured;
-      }
-      if (phase === 'move') this.toolManager.pointerMove(pointerId, e, ctx);
-      else this.toolManager.pointerUp(pointerId, e, ctx);
-      this.refreshCursor();
-      return false;
+    ) {
+      return runHandleCanvasPointer(this, phase, pointerId, input);
     },
-
     cancelCanvasPointer(pointerId?: number) {
-      this.hoverScreen = null;
-      const ctx = this.makeToolContext();
-      if (pointerId === undefined) this.toolManager.cancel(ctx);
-      else this.toolManager.pointerCancel(pointerId, ctx);
-      this.refreshCursor();
-      this.bumpOverlay();
+      runCancelCanvasPointer(this, pointerId);
     },
-
     syncTool() {
-      const shell = useShellStore();
-      if (shell.activeToolId !== this.toolManager.activeId) this.commitTextStyleGesture();
-      this.toolManager.setActive(shell.activeToolId, this.makeToolContext());
-      if (shell.activeToolId !== this.toolManager.activeId) {
-        shell.setTool(this.toolManager.activeId);
-      }
+      runSyncTool(this);
     },
-
     releaseHand() {
-      this.toolManager.releaseHand();
-      this.refreshCursor();
+      runReleaseHand(this);
     },
 
     deselect() {
@@ -803,41 +394,6 @@ export const useWorkspaceStore = defineStore('workspace', {
       run();
     },
 
-    rasterizeActiveLayer() {
-      const doc = this.activeDocument();
-      const layer = doc?.activeLayer;
-      if (!doc || !layer) return;
-      const cmd = rasterizeCommand(layer, S.history.rasterize);
-      if (cmd) doc.execute(cmd);
-    },
-
-    confirmRasterization(then: () => void, rasterize: boolean): boolean {
-      const doc = this.activeDocument();
-      const layer = doc?.activeLayer;
-      if (!doc || !layer?.isText) return true;
-      const revision = doc.history.revision;
-      useUiStore().askConfirm({
-        title: S.dialogs.rasterize.title,
-        message: S.dialogs.rasterize.message,
-        onOk: () => {
-          if (
-            this.activeDocument() !== doc ||
-            doc.activeLayer !== layer ||
-            doc.history.revision !== revision
-          ) {
-            return;
-          }
-          if (rasterize) this.rasterizeActiveLayer();
-          then();
-        },
-      });
-      return false;
-    },
-
-    ensureRasterized(then: () => void): boolean {
-      return this.confirmRasterization(then, true);
-    },
-
     startContentAwareFill() {
       const run = () => {
         this.commitLayerOpacity();
@@ -848,10 +404,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       };
       if (this.confirmRasterization(run, false)) run();
     },
-
     openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>) {
       const open = () => useUiStore().openDialog(id);
-      // FilterSession 在提交像素补丁时移除文字元数据，并随同一条记录撤销。
       if (!this.confirmRasterization(open, false)) return;
       open();
     },
@@ -860,7 +414,6 @@ export const useWorkspaceStore = defineStore('workspace', {
       const ctx = this.makeToolContext();
       if (ctx) this.toolManager.textTool()?.setContent(content, ctx);
     },
-
     syncTextStyleFromActiveLayer() {
       runSyncTextStyleFromActiveLayer(this);
     },
@@ -877,133 +430,20 @@ export const useWorkspaceStore = defineStore('workspace', {
       runCommitTextStyleGesture(this);
     },
 
-    mergeDown() {
-      this.commitLayerOpacity();
-      this.cancelCanvasPointer();
-      const doc = this.activeDocument();
-      if (!doc) return;
-      runGeometryEdit(doc, () => mergeDownCommand(doc, S.history.mergeDown));
-    },
-
-    mergeVisible() {
-      this.commitLayerOpacity();
-      const doc = this.activeDocument();
-      if (!doc || doc.layers.length < 2 || !doc.layers.some((l) => l.visible)) return;
-      const hidden = doc.layers.some((l) => !l.visible);
-      const run = () => {
-        if (this.activeDocument() !== doc) return;
-        this.cancelCanvasPointer();
-        runGeometryEdit(doc, () => mergeVisibleCommand(doc, S.history.mergeVisible));
-      };
-      if (!hidden) {
-        run();
-        return;
-      }
-      useUiStore().askConfirm({
-        title: S.dialogs.mergeVisible.title,
-        message: S.dialogs.mergeVisible.discardHidden,
-        onOk: run,
-      });
-    },
-
-    applyCanvasSize(
-      opts: Omit<CanvasSizeOpts, 'label' | 'foreground'> & { foregroundHex: string },
-    ) {
-      this.commitLayerOpacity();
-      this.cancelCanvasPointer();
-      const doc = this.activeDocument();
-      if (!doc) return false;
-      return runGeometryEdit(doc, () =>
-        canvasSizeCommand(doc, {
-          ...opts,
-          foreground: hexToRgba(opts.foregroundHex),
-          label: S.history.canvasSize,
-        }),
-      );
-    },
-
-    applyImageSize(opts: Omit<ImageSizeOpts, 'label'>) {
-      this.commitLayerOpacity();
-      this.cancelCanvasPointer();
-      const doc = this.activeDocument();
-      if (!doc) return false;
-      return runGeometryEdit(doc, () =>
-        imageSizeCommand(doc, { ...opts, label: S.history.imageSize }),
-      );
-    },
-
-    duplicateLayerTo(opts: { name: string; targetId: DocumentId | 'new' }) {
-      this.commitLayerOpacity();
-      const srcDoc = this.activeDocument();
-      const src = srcDoc?.activeLayer;
-      if (!srcDoc || !src) return;
-      const name = opts.name.trim() || src.name + S.layers.copySuffix;
-      const copy = src.clone(name);
-      if (opts.targetId === 'new') {
-        const doc = markRaw(
-          new Document({
-            name: this.suggestedUntitledName,
-            width: srcDoc.width,
-            height: srcDoc.height,
-            layers: [copy],
-            activeLayerId: copy.id,
-            nextLayerNumber: Math.max(srcDoc.nextLayerNumber, 2),
-          }),
-        );
-        this.attachDocument(doc);
-        this.nextUntitled += 1;
-        return;
-      }
-      const target = this.documents.get(opts.targetId);
-      if (!target) return;
-      target.execute(
-        new AddLayerCommand({
-          layer: copy,
-          index: target.layers.length,
-          prevActiveId: target.activeLayerId,
-          numberDelta: 0,
-          label: S.history.duplicateTo,
-        }),
-      );
-    },
-
     beginFreeTransform() {
-      useContentAwareFillStore().cancel();
-      this.commitLayerOpacity();
-      this.cancelFilter();
-      this.syncTool();
-      const ctx = this.makeToolContext();
-      if (!ctx || !this.toolManager.prepareTransform(ctx)) return;
-      const run = () => {
-        const ctx = this.makeToolContext();
-        if (!ctx) return;
-        if (!this.toolManager.beginTransform(ctx)) return;
-        this.transformSession = true;
-        this.bumpView();
-        this.refreshCursor();
-      };
-      if (!this.confirmRasterization(run, false)) return;
-      run();
+      runBeginFreeTransform(this);
     },
-
     commitCrop() {
       this.commitToolSession();
     },
-
     cancelCrop() {
       this.cancelToolSession();
     },
-
     commitToolSession() {
-      const ctx = this.makeToolContext();
-      if (ctx) this.toolManager.commitMode(ctx);
-      this.refreshCursor();
+      runCommitToolSession(this);
     },
-
     cancelToolSession() {
-      const ctx = this.makeToolContext();
-      if (ctx) this.toolManager.cancelMode(ctx);
-      this.refreshCursor();
+      runCancelToolSession(this);
     },
 
     beginFilter(): boolean {
@@ -1017,17 +457,14 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.filterSession = markRaw(new FilterSession(doc, layer));
       return true;
     },
-
     cancelFilter() {
       this.filterSession?.dispose();
       this.filterSession = null;
     },
-
     restoreFilterPreview() {
       this.filterSession?.dispose();
     },
-
-    async previewFilter(params: FilterParams, onProgress?: (value: number) => void): Promise<void> {
+    async previewFilter(params: FilterParams, onProgress?: (value: number) => void) {
       const session = this.filterSession;
       if (!session) return;
       try {
@@ -1036,11 +473,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         if (this.filterSession === session) useUiStore().showToast(S.errors.filterFailed);
       }
     },
-
-    async commitFilter(
-      params: FilterParams,
-      onProgress?: (value: number) => void,
-    ): Promise<boolean> {
+    async commitFilter(params: FilterParams, onProgress?: (value: number) => void) {
       const session = this.filterSession;
       if (!session) return false;
       const label = params.kind === 'gaussianBlur' ? S.history.gaussianBlur : S.history.sharpen;
@@ -1056,13 +489,3 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
   },
 });
-
-function textLayerName(content: string): string {
-  const line =
-    content
-      .split('\n')
-      .find((part) => part.trim())
-      ?.trim() ?? '';
-  if (!line) return S.layers.textLayerSample;
-  return line.length > 24 ? line.slice(0, 24) : line;
-}

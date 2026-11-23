@@ -1,6 +1,6 @@
 # open-ps 下一波（Wave 2 / v1.2）设计方案与实施技术路线
 
-> 状态：**已拍板（待按序实施 Step 20–25）**。
+> 状态：**Step 20 已落地**；Step 21–25 待按序实施。
 > 原则：在坚持 **CS5 手感、单一像素图层模型、零后端纯静态发布、单文件有效行数可控** 的前提下，优先补齐真实修图工作流中体感最强的核心缺口。
 > 每个 Step 实施前先同步更新 [PRODUCT.md](./PRODUCT.md) 与 [ARCHITECTURE.md](./ARCHITECTURE.md) 对应章节，再落代码。
 
@@ -23,7 +23,7 @@
 
 | Step | 模块 | 核心产出 | 优先级 | 预估复杂度 |
 | --- | --- | --- | --- | --- |
-| **Step 20** | **架构减负：拆解 `workspace.ts`** | 将 `workspace.ts` 拆分为薄 store + 领域动作模块，控制在 ≤ 600 行，无功能回归 | **P0（前置底座）** | 低 |
+| **Step 20** | **架构减负：拆解 `workspace.ts`** | 将 `workspace.ts` 拆分为薄 store + 领域动作模块，控制在 ≤ 600 行，无功能回归 | **P0（前置底座）** | 已落地 |
 | **Step 21** | **剪贴板与高频快捷键工作流** | `Ctrl+A` 全选、`Ctrl+C` / `Ctrl+X` / `Ctrl+V`（含系统剪贴板图片粘贴）、`Ctrl+J` 选区拷贝图层、`Tab` 隐藏面板 | **P0（体感最强）** | 中 |
 | **Step 22** | **图层混合模式（Blend Modes）** | 激活图层面板「正常 ▼」下拉框，支持 16 种 CS5 常用混合模式，实时合成、合并、导出全链路一致 | **P0（低成本高收益）** | 低–中 |
 | **Step 23** | **选区增强：椭圆选框 + 羽化** | 选择工具选项栏增加矩形/椭圆切换、羽化（0–250px）；升级 `Selection` 灰度 mask 运算与蚂蚁线等值轮廓 | **P1** | 中 |
@@ -47,6 +47,8 @@
 - **方案**：参照已落地的 `textStyleActions.ts` / `selectionActions.ts` 模式，按职责外提为纯协调模块（不引入循环依赖，保持 `ui → app → document`）：
   - `src/app/layerActions.ts`：新建、复制、复制到文档、删除、重排、显隐、不透明度手势、合并、栅格化。
   - `src/app/documentLifecycle.ts`：新建文档、关闭/切换、导出编码与保存状态流转。
+  - `src/app/canvasSession.ts`：视口/指针/工具上下文与自由变换会话（否则薄入口仍会超过 600 行）。
+  - `src/app/workspaceHost.ts`：store 与协调模块共用的宿主形状。
   - `src/app/stores/workspace.ts`：仅保留响应式状态、摘要订阅、核心 getter 及薄 action 入口，目标降至 **≤ 600 行**。
 - **验收**：零行为变更，`lint` / `typecheck` / `test` / `e2e` 全绿。
 

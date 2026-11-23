@@ -1,6 +1,6 @@
 # open-ps 产品说明（PRODUCT）
 
-> 状态：Step 1–19 已落地（`v1.0.0` 已发布 Toy；v1.x PDF 栅格化打开、扁平 PDF 导出与文字字符面板已落地）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
+> 状态：Step 1–20 已落地（`v1.0.0` 已发布 Toy；v1.x PDF / 字符面板已落地；Step 20 为架构减负，产品范围不变）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
 > 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [WAVE2_PLAN.md](./WAVE2_PLAN.md)
 
 ## 1. 一句话定位

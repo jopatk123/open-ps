@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出及 Step 19 字符面板同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板及 Step 20 workspace 拆解同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -30,7 +30,13 @@ open-ps/
 │  ├─ main.ts                 # 创建 Vue app、Pinia，挂载 App
 │  ├─ app/                    # 应用层：把 document / tools / canvas / ui 粘起来
 │  │  ├─ App.vue
-│  │  ├─ stores/              # Pinia：workspace、tools、ui（对话框、进度）
+│  │  ├─ stores/              # Pinia：workspace（薄入口）、shell、ui
+│  │  ├─ workspaceHost.ts     # store 与协调模块共用的宿主形状
+│  │  ├─ documentLifecycle.ts # 新建/打开/关闭/导出/画布与图像大小
+│  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、合并、栅格化
+│  │  ├─ canvasSession.ts     # 视口、指针、工具上下文、自由变换会话
+│  │  ├─ selectionActions.ts
+│  │  ├─ textStyleActions.ts
 │  │  ├─ commands/            # 命令注册表：菜单项 + 快捷键 + 可用性 + 执行（§7）
 │  │  ├─ keyboard.ts          # 全局键盘分发（code 识别、IME/输入框过滤、临时工具）
 │  │  └─ strings.ts           # 全部中文文案
@@ -112,11 +118,11 @@ export ──► document, canvas(Compositor)
 ## 3. 核心概念总览
 
 ```
-Workspace（app/stores/workspace）
- ├─ documents: Document[]          多标签，每个标签一个 Document
+Workspace（app/stores/workspace，薄 store）
+ ├─ documents / views / summaries  多标签；像素与视口不进 Pinia
  ├─ activeDocumentId
- ├─ foregroundColor                全局唯一前景色
- └─ activeToolId + 各工具选项       全局共享
+ ├─ 动作入口转发至 documentLifecycle / layerActions / canvasSession
+ └─ 前景色与当前工具在 shell store（全局共享）
 
 Document
  ├─ width, height                  画布尺寸（像素）
