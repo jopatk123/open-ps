@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
-import { isSoftwareCanvas, readPixels } from '../../src/document/surface';
+import { isSoftwareCanvas, readPixels, SoftwareCanvas } from '../../src/document/surface';
 import { encodeDocument, flattenDocument } from '../../src/export/encode';
 import {
   documentNameFromFileName,
@@ -25,6 +25,34 @@ function pixels(width: number, height: number, fill: [number, number, number, nu
 }
 
 describe('打开与导出', () => {
+  it('PDF 编码期间画布尺寸改变时仍使用原始合成尺寸', async () => {
+    const doc = createDocument({
+      name: 't',
+      width: 32,
+      height: 48,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class extends SoftwareCanvas {
+        convertToBlob(): Promise<Blob> {
+          return Promise.resolve(jpeg);
+        }
+      },
+    );
+    try {
+      const encoding = encodeDocument(doc, { format: 'pdf', quality: 90 });
+      doc.setSize(64, 96);
+      const pdf = await (await encoding).text();
+      expect(pdf).toContain('/MediaBox [0 0 32 48]');
+      expect(pdf).toContain('/Width 32 /Height 48');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('从文件名取文档名，并识别支持的图片格式', () => {
     expect(documentNameFromFileName('/tmp/假期.JPEG')).toBe('假期');
     expect(documentNameFromFileName('dot.png')).toBe('dot');

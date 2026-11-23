@@ -32,7 +32,7 @@ export async function encodeDocument(
   if (opts.format === 'pdf') {
     const jpeg = await surfaceToBlob(surface, 'image/jpeg', encoderQuality(opts.quality));
     if (jpeg.type !== 'image/jpeg') throw new EncodeError();
-    return encodeJpegAsPdf(jpeg, doc.width, doc.height);
+    return encodeJpegAsPdf(jpeg, surface.width, surface.height);
   }
   const type = EXPORT_MIME[opts.format];
   const quality = opts.format === 'png' ? undefined : encoderQuality(opts.quality);

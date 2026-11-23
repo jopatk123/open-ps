@@ -306,9 +306,13 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     /** 顶层窗口发出下载请求后可直接记录保存，嵌入环境仍需用户确认。 */
-    downloadExport(file: EncodedExport, name: string): boolean {
-      const dispatched = triggerDownload(file.blob, exportFileName(name, file.format));
-      return dispatched && !isEmbeddedFrame();
+    downloadExport(
+      file: EncodedExport,
+      name: string,
+    ): { filename: string; needsConfirmation: boolean } {
+      const filename = exportFileName(name, file.format);
+      const dispatched = triggerDownload(file.blob, filename);
+      return { filename, needsConfirmation: !dispatched || isEmbeddedFrame() };
     },
 
     confirmExport(file: EncodedExport) {

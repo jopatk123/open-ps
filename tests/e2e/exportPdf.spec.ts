@@ -37,7 +37,10 @@ test('导出 PDF 时品质越低文件越小', async ({ page, releaseUrl }) => {
   expect(sizes[1]!).toBeLessThan(sizes[0]!);
 });
 
-test('受限 iframe 导出 PDF 用对象链接而不是图片预览', async ({ page, releaseUrl }) => {
+test('受限 iframe 导出 PDF 可右键另存为，确认保存后清除未保存标记', async ({
+  page,
+  releaseUrl,
+}) => {
   const frame = await embedFrame(page, releaseUrl);
   const fileMenu = frame.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true });
   const exportItem = frame
@@ -52,10 +55,19 @@ test('受限 iframe 导出 PDF 用对象链接而不是图片预览', async ({ p
 
   await fileMenu.click();
   await exportItem.click();
+  await dialog.locator('#export-name').fill('.pdf');
   await dialog.locator('#export-format').selectOption('pdf');
   await dialog.getByRole('button', { name: '确定' }).click();
-  await expect(dialog.getByRole('link', { name: '下载 PDF' })).toBeVisible();
+  const link = dialog.getByRole('link', { name: '下载 PDF' });
+  await expect(link).toBeVisible();
+  const allowsContextMenu = await link.evaluate((element) =>
+    element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  );
+  expect(allowsContextMenu).toBe(true);
+  await expect(link).toHaveAttribute('download', 'export.pdf');
   await expect(dialog.getByRole('img', { name: '导出预览' })).toHaveCount(0);
+  await link.press('Enter');
+  await expect(dialog).toBeVisible();
   await expect(tab).toHaveText(/\*$/);
   await dialog.getByRole('button', { name: '已保存', exact: true }).click();
   await expect(dialog).toBeHidden();

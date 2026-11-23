@@ -16,7 +16,7 @@ const okButton = ref<HTMLButtonElement | null>(null);
 const offset = ref({ x: 0, y: 0 });
 
 const FOCUSABLE =
-  ':is(button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]):not([tabindex="-1"])';
+  ':is(a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]):not([tabindex="-1"])';
 
 function ok() {
   if (props.okDisabled) return;
@@ -51,7 +51,13 @@ function onKeydown(e: KeyboardEvent) {
     emit('cancel');
   } else if (e.key === 'Enter') {
     const t = e.target;
-    if (t instanceof HTMLTextAreaElement || t instanceof HTMLButtonElement) return;
+    if (
+      t instanceof HTMLTextAreaElement ||
+      t instanceof HTMLButtonElement ||
+      t instanceof HTMLAnchorElement
+    ) {
+      return;
+    }
     e.preventDefault();
     ok();
   } else if (e.key === 'Tab') {

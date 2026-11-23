@@ -25,13 +25,8 @@ const quality = ref(90);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);
 const estimated = ref<string>(T.estimatedUnknown);
 const exporting = ref(false);
-const previewUrl = ref<string | null>(null);
-const pendingSave = shallowRef<EncodedExport | null>(null);
-const isPdfFallback = computed(() => pendingSave.value?.format === 'pdf');
-const fallbackName = computed(() => {
-  const stem = (fileName.value.trim() || 'export').replace(/\.(png|jpe?g|webp|pdf)$/i, '');
-  return `${stem}${current.value.ext}`;
-});
+const pendingSave = shallowRef<{ file: EncodedExport; filename: string; url: string } | null>(null);
+const isPdfFallback = computed(() => pendingSave.value?.file.format === 'pdf');
 const fieldsDisabled = computed(() => exporting.value || pendingSave.value !== null);
 let disposed = false;
 let estimateSeq = 0;
@@ -41,11 +36,6 @@ let cached: { key: string; promise: Promise<EncodedExport> } | null = null;
 function clampQuality() {
   const q = Number(quality.value);
   quality.value = Number.isFinite(q) ? Math.max(0, Math.min(100, Math.round(q))) : 90;
-}
-
-function revokePreview() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
-  previewUrl.value = null;
 }
 
 async function encodeCurrent(): Promise<EncodedExport> {
@@ -93,7 +83,7 @@ watch([format, quality], scheduleEstimate, { immediate: true });
 async function submit() {
   if (exporting.value) return;
   if (pendingSave.value) {
-    workspace.confirmExport(pendingSave.value);
+    workspace.confirmExport(pendingSave.value.file);
     emit('close');
     return;
   }
@@ -103,12 +93,12 @@ async function submit() {
     const name = fileName.value;
     const file = await encodeCurrent();
     if (disposed) return;
-    if (workspace.downloadExport(file, name)) {
+    const { filename, needsConfirmation } = workspace.downloadExport(file, name);
+    if (!needsConfirmation) {
       workspace.confirmExport(file);
       emit('close');
     } else {
-      previewUrl.value = URL.createObjectURL(file.blob);
-      pendingSave.value = file;
+      pendingSave.value = { file, filename, url: URL.createObjectURL(file.blob) };
     }
   } catch {
     if (!disposed) ui.showToast(S.errors.exportFailed);
@@ -121,7 +111,7 @@ onBeforeUnmount(() => {
   disposed = true;
   clearTimeout(estimateTimer);
   estimateSeq += 1;
-  revokePreview();
+  if (pendingSave.value) URL.revokeObjectURL(pendingSave.value.url);
 });
 </script>
 
@@ -183,18 +173,19 @@ onBeforeUnmount(() => {
       <span>{{ estimated }}</span>
     </div>
     <p class="note">{{ T.note }}</p>
-    <div v-if="previewUrl" class="fallback">
+    <div v-if="pendingSave" class="fallback">
       <p class="note">{{ isPdfFallback ? T.pdfSaveHint : T.saveAsHint }}</p>
       <a
         v-if="isPdfFallback"
         class="pdf-link"
-        :href="previewUrl"
-        :download="fallbackName"
+        :href="pendingSave.url"
+        :download="pendingSave.filename"
         rel="noopener"
+        @contextmenu.stop
       >
         {{ T.pdfDownload }}
       </a>
-      <img v-else class="preview" :src="previewUrl" :alt="T.preview" @contextmenu.stop />
+      <img v-else class="preview" :src="pendingSave.url" :alt="T.preview" @contextmenu.stop />
     </div>
   </Dialog>
 </template>
