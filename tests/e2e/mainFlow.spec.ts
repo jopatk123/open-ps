@@ -55,7 +55,9 @@ test('主流程：绘画、选区填充、裁剪、文字后导出 PNG', async (
   await page.mouse.click(x - 40, y - 46);
   const editor = page.getByLabel('文字编辑');
   await expect(editor).toBeVisible();
-  await editor.fill('主流程');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('主流程');
+  await expect(editor).toHaveValue('主流程');
   await editor.press('ControlOrMeta+Enter');
   await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
     '主流程',

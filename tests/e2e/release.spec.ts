@@ -163,7 +163,9 @@ test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => 
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
   const editor = page.getByLabel('文字编辑');
   await expect(editor).toBeVisible();
-  await editor.fill('你好');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('你好');
+  await expect(editor).toHaveValue('你好');
   await page.getByRole('button', { name: '右对齐文本' }).click();
   const draft = (await editor.boundingBox())!;
   expect(Math.abs(draft.x + draft.width - (box!.x + box!.width / 2))).toBeLessThan(1);

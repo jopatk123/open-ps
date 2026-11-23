@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
@@ -108,11 +108,24 @@ function onWheel(e: WheelEvent) {
   });
 }
 
+function focusTextEditor() {
+  editorEl.value?.focus({ preventScroll: true });
+}
+
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
   if (e.button !== PRIMARY_POINTER_BUTTON || captured !== null || !el) return;
   const ev = toInput(e);
-  if (!ev || !workspace.handleCanvasPointer('down', e.pointerId, ev)) return;
+  if (!ev) return;
+  const capturedPointer = workspace.handleCanvasPointer('down', e.pointerId, ev);
+  if (workspace.textEditor) {
+    // 文字工具不 busy，不会走指针捕获。必须 preventDefault，否则随后的 click
+    // 会把焦点送回 tabindex=-1 的画布，按键被当成工具快捷键，中文输入法也无法上屏。
+    e.preventDefault();
+    void nextTick(focusTextEditor);
+    return;
+  }
+  if (!capturedPointer) return;
   el.focus({ preventScroll: true });
   el.setPointerCapture(e.pointerId);
   captured = e.pointerId;
@@ -242,13 +255,9 @@ watch(
   (on) => (on ? startAnts() : stopAnts()),
   { immediate: true },
 );
-watch(
-  () => workspace.textEditor?.anchor,
-  (anchor) => {
-    if (anchor) editorEl.value?.focus({ preventScroll: true });
-  },
-  { flush: 'post' },
-);
+watch(editorEl, (el) => {
+  el?.focus({ preventScroll: true });
+});
 </script>
 
 <template>
@@ -287,13 +296,14 @@ watch(
       }"
       @pointerdown.stop
     >
-      <span class="text-editor-measure" aria-hidden="true">{{ editor.content + '\u200b' }}</span>
+      <span class="text-editor-measure" aria-hidden="true">{{ `${editor.content} ` }}</span>
       <textarea
         ref="editorEl"
         class="text-editor"
         :value="editor.content"
         :aria-label="S.canvas.textEditor"
         wrap="off"
+        spellcheck="false"
         @input="onEditorInput"
       />
     </div>
@@ -328,6 +338,7 @@ watch(
   width: max-content;
   outline: 1px dashed #000;
   white-space: pre;
+  overflow: visible;
 }
 
 .text-editor-measure {
@@ -350,7 +361,7 @@ watch(
   text-align: inherit;
   caret-color: currentColor;
   white-space: pre;
-  overflow: hidden;
+  overflow: visible;
   resize: none;
 }
 </style>
