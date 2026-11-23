@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出已落地，Step 19 文字字符面板已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–16 已落地（v1.0.0 已发布 Toy），Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出已落地，Step 19 文字字符面板已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -28,7 +28,7 @@
 | 13 | 仿制 S | 仿制图章 | |
 | 14 | 自由变换 v1 | 移动 + 缩放 + 旋转 | |
 | 15 | 钢笔 v1 | 直线路径 → 选区 | M4 功能清单齐全 |
-| 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip（进行中） | M5 v1.0 |
+| 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip | M5 v1.0 |
 | 17 | PDF 栅格化打开 | 打开/拖放 PDF → 导入对话框 → 像素文档 | M6 v1.x 格式 |
 | 18 | 导出扁平 PDF | 合成 JPEG 包进单页 PDF | M6 v1.x 格式 |
 | 19 | 文字字符面板 | CS5 风格字符面板 + 排版属性扩展 | M7 v1.x 排版 |
@@ -188,10 +188,9 @@
 
 ## Step 16 — 打磨与 Toy 发布 v1.0
 
-- **状态**：进行中（本步已落地文案集中检查、容量断言、主流程 e2e、菜单快捷键/iframe 焦点、WebKit 冒烟）。
+- **状态**：已落地（本步）。版本号 `1.0.0`；发布 zip 为 `release/open-ps-1.0.0.zip`；正式页 [open-ps](https://www.bilibili.com/toy/open-ps/index.html)。
 - **范围**：性能与内存（历史预算、大图上限实测并回写 PRODUCT §8.4）；快捷键全面核对（浏览器保留键、macOS、Toy iframe）；中文文案通读；Chrome / Edge / Firefox / Safari 冒烟；Playwright 端到端主流程；包体检查；`v1.0.0` 版本号与发布 zip。
-- **已完成**：ESLint 检查 `src/ui` 的 Vue 源码，文案统一放在 `strings.ts`；默认历史预算 512 MiB 与 8192 / 6400 万像素上限有单元断言；主流程端到端测试核对导出的 PNG 尺寸和像素；快捷键端到端测试覆盖浏览器保留键、应用快捷键取消默认行为及受限 iframe 焦点切换；CI 用 Chromium / Firefox 全量 + WebKit 冒烟，三种浏览器均检查首屏资源。
-- **未完成**：全量 Safari 手测、把试用包上传到 Toy 账号、将版本号升为 `v1.0.0`。
+- **已完成**：ESLint 检查 `src/ui` 的 Vue 源码，文案统一放在 `strings.ts`；默认历史预算 512 MiB 与 8192 / 6400 万像素上限有单元断言；主流程端到端测试核对导出的 PNG 尺寸和像素；快捷键端到端测试覆盖浏览器保留键、应用快捷键取消默认行为及受限 iframe 焦点切换；CI 用 Chromium / Firefox 全量 + WebKit 冒烟，三种浏览器均检查首屏资源；owner 全量手测通过；Toy 作品已过审上线，本步随 `v1.0.0` 包更新。
 - **验收**：PRODUCT 中 v1 清单全部达成；发布包在 Toy 正常运行。
 
 ## Step 17 — PDF 栅格化打开（v1.x，已落地）

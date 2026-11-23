@@ -1,6 +1,6 @@
 # open-ps 产品说明（PRODUCT）
 
-> 状态：Step 16 打磨进行中；v1.x PDF 栅格化打开与扁平导出已落地（见 §6.1、路线图 Step 17–18）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
+> 状态：Step 16 已落地，`v1.0.0` 已发布 Toy；v1.x PDF 栅格化打开与扁平导出已落地（见 §6.1、路线图 Step 17–18）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
 > 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 ## 1. 一句话定位
@@ -286,7 +286,7 @@ Step 5 对照 [Toy 发布与审核 FAQ](https://www.bilibili.com/opus/1241171666
 | 后缀白名单 | 只允许平台当前白名单后缀；本包为 html/js/css/svg 等常规 Web 静态文件。 |
 | module Worker | 本步尚未引入 Worker。若后续 Toy 不允许 `type: 'module'` Worker，按 ARCHITECTURE §9 改为 `?worker&inline`。 |
 
-本步未把试用包上传到 Toy 账号（打包 ≠ 发布）。首次实际上传放到 Step 16 或 owner 明确授权预览时再做。
+`v1.0.0` 已发布到 Toy：https://www.bilibili.com/toy/open-ps/index.html （slug `open-ps`，分类 TOOL，公开可见）。后续包体更新走同一作品，不另建。
 
 ## 11. 智能填充（CAF）
 
