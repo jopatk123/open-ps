@@ -33,6 +33,7 @@ describe('打开与导出', () => {
     expect(isSupportedImageFile({ name: 'a.txt', type: 'text/plain' })).toBe(false);
     expect(isSupportedImageFile({ name: 'a', type: 'image/webp' })).toBe(true);
     expect(exportFileName('海报.png', 'jpeg')).toBe('海报.jpg');
+    expect(exportFileName('海报.pdf', 'pdf')).toBe('海报.pdf');
     expect(exportFileName('  ', 'png')).toBe('export.png');
     expect(encoderQuality(90)).toBe(0.9);
     expect(encoderQuality(0)).toBe(0.01);
@@ -73,7 +74,7 @@ describe('打开与导出', () => {
     ]).toEqual([10, 20, 30, 255]);
   });
 
-  it('JPEG 合成先铺白底，PNG 保留透明；Node 下不能转 Blob', async () => {
+  it('JPEG 与 PDF 合成先铺白底，PNG 保留透明；Node 下不能转 Blob', async () => {
     const layer = new Layer({
       name: '背景',
       width: 2,
@@ -97,6 +98,9 @@ describe('打开与导出', () => {
     const px = readPixels(jpeg, { x: 0, y: 0, width: 1, height: 1 }).data;
     expect(px[0]).toBeGreaterThan(200);
     expect(px[3]).toBe(255);
+
+    const pdf = flattenDocument(doc, 'pdf');
+    expect(readPixels(pdf, { x: 0, y: 0, width: 1, height: 1 }).data[3]).toBe(255);
 
     await expect(encodeDocument(doc, { format: 'png', quality: 90 })).rejects.toMatchObject({
       name: 'EncodeError',

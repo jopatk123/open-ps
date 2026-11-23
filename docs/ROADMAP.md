@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出待实现。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -30,7 +30,7 @@
 | 15 | 钢笔 v1 | 直线路径 → 选区 | M4 功能清单齐全 |
 | 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip（进行中） | M5 v1.0 |
 | 17 | PDF 栅格化打开 | 打开/拖放 PDF → 导入对话框 → 像素文档 | M6 v1.x 格式 |
-| 18 | 导出扁平 PDF | 合成 JPEG 包进单页 PDF | |
+| 18 | 导出扁平 PDF | 合成 JPEG 包进单页 PDF | M6 v1.x 格式 |
 
 依赖关系：3 → 4 → 5 是主干；6 之后的大部分 Step 只依赖 6（选区）和 8（笔触框架）。Step 7 在 Step 11 之后落地，沿用现有像素补丁和 Worker 构建方式。Step 17–18 只依赖 Step 5 的打开/导出管线，**不阻塞** Step 16 的 v1.0 发布。
 
@@ -206,10 +206,10 @@
 - **不做**：密码解密、表单/注释交互、保留文字图层、置入为智能对象、CMYK/分色、按页码范围任意切片、导出 PDF（Step 18）。
 - **验收**：`lint` / `typecheck` / `test` / `e2e` / `pack` 通过；Toy 入口体积仍合格；未打开 PDF 时不下载 PDF.js；打开后的文档可走现有智能填充与导出 PNG。
 
-## Step 18 — 导出扁平 PDF（v1.x）
+## Step 18 — 导出扁平 PDF（v1.x，已落地）
 
 - **目标**：导出对话框增加 PDF：合成结果铺白、按品质打成 JPEG、自写单页 PDF 容器。
-- **状态**：方案已写入，依赖 Step 17 的格式枚举扩展方式，可与 17 同 PR 或紧随其后。
+- **状态**：已落地（本步）。
 - **范围**：`ExportFormat` 增加 `pdf`；`encodePdf.ts` 单元测试（`%PDF-` 头、内嵌 DCT JPEG、MediaBox = 画布尺寸）；品质滑杆对 PDF 生效；iframe 下载失败时不使用 `<img>` 预览，改为对象 URL +「已保存」。e2e 下载 PDF 并检查文件签名 `%PDF`。
 - **不做**：多页 PDF、无损 PNG-in-PDF、矢量文字、PDF/X、打印标记。
 - **验收**：导出的 PDF 可在系统阅读器打开并看到与 JPEG 导出一致的画面（白底）；品质越低文件越小。

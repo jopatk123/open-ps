@@ -226,9 +226,11 @@ export const S = {
       estimatedUnknown: '—',
       estimating: '计算中…',
       bytes: '字节',
-      note: '导出所有可见图层的合成结果；JPEG 的透明区域以白色铺底。',
+      note: '导出所有可见图层的合成结果；JPEG 与 PDF 的透明区域以白色铺底。',
       preview: '导出预览',
       saveAsHint: '若未开始下载，请在预览图上右键另存为。保存后点击「已保存」。',
+      pdfSaveHint: '若未开始下载，请点击下方链接保存文件。保存后点击「已保存」。',
+      pdfDownload: '下载 PDF',
       saved: '已保存',
     },
     modifySelection: {

@@ -2,7 +2,8 @@ import { compositeLayers } from '../document/ops/compositeLayers';
 import type { Document } from '../document/Document';
 import { createSurface, drawOnto, fillSurface, type Surface } from '../document/surface';
 import { RGBA_WHITE } from '../lib/color';
-import { encoderQuality, EXPORT_MIME, type ExportFormat } from './formats';
+import { encodeJpegAsPdf } from './encodePdf';
+import { encoderQuality, EXPORT_MIME, flattenOnWhite, type ExportFormat } from './formats';
 
 export class EncodeError extends Error {
   constructor(message = 'encode') {
@@ -11,12 +12,12 @@ export class EncodeError extends Error {
   }
 }
 
-/** 合成可见图层；JPEG 先铺白底再叠结果，避免透明区域发黑。 */
+/** 合成可见图层；JPEG / PDF 先铺白底再叠结果，避免透明区域发黑。 */
 export function flattenDocument(doc: Document, format: ExportFormat): Surface {
   const bounds = { x: 0, y: 0, width: doc.width, height: doc.height };
   const rgba = createSurface(doc.width, doc.height);
   compositeLayers(doc.layers, rgba, bounds);
-  if (format !== 'jpeg') return rgba;
+  if (!flattenOnWhite(format)) return rgba;
   const jpeg = createSurface(doc.width, doc.height);
   fillSurface(jpeg, RGBA_WHITE);
   drawOnto(jpeg, rgba);
@@ -28,6 +29,11 @@ export async function encodeDocument(
   opts: { format: ExportFormat; quality: number },
 ): Promise<Blob> {
   const surface = flattenDocument(doc, opts.format);
+  if (opts.format === 'pdf') {
+    const jpeg = await surfaceToBlob(surface, 'image/jpeg', encoderQuality(opts.quality));
+    if (jpeg.type !== 'image/jpeg') throw new EncodeError();
+    return encodeJpegAsPdf(jpeg, doc.width, doc.height);
+  }
   const type = EXPORT_MIME[opts.format];
   const quality = opts.format === 'png' ? undefined : encoderQuality(opts.quality);
   const blob = await surfaceToBlob(surface, type, quality);

@@ -910,7 +910,7 @@ const DOT_PNG = Buffer.from(
   'base64',
 );
 
-test('打开图片并导出 PNG、JPEG 和 WebP', async ({ page, releaseUrl }) => {
+test('打开图片并导出 PNG、JPEG、WebP 和 PDF', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
@@ -931,6 +931,7 @@ test('打开图片并导出 PNG、JPEG 和 WebP', async ({ page, releaseUrl }) =
     ['png', 'png', '89504e470d0a1a0a', 0],
     ['jpeg', 'jpg', 'ffd8ff', 0],
     ['webp', 'webp', '57454250', 8],
+    ['pdf', 'pdf', '25504446', 0],
   ] as const) {
     await fileMenu.click();
     await exportItem.click();

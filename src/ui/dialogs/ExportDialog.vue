@@ -13,21 +13,25 @@ const FORMATS = [
   { id: 'png', label: 'PNG', ext: '.png', lossy: false },
   { id: 'jpeg', label: 'JPEG', ext: '.jpg', lossy: true },
   { id: 'webp', label: 'WebP', ext: '.webp', lossy: true },
+  { id: 'pdf', label: 'PDF', ext: '.pdf', lossy: true },
 ] as const;
-type FormatId = (typeof FORMATS)[number]['id'];
 
 const workspace = useWorkspaceStore();
 const ui = useUiStore();
 const documentId = workspace.activeSummary?.id;
 const fileName = ref(workspace.activeSummary?.name ?? S.tabs.untitled(1));
-const format = ref<FormatId>('png');
+const format = ref<(typeof FORMATS)[number]['id']>('png');
 const quality = ref(90);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);
-
 const estimated = ref<string>(T.estimatedUnknown);
 const exporting = ref(false);
 const previewUrl = ref<string | null>(null);
 const pendingSave = shallowRef<EncodedExport | null>(null);
+const isPdfFallback = computed(() => pendingSave.value?.format === 'pdf');
+const fallbackName = computed(() => {
+  const stem = (fileName.value.trim() || 'export').replace(/\.(png|jpe?g|webp|pdf)$/i, '');
+  return `${stem}${current.value.ext}`;
+});
 const fieldsDisabled = computed(() => exporting.value || pendingSave.value !== null);
 let disposed = false;
 let estimateSeq = 0;
@@ -180,8 +184,17 @@ onBeforeUnmount(() => {
     </div>
     <p class="note">{{ T.note }}</p>
     <div v-if="previewUrl" class="fallback">
-      <p class="note">{{ T.saveAsHint }}</p>
-      <img class="preview" :src="previewUrl" :alt="T.preview" @contextmenu.stop />
+      <p class="note">{{ isPdfFallback ? T.pdfSaveHint : T.saveAsHint }}</p>
+      <a
+        v-if="isPdfFallback"
+        class="pdf-link"
+        :href="previewUrl"
+        :download="fallbackName"
+        rel="noopener"
+      >
+        {{ T.pdfDownload }}
+      </a>
+      <img v-else class="preview" :src="previewUrl" :alt="T.preview" @contextmenu.stop />
     </div>
   </Dialog>
 </template>
@@ -222,6 +235,12 @@ onBeforeUnmount(() => {
 
 .fallback {
   width: 340px;
+}
+
+.pdf-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--ps-highlight);
 }
 
 .preview {

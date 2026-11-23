@@ -1,15 +1,17 @@
-export type ExportFormat = 'png' | 'jpeg' | 'webp';
+export type ExportFormat = 'png' | 'jpeg' | 'webp' | 'pdf';
 
 export const EXPORT_MIME: Record<ExportFormat, string> = {
   png: 'image/png',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  pdf: 'application/pdf',
 };
 
 export const EXPORT_EXT: Record<ExportFormat, string> = {
   png: 'png',
   jpeg: 'jpg',
   webp: 'webp',
+  pdf: 'pdf',
 };
 
 export const OPEN_FILE_ACCEPT =
@@ -61,8 +63,12 @@ export function documentNameFromFileName(fileName: string): string {
 export function exportFileName(name: string, format: ExportFormat): string {
   const ext = EXPORT_EXT[format];
   const trimmed = name.trim() || 'export';
-  const stripped = trimmed.replace(/\.(png|jpe?g|webp)$/i, '').trim() || 'export';
+  const stripped = trimmed.replace(/\.(png|jpe?g|webp|pdf)$/i, '').trim() || 'export';
   return `${stripped}.${ext}`;
+}
+
+export function flattenOnWhite(format: ExportFormat): boolean {
+  return format === 'jpeg' || format === 'pdf';
 }
 
 export function encoderQuality(quality: number): number {
