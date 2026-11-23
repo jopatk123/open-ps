@@ -129,16 +129,18 @@ function onPointerDown(e: PointerEvent) {
   el.focus({ preventScroll: true });
   el.setPointerCapture(e.pointerId);
   captured = e.pointerId;
+  attachWindowPointer();
   e.preventDefault();
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (captured === e.pointerId) {
-    const ev = toInput(e);
-    if (ev) workspace.handleCanvasPointer('move', e.pointerId, ev);
-  } else if (captured === null) {
-    workspace.handleCanvasHover(toScreen(e));
-  }
+  if (captured === null) workspace.handleCanvasHover(toScreen(e));
+}
+
+function onCapturedPointerMove(e: PointerEvent) {
+  if (captured !== e.pointerId) return;
+  const ev = toInput(e);
+  if (ev) workspace.handleCanvasPointer('move', e.pointerId, ev);
 }
 
 function onPointerEnd(e: PointerEvent) {
@@ -149,12 +151,31 @@ function onPointerEnd(e: PointerEvent) {
 }
 
 function onPointerCancel(e: PointerEvent) {
+  if (captured !== e.pointerId) return;
+  workspace.cancelCanvasPointer(e.pointerId);
+  releaseCapture();
+}
+
+function onLostPointerCapture(e: PointerEvent) {
   if (captured === e.pointerId) cancelPointer();
+}
+
+function attachWindowPointer() {
+  window.addEventListener('pointermove', onCapturedPointerMove, true);
+  window.addEventListener('pointerup', onPointerEnd, true);
+  window.addEventListener('pointercancel', onPointerCancel, true);
+}
+
+function detachWindowPointer() {
+  window.removeEventListener('pointermove', onCapturedPointerMove, true);
+  window.removeEventListener('pointerup', onPointerEnd, true);
+  window.removeEventListener('pointercancel', onPointerCancel, true);
 }
 
 function releaseCapture() {
   const id = captured;
   captured = null;
+  detachWindowPointer();
   if (id !== null && host.value?.hasPointerCapture(id)) host.value.releasePointerCapture(id);
 }
 
@@ -273,9 +294,7 @@ watch(editorEl, (el) => {
     @drop.prevent
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
-    @pointerup="onPointerEnd"
-    @pointercancel="onPointerCancel"
-    @lostpointercapture="onPointerCancel"
+    @lostpointercapture="onLostPointerCapture"
     @pointerleave="workspace.handleCanvasHover(null)"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />

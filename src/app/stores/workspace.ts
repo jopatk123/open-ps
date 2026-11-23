@@ -714,9 +714,11 @@ export const useWorkspaceStore = defineStore('workspace', {
       return false;
     },
 
-    cancelCanvasPointer() {
+    cancelCanvasPointer(pointerId?: number) {
       this.hoverScreen = null;
-      this.toolManager.cancel(this.makeToolContext());
+      const ctx = this.makeToolContext();
+      if (pointerId === undefined) this.toolManager.cancel(ctx);
+      else this.toolManager.pointerCancel(pointerId, ctx);
       this.refreshCursor();
       this.bumpOverlay();
     },

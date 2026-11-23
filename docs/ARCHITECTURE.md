@@ -384,14 +384,14 @@ interface ToolContext {
 }
 ```
 
-- `CanvasHost.vue` 用 Pointer Events + `setPointerCapture` 统一收事件并转换坐标，再交给 `ToolManager`；工具不接触 DOM。
+- `CanvasHost.vue` 用 Pointer Events + `setPointerCapture` 统一收事件并转换坐标，再交给 `ToolManager`；工具不接触 DOM。拖动期间在当前窗口监听 `pointermove`、`pointerup` 和 `pointercancel`。收到 `pointercancel` 时，移动工具提交最后一次预览的位移，其他工具沿用取消流程。单独丢失指针捕获时取消拖动。
 - 工具选项（大小、容差…）存在 Pinia `tools` store，选项栏组件双向绑定；工具读取的是普通值快照。
 
 ### 8.2 各工具实现要点
 
 | 工具 | 实现要点 |
 | --- | --- |
-| 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。有选区时预览选区像素从原位移到目标位置，松手用一个 `CompositeCommand` 提交像素和选区的平移。 |
+| 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。有选区时预览选区像素从原位移到目标位置，松手用一个 `CompositeCommand` 提交像素和选区的平移。拖动时图层/选区边缘靠近画布边缘会按屏幕像素阈值吸附；方向键微移不吸附。 |
 | 选择 M | 拖动生成矩形 → `Selection.fromRect` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |

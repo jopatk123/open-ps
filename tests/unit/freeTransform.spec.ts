@@ -189,8 +189,9 @@ describe('自由变换模式', () => {
         live = paint;
       },
     });
+    ctx.viewport.state.zoom = 1;
     manager.pointerDown(1, pointer(16, 16), ctx);
-    manager.pointerMove(1, pointer(20, 16), ctx);
+    manager.pointerMove(1, pointer(30, 16), ctx);
     expect(live).not.toBeNull();
     expect(manager.prepareTransform(ctx)).toBe(true);
     expect(live).toBeNull();

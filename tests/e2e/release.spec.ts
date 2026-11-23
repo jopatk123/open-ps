@@ -768,50 +768,77 @@ test('仿制工具把取样像素复制到落点并可撤销', async ({ page, re
   await expect.poll(() => sample(0)).toEqual([0, 0, 0, 255]);
 });
 
-test('拖动图层时可预览，丢失指针捕获后恢复原位', async ({ page, releaseUrl }) => {
-  await page.goto(releaseUrl.href);
-  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
-  const dialog = page.getByRole('dialog', { name: '新建' });
-  await dialog.locator('#new-width').fill('80');
-  await dialog.locator('#new-height').fill('80');
-  await dialog.getByRole('button', { name: '确定' }).click();
-  const host = page.getByRole('region', { name: '画布' });
-  const screen = host.locator('canvas.screen');
-  const row = () =>
-    screen.evaluate((canvas: HTMLCanvasElement) => {
-      const pixels = canvas
-        .getContext('2d')!
-        .getImageData(0, Math.floor(canvas.height / 2), canvas.width, 1);
-      return Array.from(pixels.data).filter((_, i) => i % 4 === 0);
+for (const { name, preservePreview } of [
+  { name: '丢失指针捕获后恢复原位', preservePreview: false },
+  { name: '收到指针取消事件后提交最后一次预览', preservePreview: true },
+]) {
+  test(`拖动图层时可预览，${name}`, async ({ page, releaseUrl }) => {
+    await page.goto(releaseUrl.href);
+    await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+    await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+    const dialog = page.getByRole('dialog', { name: '新建' });
+    await dialog.locator('#new-width').fill('80');
+    await dialog.locator('#new-height').fill('80');
+    await dialog.getByRole('button', { name: '确定' }).click();
+    const host = page.getByRole('region', { name: '画布' });
+    const screen = host.locator('canvas.screen');
+    const row = () =>
+      screen.evaluate((canvas: HTMLCanvasElement) => {
+        const pixels = canvas
+          .getContext('2d')!
+          .getImageData(0, Math.floor(canvas.height / 2), canvas.width, 1);
+        return Array.from(pixels.data).filter((_, i) => i % 4 === 0);
+      });
+    await expect.poll(async () => (await row()).includes(255)).toBe(true);
+    const left = (await row()).indexOf(255);
+    const atLeft = async () => (await row()).slice(left + 2, left + 18);
+    const tab = page.getByRole('tab');
+    const box = (await host.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
+    await host.evaluate((el) => {
+      el.addEventListener(
+        'gotpointercapture',
+        (event) => {
+          el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
+        },
+        { once: true },
+      );
     });
-  await expect.poll(async () => (await row()).includes(255)).toBe(true);
-  const left = (await row()).indexOf(255);
-  const atLeft = async () => (await row()).slice(left + 2, left + 18);
-  const box = (await host.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
-  await host.evaluate((el) => {
-    el.addEventListener(
-      'gotpointercapture',
-      (event) => {
-        el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
-      },
-      { once: true },
-    );
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y);
+    await expect.poll(atLeft).toContain(205);
+    await expect(tab).not.toHaveText(/\*$/);
+    if (preservePreview) {
+      const preview = await row();
+      await host.evaluate((el) => {
+        window.dispatchEvent(
+          new PointerEvent('pointercancel', {
+            pointerId: Number(el.getAttribute('data-pointer-id')),
+            clientX: 0,
+            clientY: 0,
+          }),
+        );
+      });
+      await expect(tab).toHaveText(/\*$/);
+      await expect.poll(row).toEqual(preview);
+    } else {
+      await host.evaluate((el) =>
+        el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))),
+      );
+      await page.mouse.move(x + 31, y);
+      await expect(tab).not.toHaveText(/\*$/);
+    }
+    await page.mouse.up();
+    if (preservePreview) {
+      await page.keyboard.press('ControlOrMeta+z');
+    }
+    await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
+    await expect(tab).not.toHaveText(/\*$/);
   });
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 30, y);
-  await expect.poll(atLeft).toContain(205);
-  await expect(page.getByRole('tab')).not.toHaveText(/\*$/);
-  await host.evaluate((el) => el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))));
-  await page.mouse.move(x + 31, y);
-  await page.mouse.up();
-  await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
-  await expect(page.getByRole('tab')).not.toHaveText(/\*$/);
-});
+}
 
 test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);

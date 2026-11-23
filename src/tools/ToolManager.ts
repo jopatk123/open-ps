@@ -177,6 +177,16 @@ export class ToolManager {
     this.#active.pointerUp?.(e, ctx);
   }
 
+  pointerCancel(pointerId: number, ctx: ToolContext | null): void {
+    if (this.#pointerId !== pointerId) return;
+    if (ctx && !this.#pan && !this.#transform && this.#active instanceof MoveTool) {
+      this.#dropPointer();
+      this.#active.pointerCancel(ctx);
+    } else {
+      this.cancel(ctx);
+    }
+  }
+
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
     if (enter && (e.altKey || e.ctrlKey || e.metaKey)) {

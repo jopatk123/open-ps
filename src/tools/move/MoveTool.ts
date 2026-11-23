@@ -18,11 +18,13 @@ import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import { unionRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
+import { snapOffsetToCanvas, snapThreshold } from './snapToCanvas';
 
 type Drag = {
   layer: Layer;
   origin: Point;
   revision: number;
+  previewOffset: Point | null;
   floating: { selection: Selection; rect: Rect; pixels: PixelBlock } | null;
 };
 
@@ -57,36 +59,20 @@ export class MoveTool implements Tool {
       this.deactivate(ctx);
       return;
     }
-    const offset = dragOffset(drag, e.doc);
-    const { layer, floating } = drag;
-    if (offset.x === 0 && offset.y === 0) {
-      ctx.setLivePaint(null);
-    } else if (floating) {
-      const to = translateRect(floating.rect, offset);
-      ctx.setLivePaint({
-        type: 'movePixels',
-        layerId: layer.id,
-        rect: unionRect(floating.rect, to),
-        from: floating.rect,
-        to,
-        pixels: floating.pixels,
-      });
-    } else {
-      const rect = layerRect(layer);
-      ctx.setLivePaint({
-        type: 'moveLayer',
-        layerId: layer.id,
-        rect: unionRect(rect, translateRect(rect, offset)),
-        offset,
-      });
-    }
-    ctx.requestRender();
+    drag.previewOffset = snappedOffset(drag, e.doc, ctx);
+    previewDrag(drag, drag.previewOffset, ctx);
   }
 
   pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
     const drag = this.#drag;
     this.deactivate(ctx);
-    if (drag && isCurrent(drag, ctx)) commitDrag(drag, dragOffset(drag, e.doc), ctx);
+    if (drag && isCurrent(drag, ctx)) commitDrag(drag, snappedOffset(drag, e.doc, ctx), ctx);
+  }
+
+  pointerCancel(ctx: ToolContext): void {
+    const drag = this.#drag;
+    this.deactivate(ctx);
+    if (drag?.previewOffset && isCurrent(drag, ctx)) commitDrag(drag, drag.previewOffset, ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -112,7 +98,7 @@ export class MoveTool implements Tool {
 function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
   const { activeLayer: layer, selection, history } = ctx.doc;
   if (!layer) return null;
-  const drag = { layer, origin, revision: history.revision };
+  const drag = { layer, origin, revision: history.revision, previewOffset: null };
   if (!selection) return { ...drag, floating: null };
   const sprite = extractSelectionSprite(layer, selection);
   return sprite ? { ...drag, floating: { selection, ...sprite } } : null;
@@ -126,8 +112,46 @@ function dragOffset({ origin }: Drag, point: Point): Point {
   return { x: Math.round(point.x - origin.x), y: Math.round(point.y - origin.y) };
 }
 
+function snappedOffset(drag: Drag, point: Point, ctx: ToolContext): Point {
+  const offset = dragOffset(drag, point);
+  if (offset.x === 0 && offset.y === 0) return offset;
+  const rect = drag.floating?.selection.bounds ?? layerRect(drag.layer);
+  return snapOffsetToCanvas(
+    rect,
+    offset,
+    { width: ctx.doc.width, height: ctx.doc.height },
+    snapThreshold(ctx.viewport.zoom),
+  );
+}
+
 function translateRect(rect: Rect, offset: Point): Rect {
   return { ...rect, x: rect.x + offset.x, y: rect.y + offset.y };
+}
+
+function previewDrag(drag: Drag, offset: Point, ctx: ToolContext): void {
+  const { layer, floating } = drag;
+  if (offset.x === 0 && offset.y === 0) {
+    ctx.setLivePaint(null);
+  } else if (floating) {
+    const to = translateRect(floating.rect, offset);
+    ctx.setLivePaint({
+      type: 'movePixels',
+      layerId: layer.id,
+      rect: unionRect(floating.rect, to),
+      from: floating.rect,
+      to,
+      pixels: floating.pixels,
+    });
+  } else {
+    const rect = layerRect(layer);
+    ctx.setLivePaint({
+      type: 'moveLayer',
+      layerId: layer.id,
+      rect: unionRect(rect, translateRect(rect, offset)),
+      offset,
+    });
+  }
+  ctx.requestRender();
 }
 
 function commitDrag({ layer, floating }: Drag, offset: Point, ctx: ToolContext): void {
