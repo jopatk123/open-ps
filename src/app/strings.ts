@@ -10,6 +10,8 @@ export const S = {
     redo: (action: string) => `重做 ${action}`,
     newLayer: '新建图层',
     duplicateLayer: '复制图层',
+    paste: '粘贴',
+    cut: '剪切',
     deleteLayer: '删除图层',
     reorderLayer: '排列图层',
     renameLayer: '重命名图层',
@@ -57,6 +59,9 @@ export const S = {
     'edit.undo': '撤销',
     'edit.redo': '重做',
     'edit.contentAwareFill': '智能填充',
+    'edit.copy': '拷贝',
+    'edit.cut': '剪切',
+    'edit.paste': '粘贴',
     'edit.freeTransform': '自由变换',
     'edit.clear': '清除',
     'edit.fillForeground': '填充',
@@ -68,6 +73,7 @@ export const S = {
     'layer.mergeDown': '向下合并',
     'layer.mergeVisible': '合并所有图层',
     'layer.rasterize': '栅格化',
+    'select.all': '全选',
     'select.deselect': '取消选择',
     'select.inverse': '反选',
     'select.modify': '扩展/缩小选区…',
@@ -77,6 +83,7 @@ export const S = {
     'view.zoomOut': '缩小',
     'view.fitToWindow': '按屏幕大小缩放',
     'view.actualPixels': '实际像素',
+    'view.togglePanels': '隐藏面板',
   },
 
   tools: {
@@ -353,6 +360,8 @@ export const S = {
     filterFailed: '无法完成特效，请重试。',
     cafFailed: '无法完成智能填充，请重试。',
     cafNoSource: '附近没有足够的可用像素，请缩小选区后重试。',
+    noPixelsInSelection: '选区内没有可拷贝的像素。',
+    clipboardEmpty: '剪贴板中没有图像。',
     layerSurfaceTooLarge: (w: number, h: number) =>
       `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },

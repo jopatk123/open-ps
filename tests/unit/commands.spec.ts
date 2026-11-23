@@ -36,10 +36,10 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     );
     expect(separators).toEqual({
       file: [false, false, true],
-      edit: [false, false, true, true],
+      edit: [false, false, true, false, false, false, true],
       image: [false, false],
       layer: [false, false, false, true, false, true],
-      select: [false, false, true],
+      select: [false, false, false, true],
       effects: [false, false],
     });
   });

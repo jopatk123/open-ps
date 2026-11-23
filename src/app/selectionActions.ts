@@ -3,7 +3,7 @@ import type { RGBA } from '../lib/color';
 import type { Document } from '../document/Document';
 import { SetSelectionCommand } from '../document/history/commands/SetSelectionCommand';
 import { clearPaint, createPixelEdit, fillColorPaint } from '../document/ops/pixelEdit';
-import type { Selection } from '../document/Selection';
+import { Selection } from '../document/Selection';
 import { S } from './strings';
 
 export function commitSelection(doc: Document, next: Selection | null, label: string): boolean {
@@ -13,6 +13,14 @@ export function commitSelection(doc: Document, next: Selection | null, label: st
   }
   doc.execute(new SetSelectionCommand({ before: doc.selection, after, label }));
   return true;
+}
+
+export function selectAll(doc: Document): boolean {
+  return commitSelection(
+    doc,
+    Selection.fromRect(doc.width, doc.height, { x: 0, y: 0, width: doc.width, height: doc.height }),
+    S.history.select,
+  );
 }
 
 export function deselect(doc: Document): boolean {
@@ -31,10 +39,14 @@ export function modifySelection(doc: Document, op: 'expand' | 'contract', px: nu
 }
 
 export function clearSelectedPixels(doc: Document): boolean {
-  if (!doc.selection) return false;
+  return erasePixels(doc, doc.selection, S.history.clear);
+}
+
+export function erasePixels(doc: Document, selection: Selection | null, label: string): boolean {
+  if (selection && selection.isEmpty()) return false;
   const cmd = createPixelEdit(doc, {
-    selection: doc.selection,
-    label: S.history.clear,
+    selection,
+    label,
     paint: clearPaint,
   });
   if (!cmd) return false;

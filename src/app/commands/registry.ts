@@ -65,6 +65,26 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.startContentAwareFill(),
     (ctx) => hasSelection(ctx) && ctx.activeLayerIndex >= 0 && !ctx.contentAwareFillBusy,
   ),
+  cmd(
+    'edit.copy',
+    { menu: 'edit', order: 32 },
+    [{ code: 'KeyC', ctrl: true }],
+    (ctx) => ctx.copy(),
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+  ),
+  cmd(
+    'edit.cut',
+    { menu: 'edit', order: 33 },
+    [{ code: 'KeyX', ctrl: true }],
+    (ctx) => ctx.cut(),
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+  ),
+  {
+    ...cmd('edit.paste', { menu: 'edit', order: 34 }, [{ code: 'KeyV', ctrl: true }], (ctx) =>
+      ctx.paste(),
+    ),
+    deferToNative: true,
+  },
   {
     id: 'edit.clear',
     label: S.commands['edit.clear'],
@@ -153,6 +173,13 @@ export const COMMANDS: readonly AppCommand[] = [
 
   // 选择
   cmd(
+    'select.all',
+    { menu: 'select', order: 5 },
+    [{ code: 'KeyA', ctrl: true }],
+    (ctx) => ctx.selectAll(),
+    hasDoc,
+  ),
+  cmd(
     'select.deselect',
     { menu: 'select', order: 10 },
     [{ code: 'KeyD', ctrl: true }],
@@ -234,6 +261,12 @@ export const COMMANDS: readonly AppCommand[] = [
     ],
     run: (ctx) => ctx.actualPixels(),
     enabled: hasDoc,
+  },
+  {
+    id: 'view.togglePanels',
+    label: S.commands['view.togglePanels'],
+    shortcuts: [{ code: 'Tab' }],
+    run: (ctx) => ctx.togglePanels(),
   },
 ];
 

@@ -39,6 +39,11 @@ export function useAppContext() {
         const id = workspace.activeLayer?.id;
         if (id) workspace.duplicateLayer(id);
       },
+      copy: () => workspace.copy(),
+      cut: () => workspace.cut(),
+      paste: () => void workspace.paste(),
+      selectAll: () => workspace.selectAll(),
+      togglePanels: () => ui.togglePanels(),
       zoomIn: () => workspace.zoomIn(),
       zoomOut: () => workspace.zoomOut(),
       fitToWindow: () => workspace.fitToWindow(),

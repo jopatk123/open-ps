@@ -6,6 +6,7 @@ const KEY_LABELS: Record<string, string> = {
   Enter: 'Enter',
   Escape: 'Esc',
   Space: 'Space',
+  Tab: 'Tab',
   Equal: '=',
   Minus: '-',
   NumpadAdd: '+',

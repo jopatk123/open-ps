@@ -2,7 +2,10 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useShellStore } from '../../src/app/stores/shell';
+import { __resetClipboardForTests } from '../../src/app/clipboardActions';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
+import { Selection } from '../../src/document/Selection';
+import { readPixels, writePixels } from '../../src/document/surface';
 import { TextTool } from '../../src/tools/text/TextTool';
 import { pointer } from './toolContext';
 import { encodeDocument } from '../../src/export/encode';
@@ -47,6 +50,7 @@ describe('workspace store', () => {
     s = useWorkspaceStore();
     vi.mocked(importImageFile).mockReset();
     vi.mocked(loadPdfEngine).mockReset();
+    __resetClipboardForTests();
   });
 
   it('启动时没有文档，新建后标题格式与 CS5 一致', () => {
@@ -608,5 +612,84 @@ describe('workspace store', () => {
     s.commitTextStyleGesture();
     expect(layer.text?.tracking).toBe(200);
     expect(doc.history.revision).toBe(revision + 1);
+  });
+
+  it('全选、拷贝、粘贴、剪切与通过拷贝的图层', async () => {
+    s.createNewDocument({
+      name: '',
+      width: 8,
+      height: 6,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    const doc = s.activeDocument()!;
+    writePixels(
+      doc.activeLayer!.surface,
+      { data: new Uint8ClampedArray([10, 20, 30, 255]), width: 1, height: 1 },
+      2,
+      1,
+    );
+    s.selectAll();
+    expect(doc.selection?.bounds).toEqual({ x: 0, y: 0, width: 8, height: 6 });
+    s.copy();
+    await s.paste();
+    expect(names(s)).toEqual(['背景', '图层 1']);
+    expect(s.activeLayer?.name).toBe('图层 1');
+    expect(s.activeDocument()!.activeLayer?.x).toBe(0);
+    s.undo();
+    expect(names(s)).toEqual(['背景']);
+
+    doc.selection = Selection.fromRect(8, 6, { x: 2, y: 1, width: 1, height: 1 });
+    s.replaceSummary(doc.id);
+    s.duplicateLayer(doc.activeLayerId);
+    expect(names(s)).toEqual(['背景', '背景 副本']);
+    const copy = s.activeDocument()!.activeLayer!;
+    expect(copy.x).toBe(2);
+    expect(copy.y).toBe(1);
+    expect([...readPixels(copy.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      10, 20, 30, 255,
+    ]);
+
+    s.cut();
+    expect([
+      ...readPixels(copy.surface, { x: 0, y: 0, width: 1, height: 1 }).data.slice(3, 4),
+    ]).toEqual([0]);
+  });
+
+  it('无打开文档时粘贴内部剪贴板会按图片尺寸新建', async () => {
+    s.createNewDocument({
+      name: '',
+      width: 4,
+      height: 4,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    s.copy();
+    const firstId = s.activeDocumentId;
+    expect(firstId).toBeTruthy();
+    s.closeDocument(firstId);
+    expect(s.summaries).toHaveLength(0);
+    await s.paste();
+    expect(s.summaries).toHaveLength(1);
+    expect(s.activeDocument()?.width).toBe(4);
+    expect(s.activeDocument()?.height).toBe(4);
+  });
+
+  it('选区内无像素时拷贝提示且不写入剪贴板', async () => {
+    s.createNewDocument({
+      name: '',
+      width: 4,
+      height: 4,
+      background: 'transparent',
+      foregroundHex: '#000000',
+    });
+    const doc = s.activeDocument()!;
+    doc.selection = Selection.fromRect(4, 4, { x: 0, y: 0, width: 1, height: 1 });
+    s.copy();
+    expect(useUiStore().toast?.message).toContain('没有可拷贝');
+    s.closeDocument(doc.id);
+    await s.paste();
+    expect(useUiStore().toast?.message).toContain('剪贴板中没有图像');
+    expect(s.summaries).toHaveLength(0);
   });
 });

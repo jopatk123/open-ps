@@ -23,6 +23,11 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     redo: () => {},
     newLayer: () => {},
     duplicateLayer: () => {},
+    copy: () => {},
+    cut: () => {},
+    paste: () => {},
+    selectAll: () => {},
+    togglePanels: () => {},
     zoomIn: () => {},
     zoomOut: () => {},
     fitToWindow: () => {},
@@ -275,6 +280,32 @@ describe('全局键盘分发', () => {
     isMac = true;
     press('KeyO', { metaKey: true });
     expect(runCommand.mock.calls[0]?.[0].id).toBe('file.open');
+  });
+
+  it('Ctrl+A / Ctrl+C / Ctrl+X 执行命令；Ctrl+V 交给原生 paste', () => {
+    const a = press('KeyA', { ctrlKey: true });
+    const c = press('KeyC', { ctrlKey: true });
+    const x = press('KeyX', { ctrlKey: true });
+    const v = press('KeyV', { ctrlKey: true });
+    expect([a, c, x].every((e) => e.defaultPrevented)).toBe(true);
+    expect(v.defaultPrevented).toBe(false);
+    expect(runCommand.mock.calls.map((call) => call[0].id)).toEqual([
+      'select.all',
+      'edit.copy',
+      'edit.cut',
+    ]);
+  });
+
+  it('Tab 切换面板；输入框中不劫持', () => {
+    const tab = press('Tab');
+    expect(tab.defaultPrevented).toBe(true);
+    expect(runCommand.mock.calls[0]?.[0].id).toBe('view.togglePanels');
+    runCommand.mockReset();
+    const input = document.createElement('input');
+    document.body.append(input);
+    expect(press('Tab', {}, input).defaultPrevented).toBe(false);
+    expect(press('KeyA', { ctrlKey: true }, input).defaultPrevented).toBe(false);
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it('isEditableTarget', () => {

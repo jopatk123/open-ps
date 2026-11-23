@@ -309,6 +309,22 @@ describe('文档标签与图层面板', () => {
     expect(rowNames()[0]).toBe('天空');
   });
 
+  it('Ctrl+A 全选后可取消选择；Tab 隐藏工具栏与面板', async () => {
+    await createDocumentViaDialog();
+    await pointer(wrapper.findAll('.menu-title')[4]!.element, 'pointerdown');
+    expect(wrapper.find('[data-command="select.deselect"]').classes()).toContain('disabled');
+    await namedKey('Escape', window);
+    await key('KeyA', { ctrlKey: true });
+    await pointer(wrapper.findAll('.menu-title')[4]!.element, 'pointerdown');
+    expect(wrapper.find('[data-command="select.deselect"]').classes()).not.toContain('disabled');
+    await namedKey('Escape', window);
+    expect(wrapper.find('.toolbar').exists()).toBe(true);
+    await key('Tab');
+    expect(wrapper.find('.app-shell').classes()).toContain('panels-hidden');
+    await key('Tab');
+    expect(wrapper.find('.app-shell').classes()).not.toContain('panels-hidden');
+  });
+
   it('关闭未保存标签时确认，取消则保留', async () => {
     await createDocumentViaDialog();
     await wrapper.find('[aria-label="创建新图层"]').trigger('click');

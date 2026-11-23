@@ -63,8 +63,26 @@ test('菜单快捷键打开对应对话框，并阻止浏览器保留键以外�
   await press('j', 'KeyJ');
   await expect(layers).toHaveText(['背景 副本', '背景']);
 
-  await press('Alt+Shift+n', 'KeyN');
+  await canvas.click();
+  await press('a', 'KeyA');
+  await page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true }).click();
+  await expect(
+    page.getByRole('menu', { name: '选择' }).getByRole('menuitem', { name: /取消选择/ }),
+  ).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  await canvas.click();
+  await press('c', 'KeyC');
+  await page.keyboard.press('ControlOrMeta+v');
   await expect(layers).toHaveText(['图层 1', '背景 副本', '背景']);
+
+  await press('Alt+Shift+n', 'KeyN');
+  await expect(layers).toHaveText(['图层 2', '图层 1', '背景 副本', '背景']);
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('toolbar', { name: '工具' })).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('toolbar', { name: '工具' })).toBeVisible();
 
   await canvas.click();
   await press('Alt+t', 'KeyT');

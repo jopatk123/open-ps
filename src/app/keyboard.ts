@@ -94,6 +94,7 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
 
     for (const c of deps.commands) {
       if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
+      if (c.deferToNative) return;
       e.preventDefault();
       if (isEnabled(c, deps.getContext())) deps.runCommand(c);
       return;

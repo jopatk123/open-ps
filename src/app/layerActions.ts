@@ -11,6 +11,7 @@ import { Layer } from '../document/Layer';
 import { mergeDownCommand, mergeVisibleCommand } from '../document/ops/merge';
 import { rasterizeCommand } from '../document/ops/rasterize';
 import type { DocumentId, LayerId } from '../lib/id';
+import { duplicateLayerViaCopy } from './clipboardActions';
 import { runGeometryEdit } from './documentLifecycle';
 import { S } from './strings';
 import { useUiStore } from './stores/ui';
@@ -126,6 +127,10 @@ export function duplicateLayer(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   const src = doc?.layerById(layerId);
   if (!doc || !src) return;
+  if (doc.selection && doc.activeLayerId === layerId) {
+    duplicateLayerViaCopy(store);
+    return;
+  }
   const at = doc.layerIndex(layerId);
   const copy = src.clone(src.name + S.layers.copySuffix);
   doc.execute(

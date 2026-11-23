@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板及 Step 20 workspace 拆解同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解及 Step 21 剪贴板快捷工作流同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -36,6 +36,8 @@ open-ps/
 │  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、合并、栅格化
 │  │  ├─ canvasSession.ts     # 视口、指针、工具上下文、自由变换会话
 │  │  ├─ selectionActions.ts
+│  │  ├─ clipboard.ts         # 内部剪贴板快照、paste 解析、PixelBlock ↔ PNG
+│  │  ├─ clipboardActions.ts  # 拷贝/剪切/粘贴/通过拷贝的图层
 │  │  ├─ textStyleActions.ts
 │  │  ├─ commands/            # 命令注册表：菜单项 + 快捷键 + 可用性 + 执行（§7）
 │  │  ├─ keyboard.ts          # 全局键盘分发（code 识别、IME/输入框过滤、临时工具）
@@ -358,11 +360,11 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
   1. 输入法组字时跳过全局快捷键。有模态对话框或菜单打开时，按键交给对应控件。
   2. 焦点在可编辑控件时，仅将 `Esc` 与 `Ctrl+Enter` / `⌘+Enter` 交给当前工具判断。焦点在按钮等可激活控件时，`Enter` 交给该控件。
   3. 裁剪、自由变换、钢笔和文字编辑模式优先处理各自的提交、取消快捷键。钢笔支持以 `Shift` / `Alt` 修饰 `Enter` 来合并选区。钢笔接管 `Backspace` 后，同一次长按始终跳过清除像素命令。
-  4. 匹配命令注册表（带修饰键的组合）。
+  4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`：不拦截 keydown，由窗口 `paste` 事件优先读取 `clipboardData` 中的 `image/*`，否则粘贴内部剪贴板。
   5. 当前工具的按键（`[`、`]`、方向键…）。
-  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。
+  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。`Tab` 在命令注册表中切换面板显隐。
 - 临时工具由 `ToolManager` 处理：`空格` 按下 → 抓手，松开恢复；画笔/填充下 `Alt` → 吸管；仿制工具下 `Alt+点击` 为设定取样点（工具自身逻辑）。
-- 匹配成功的组合一律 `preventDefault()`，用于压掉浏览器的 `Ctrl+O`（打开文件）、`Ctrl+S`（保存网页）、`Ctrl+D`（书签）、`Ctrl+=`（页面缩放）等默认行为。浏览器保留键（PRODUCT §8.3）不注册。
+- 匹配成功的组合一律 `preventDefault()`（`deferToNative` 除外），用于压掉浏览器的 `Ctrl+O`（打开文件）、`Ctrl+S`（保存网页）、`Ctrl+D`（书签）、`Ctrl+=`（页面缩放）等默认行为。浏览器保留键（PRODUCT §8.3）不注册。
 - 完整快捷键表以 PRODUCT §6、§8.2 为准；实现时在 `commands/` 中一处定义，并有单元测试校验"无重复绑定"和"每个菜单项都存在"。
 
 ## 8. 工具（`src/tools/`）

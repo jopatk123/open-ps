@@ -16,6 +16,26 @@ function cloneBlock(block: PixelBlock): PixelBlock {
   return { data: new Uint8ClampedArray(block.data), width: block.width, height: block.height };
 }
 
+/** 无选区时拷贝整层像素；有选区时只提取选中且不透明的像素。 */
+export function extractLayerSprite(
+  layer: Layer,
+  selection: Selection | null,
+): { rect: Rect; pixels: PixelBlock } | null {
+  if (selection) return extractSelectionSprite(layer, selection);
+  const rect = layerRect(layer);
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const pixels = readPixels(layer.surface, {
+    x: 0,
+    y: 0,
+    width: layer.surface.width,
+    height: layer.surface.height,
+  });
+  for (let i = 3; i < pixels.data.length; i += 4) {
+    if ((pixels.data[i] ?? 0) > 0) return { rect, pixels };
+  }
+  return null;
+}
+
 export function extractSelectionSprite(
   layer: Layer,
   selection: Selection,

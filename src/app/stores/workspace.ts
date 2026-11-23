@@ -75,11 +75,18 @@ import {
   toggleVisibility as runToggleVisibility,
 } from '../layerActions';
 import {
+  copyActiveLayer as runCopy,
+  cutActiveLayer as runCut,
+  paste as runPaste,
+  pasteFromEvent as runPasteFromEvent,
+} from '../clipboardActions';
+import {
   clearSelectedPixels as runClear,
   deselect as runDeselect,
   fillWithColor,
   invertSelection as runInvert,
   modifySelection as runModify,
+  selectAll as runSelectAll,
 } from '../selectionActions';
 import { S } from '../strings';
 import {
@@ -362,6 +369,22 @@ export const useWorkspaceStore = defineStore('workspace', {
       runReleaseHand(this);
     },
 
+    copy() {
+      runCopy(this);
+    },
+    cut() {
+      runCut(this);
+    },
+    paste() {
+      return runPaste(this);
+    },
+    pasteFromEvent(event: ClipboardEvent) {
+      return runPasteFromEvent(this, event);
+    },
+    selectAll() {
+      const doc = this.activeDocument();
+      if (doc) runSelectAll(doc);
+    },
     deselect() {
       const doc = this.activeDocument();
       if (doc) runDeselect(doc);

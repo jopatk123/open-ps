@@ -46,6 +46,11 @@ export interface AppContext {
   redo(): void;
   newLayer(): void;
   duplicateLayer(): void;
+  copy(): void;
+  cut(): void;
+  paste(): void;
+  selectAll(): void;
+  togglePanels(): void;
   zoomIn(): void;
   zoomOut(): void;
   fitToWindow(): void;
@@ -75,4 +80,9 @@ export interface AppCommand {
   shortcuts?: readonly Shortcut[];
   enabled?(ctx: AppContext): boolean;
   run(ctx: AppContext): void | Promise<void>;
+  /**
+   * 匹配快捷键时不 preventDefault、不执行，把事件留给浏览器原生处理
+   *（如 Ctrl+V 的 paste 事件）。菜单点击仍走 run。
+   */
+  deferToNative?: boolean;
 }

@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { useAppContext } from './commands/context';
 import { COMMANDS } from './commands/registry';
-import { createKeyDownHandler, createKeyUpHandler } from './keyboard';
+import { createKeyDownHandler, createKeyUpHandler, isEditableTarget } from './keyboard';
 import { useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
 import { useContentAwareFillStore } from './stores/contentAwareFill';
@@ -52,6 +52,12 @@ function onKeydown(e: KeyboardEvent) {
   dispatchKeydown(e);
 }
 const onKeyup = createKeyUpHandler(keyDeps);
+
+function onPaste(e: ClipboardEvent) {
+  if (e.defaultPrevented || keyDeps.isBlocked() || isEditableTarget(e.target)) return;
+  e.preventDefault();
+  void workspace.pasteFromEvent(e);
+}
 
 const preventNav = (e: DragEvent) => e.preventDefault();
 
@@ -106,6 +112,7 @@ watch(
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('keyup', onKeyup);
+  window.addEventListener('paste', onPaste);
   window.addEventListener('blur', onBlur);
   window.addEventListener('pointerdown', onPointerDownCapture, true);
   window.addEventListener('dragover', preventNav);
@@ -117,6 +124,7 @@ onBeforeUnmount(() => {
   caf.cancel();
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
+  window.removeEventListener('paste', onPaste);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('pointerdown', onPointerDownCapture, true);
   window.removeEventListener('dragover', preventNav);
@@ -126,7 +134,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'panels-hidden': ui.panelsHidden }">
     <MenuBar class="area-menu" />
     <OptionsBar class="area-options" />
     <Toolbar class="area-tools" />
@@ -180,5 +188,19 @@ onBeforeUnmount(() => {
 
 .area-dock {
   grid-area: dock;
+}
+
+.app-shell.panels-hidden {
+  grid-template-areas:
+    'menu menu menu'
+    'doc doc doc';
+  grid-template-rows: var(--ps-menubar-h) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.panels-hidden :deep(.area-options),
+.app-shell.panels-hidden :deep(.area-tools),
+.app-shell.panels-hidden :deep(.area-dock) {
+  display: none;
 }
 </style>
