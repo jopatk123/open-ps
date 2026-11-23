@@ -2,7 +2,11 @@ import { commitSelection } from '../../src/app/selectionActions';
 import { S } from '../../src/app/strings';
 import { createViewState, Viewport } from '../../src/canvas/Viewport';
 import type { Document } from '../../src/document/Document';
-import type { ToolContext, ToolPointerEvent } from '../../src/tools/Tool';
+import {
+  defaultTextToolOptions,
+  type ToolContext,
+  type ToolPointerEvent,
+} from '../../src/tools/Tool';
 
 export function toolContext(d: Document, extra: Partial<ToolContext> = {}): ToolContext {
   const viewport = new Viewport(createViewState(1), d.width, d.height);
@@ -17,7 +21,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
       eyedropper: { sampleSize: 'point', sample: 'current' },
       clone: { size: 1, hardness: 100, opacity: 100, aligned: true },
       fill: { tolerance: 32, contiguous: true, opacity: 100 },
-      text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
+      text: defaultTextToolOptions('sans-serif', { fontSize: 16 }),
     },
     foreground: { r: 255, g: 0, b: 0, a: 255 },
     spaceDown: false,

@@ -209,6 +209,9 @@ describe('工具栏与选项栏', () => {
     expect(wrapper.find('.options-bar').text()).toContain('硬度:');
     await key('KeyT');
     expect(wrapper.find('.options-bar').attributes('data-tool')).toBe('text');
+    expect(wrapper.find('[aria-label="字符"]').exists()).toBe(true);
+    await wrapper.find('[data-character="toggle"]').trigger('click');
+    expect(wrapper.find('[aria-label="字符"]').exists()).toBe(false);
     await key('KeyP');
     expect(wrapper.find('.options-bar').attributes('data-tool')).toBe('pen');
     const makeSel = wrapper.find('[data-pen="make-selection"]');

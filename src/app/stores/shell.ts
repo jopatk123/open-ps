@@ -4,6 +4,7 @@
 import { defineStore } from 'pinia';
 import { S } from '../strings';
 import type { ToolId } from '../toolDefs';
+import { defaultTextToolOptions, type TextToolOptions } from '../../tools/Tool';
 
 export type SelectionMode = 'new' | 'add' | 'subtract' | 'intersect';
 export type TextAlign = 'left' | 'center' | 'right';
@@ -15,7 +16,7 @@ export interface ToolOptions {
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
-  text: { fontFamily: string; fontSize: number; align: TextAlign };
+  text: TextToolOptions;
 }
 
 export const DEFAULT_FOREGROUND = '#000000';
@@ -28,7 +29,7 @@ function defaultToolOptions(): ToolOptions {
     eyedropper: { sampleSize: 'point', sample: 'all' },
     clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
     fill: { tolerance: 32, contiguous: true, opacity: 100 },
-    text: { fontFamily: S.fonts[0].value, fontSize: 24, align: 'left' },
+    text: defaultTextToolOptions(S.fonts[0]!.value),
   };
 }
 

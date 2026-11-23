@@ -3,10 +3,15 @@ import {
   ReplaceSurfaceCommand,
   snapshotSurface,
 } from '../../document/history/commands/ReplaceSurfaceCommand';
-import { Layer, type TextSource } from '../../document/Layer';
+import { cloneTextSource, Layer, type TextSource } from '../../document/Layer';
 import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { layerRect } from '../../document/ops/floatPixels';
-import { renderText, TEXT_PAD, textSurfaceOrigin } from '../../document/ops/renderText';
+import {
+  renderText,
+  textEditAnchor,
+  textSourcesEqual,
+  textSurfaceOrigin,
+} from '../../document/ops/renderText';
 import type { LayerId } from '../../lib/id';
 import type { Point } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
@@ -94,14 +99,7 @@ export class TextTool implements Tool {
         source.color.g === before.color.g &&
         source.color.b === before.color.b;
       if (sameColor) source.color.a = before.color.a;
-      if (
-        !layer ||
-        (source.content === before.content &&
-          source.fontFamily === before.fontFamily &&
-          source.fontSizePx === before.fontSizePx &&
-          source.align === before.align &&
-          sameColor)
-      ) {
+      if (!layer || textSourcesEqual(source, before)) {
         this.cancel(ctx);
         return false;
       }
@@ -170,9 +168,9 @@ export class TextTool implements Tool {
     this.#session = {
       kind: 'edit',
       layerId: layer.id,
-      before: { ...text, color: { ...text.color } },
+      before: cloneTextSource(text),
       content: text.content,
-      anchor: editAnchor(layer, text.align),
+      anchor: textEditAnchor(layer),
     };
     ctx.setLivePaint({ type: 'hideLayer', layerId: layer.id, rect: layerRect(layer) });
     this.#publish(ctx, true);
@@ -194,13 +192,22 @@ export class TextTool implements Tool {
 }
 
 function currentSource(content: string, ctx: ToolContext): TextSource {
-  const { fontFamily, fontSize, align } = ctx.options.text;
+  const t = ctx.options.text;
   return {
     content,
-    fontFamily,
-    fontSizePx: fontSize,
-    align,
+    fontFamily: t.fontFamily,
+    fontSizePx: t.fontSize,
+    align: t.align,
     color: { ...ctx.foreground },
+    leadingPx: t.leadingPx,
+    tracking: t.tracking,
+    scaleX: t.scaleX,
+    scaleY: t.scaleY,
+    fauxBold: t.fauxBold,
+    fauxItalic: t.fauxItalic,
+    allCaps: t.allCaps,
+    underline: t.underline,
+    strikethrough: t.strikethrough,
   };
 }
 
@@ -219,12 +226,4 @@ function hitTextLayer(ctx: ToolContext, point: Point): Layer | undefined {
     }
   }
   return undefined;
-}
-
-function editAnchor(layer: Layer, align: TextSource['align']): Point {
-  const inner = Math.max(1, layer.surface.width - TEXT_PAD * 2);
-  const y = layer.y + TEXT_PAD;
-  if (align === 'center') return { x: layer.x + TEXT_PAD + inner / 2, y };
-  if (align === 'right') return { x: layer.x + TEXT_PAD + inner, y };
-  return { x: layer.x + TEXT_PAD, y };
 }

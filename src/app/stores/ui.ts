@@ -27,6 +27,7 @@ export const useUiStore = defineStore('ui', {
     confirm: null as ConfirmRequest | null,
     pdfImport: null as PdfImportRequest | null,
     toast: null as { id: number; message: string } | null,
+    characterPanelOpen: false,
   }),
 
   getters: {
@@ -68,6 +69,12 @@ export const useUiStore = defineStore('ui', {
     },
     clearPdfImport() {
       this.pdfImport = null;
+    },
+    setCharacterPanelOpen(open: boolean) {
+      this.characterPanelOpen = open;
+    },
+    toggleCharacterPanel() {
+      this.characterPanelOpen = !this.characterPanelOpen;
     },
     showToast(message: string) {
       this.toast = { id: ++toastSeq, message };

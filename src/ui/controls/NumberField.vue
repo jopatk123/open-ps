@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import Icon from '../icons/Icon.vue';
+import type { IconName } from '../icons/names';
 
 const props = withDefaults(
   defineProps<{
@@ -8,6 +9,7 @@ const props = withDefaults(
     min: number;
     max: number;
     label?: string;
+    icon?: IconName;
     /** 显示在数字后的单位，如 `%`、` px` */
     suffix?: string;
     width?: number;
@@ -15,7 +17,7 @@ const props = withDefaults(
     slider?: boolean;
     disabled?: boolean;
   }>(),
-  { label: '', suffix: '', width: 48, slider: false, disabled: false },
+  { label: '', icon: undefined, suffix: '', width: 48, slider: false, disabled: false },
 );
 
 const emit = defineEmits<{
@@ -53,8 +55,12 @@ function onKeydown(e: KeyboardEvent) {
   if (e.isComposing) return;
   const input = e.target as HTMLInputElement;
   if (e.key === 'Enter') {
+    e.preventDefault();
+    e.stopPropagation();
     input.blur();
   } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
     text.value = format(props.modelValue);
     input.blur();
   } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -112,15 +118,18 @@ onBeforeUnmount(closePopup);
 <template>
   <span ref="root" class="number-field" :class="{ disabled }">
     <span
-      v-if="label"
+      v-if="label || icon"
       class="scrub-label"
+      :class="{ icon: !!icon }"
       @pointerdown="onScrubDown"
       @pointermove="onScrubMove"
       @pointerup="onScrubUp"
       @pointercancel="onScrubUp"
       @lostpointercapture="onScrubUp"
-      >{{ label }}</span
     >
+      <Icon v-if="icon" :name="icon" :size="14" />
+      <template v-else>{{ label }}</template>
+    </span>
     <input
       v-model="text"
       class="ps-input"
@@ -170,6 +179,11 @@ onBeforeUnmount(closePopup);
 .scrub-label {
   cursor: ew-resize;
   white-space: nowrap;
+}
+
+.scrub-label.icon {
+  display: inline-flex;
+  color: var(--ps-text-muted);
 }
 
 .disabled .scrub-label {

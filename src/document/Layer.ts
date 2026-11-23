@@ -8,6 +8,23 @@ export interface TextSource {
   fontSizePx: number;
   color: RGBA;
   align: 'left' | 'center' | 'right';
+  /** null / 缺省 = 自动行距 */
+  leadingPx?: number | null;
+  /** 千分之 em，默认 0 */
+  tracking?: number;
+  /** 水平缩放百分比，默认 100 */
+  scaleX?: number;
+  /** 垂直缩放百分比，默认 100 */
+  scaleY?: number;
+  fauxBold?: boolean;
+  fauxItalic?: boolean;
+  allCaps?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+}
+
+export function cloneTextSource(source: TextSource): TextSource {
+  return { ...source, color: { ...source.color } };
 }
 
 export class Layer {
@@ -42,7 +59,7 @@ export class Layer {
     this.y = init.y ?? 0;
     this.surface = init.surface ?? createSurface(init.width, init.height);
     if (init.fill) fillSurface(this.surface, init.fill);
-    if (init.text) this.text = { ...init.text };
+    if (init.text) this.text = cloneTextSource(init.text);
   }
 
   get isText(): boolean {
@@ -64,7 +81,7 @@ export class Layer {
       x: this.x,
       y: this.y,
       surface: cloneSurface(this.surface),
-      text: this.text ? { ...this.text } : undefined,
+      text: this.text ? cloneTextSource(this.text) : undefined,
     });
   }
 }

@@ -1,23 +1,85 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { layoutText, renderText, textSurfaceOrigin } from '../../src/document/ops/renderText';
+import { LayerSurfaceSizeError } from '../../src/document/ops/canvasGeometry';
+import {
+  layoutText,
+  renderText,
+  resolveTextStyle,
+  textEditAnchor,
+  textSurfaceOrigin,
+} from '../../src/document/ops/renderText';
 import { readPixels } from '../../src/document/surface';
+
+const base = {
+  content: 'ab\nc',
+  fontFamily: 'sans-serif',
+  fontSizePx: 10,
+  color: { r: 0, g: 0, b: 0, a: 255 },
+  align: 'center' as const,
+};
 
 describe('文字排版与栅格化', () => {
   it('按对齐计算行位置与表面原点', () => {
-    const source = {
-      content: 'ab\nc',
-      fontFamily: 'sans-serif',
-      fontSizePx: 10,
-      color: { r: 0, g: 0, b: 0, a: 255 },
-      align: 'center' as const,
-    };
-    const layout = layoutText(source, (line) => line.length * 10);
+    const layout = layoutText(base, (line) => line.length * 10);
     expect(layout.width).toBe(24);
+    expect(layout.padX).toBe(2);
+    expect(layout.padY).toBe(2);
     expect(layout.lines[0]?.x).toBe(2);
     expect(layout.lines[1]?.x).toBe(7);
     const origin = textSurfaceOrigin({ x: 50, y: 10 }, layout, 'center');
     expect(origin).toEqual({ x: 38, y: 8 });
+  });
+
+  it('缺省样式补齐默认值且不改原 content', () => {
+    const source = { ...base, content: 'Hi' };
+    const style = resolveTextStyle(source);
+    expect(style.leadingPx).toBeNull();
+    expect(style.tracking).toBe(0);
+    expect(style.scaleX).toBe(100);
+    expect(style.fauxBold).toBe(false);
+    expect(source.content).toBe('Hi');
+  });
+
+  it('正负字距改变行宽，末字不加尾距', () => {
+    const source = { ...base, content: 'ab', align: 'left' as const, tracking: 1000 };
+    const plus = layoutText(source, (line) => line.length * 10);
+    const zero = layoutText({ ...source, tracking: 0 }, (line) => line.length * 10);
+    const minus = layoutText({ ...source, tracking: -500 }, (line) => line.length * 10);
+    expect(plus.lines[0]?.width).toBe((zero.lines[0]?.width ?? 0) + 10);
+    expect(minus.lines[0]?.width).toBe((zero.lines[0]?.width ?? 0) - 5);
+  });
+
+  it('手动行距改变高度，自动行距随垂直缩放', () => {
+    const auto = layoutText({ ...base, content: 'a\nb' }, () => 10);
+    const custom = layoutText({ ...base, content: 'a\nb', leadingPx: 40 }, () => 10);
+    const scaled = layoutText({ ...base, content: 'a\nb', scaleY: 200 }, () => 10);
+    expect(custom.height).toBeGreaterThan(auto.height);
+    expect(scaled.lineHeight).toBe(auto.lineHeight * 2);
+  });
+
+  it('水平缩放放大表面宽度；全大写只影响排版', () => {
+    const raw = layoutText({ ...base, content: 'ab', align: 'left' }, (line) => line.length * 10);
+    const wide = layoutText(
+      { ...base, content: 'ab', align: 'left', scaleX: 200 },
+      (line) => line.length * 10,
+    );
+    expect(wide.lines[0]?.width).toBe((raw.lines[0]?.width ?? 0) * 2);
+    const capsSource = { ...base, content: 'hi', allCaps: true };
+    layoutText(capsSource, (line) => line.length * 10);
+    expect(capsSource.content).toBe('hi');
+  });
+
+  it('锚点与 padding 对同一样式稳定', () => {
+    const { surface, layout } = renderText({ ...base, content: 'A', align: 'left' });
+    const layer = {
+      x: 10,
+      y: 20,
+      surface,
+      text: { ...base, content: 'A', align: 'left' as const },
+    };
+    const anchor = textEditAnchor(layer);
+    const origin = textSurfaceOrigin(anchor, layout, 'left');
+    expect(origin).toEqual({ x: 10, y: 20 });
   });
 
   it('把文字画进表面', () => {
@@ -30,5 +92,11 @@ describe('文字排版与栅格化', () => {
     });
     const px = readPixels(surface, { x: 2, y: 2, width: 4, height: 4 }).data;
     expect(px.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+  });
+
+  it('超 8192 边长抛 LayerSurfaceSizeError', () => {
+    expect(() =>
+      layoutText({ ...base, content: 'A\n'.repeat(900), fontSizePx: 1000 }, () => 10),
+    ).toThrow(LayerSurfaceSizeError);
   });
 });

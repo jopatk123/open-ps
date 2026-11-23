@@ -11,7 +11,21 @@ import { canvasSizeCommand, type CanvasSizeOpts } from '../../document/ops/canva
 import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSize';
 import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
 import { rasterizeCommand } from '../../document/ops/rasterize';
-import { textLineHeight } from '../../document/ops/renderText';
+import {
+  applyCurrentTextStyle as runApplyCurrentTextStyle,
+  applyForeground as runApplyForeground,
+  commitTextStyleGesture as runCommitTextStyleGesture,
+  patchTextStyle as runPatchTextStyle,
+  previewTextStyle as runPreviewTextStyle,
+  resetCharacterStyle as runResetCharacterStyle,
+  syncTextStyleFromActiveLayer as runSyncTextStyleFromActiveLayer,
+} from '../textStyleActions';
+import {
+  buildTextEditorCss,
+  textToolOptionsFromSource,
+  type TextEditorCss,
+  type TextStyleGesture,
+} from '../textStyleSession';
 import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../document/history/commands/ReorderLayerCommand';
@@ -37,7 +51,12 @@ import { sampleSurface } from '../../tools/eyedropper/sample';
 import type { DocumentId, LayerId } from '../../lib/id';
 import type { Selection } from '../../document/Selection';
 import { ToolManager } from '../../tools/ToolManager';
-import type { TextEditorSession, ToolContext, ToolPointerEvent } from '../../tools/Tool';
+import type {
+  TextEditorSession,
+  TextToolOptions,
+  ToolContext,
+  ToolPointerEvent,
+} from '../../tools/Tool';
 import type { DialogId } from '../commands/types';
 import { FilterSession, type FilterParams } from '../filterSession';
 import { DocumentView } from '../documentView';
@@ -76,17 +95,7 @@ const SELECT_LABEL: Record<
 
 export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
 
-export interface TextEditorCss {
-  content: string;
-  left: number;
-  top: number;
-  zoom: number;
-  align: TextSource['align'];
-  fontFamily: string;
-  fontSize: number;
-  lineHeight: number;
-  color: string;
-}
+export type { TextEditorCss };
 
 export interface EncodedExport {
   documentId: DocumentId;
@@ -131,6 +140,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     transformSession: false,
     textEditor: null as TextEditorSession | null,
     filterSession: null as FilterSession | null,
+    textStyleGesture: null as TextStyleGesture | null,
   }),
 
   getters: {
@@ -158,18 +168,12 @@ export const useWorkspaceStore = defineStore('workspace', {
       const view = this.activeDocumentId ? this.views.get(this.activeDocumentId) : undefined;
       if (!view) return null;
       const shell = useShellStore();
-      const screen = view.viewport.toScreen(session.anchor);
-      return {
-        content: session.content,
-        left: screen.x,
-        top: screen.y,
-        zoom: view.viewport.zoom,
-        align: shell.toolOptions.text.align,
-        fontFamily: shell.toolOptions.text.fontFamily,
-        fontSize: shell.toolOptions.text.fontSize,
-        lineHeight: textLineHeight(shell.toolOptions.text.fontSize),
-        color: shell.foregroundColor,
-      };
+      return buildTextEditorCss(
+        session,
+        view.viewport,
+        shell.toolOptions.text,
+        shell.foregroundColor,
+      );
     },
   },
 
@@ -222,6 +226,10 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (i < 0) return;
       if (this.activeDocumentId === id) this.cancelCanvasPointer();
       if (this.opacityGesture?.documentId === id) this.opacityGesture = null;
+      if (this.textStyleGesture?.documentId === id) {
+        if (this.textStyleGesture.raf) cancelAnimationFrame(this.textStyleGesture.raf);
+        this.textStyleGesture = null;
+      }
       this.unsubscribers.get(id)?.();
       this.unsubscribers.delete(id);
       this.views.get(id)?.dispose();
@@ -359,6 +367,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (!doc || doc.activeLayerId === layerId || !doc.layerById(layerId)) return;
       this.commitLayerOpacity();
       doc.selectLayer(layerId);
+      this.syncTextStyleFromActiveLayer();
     },
 
     toggleVisibility(layerId: LayerId) {
@@ -412,6 +421,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     commitLayerOpacity() {
+      this.commitTextStyleGesture();
       const gesture = this.opacityGesture;
       if (!gesture) return;
       this.opacityGesture = null;
@@ -498,12 +508,14 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (this.transformSession) this.cancelToolSession();
       else if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.undo();
+      this.syncTextStyleFromActiveLayer();
     },
     redo() {
       this.commitLayerOpacity();
       if (this.transformSession) this.cancelToolSession();
       else if (this.toolManager.activeId === 'crop') this.cancelCrop();
       this.activeDocument()?.redo();
+      this.syncTextStyleFromActiveLayer();
     },
 
     activeView(): DocumentView | undefined {
@@ -649,9 +661,7 @@ export const useWorkspaceStore = defineStore('workspace', {
           this.textEditor = session;
         },
         loadTextStyle: (source) => {
-          shell.toolOptions.text.fontFamily = source.fontFamily;
-          shell.toolOptions.text.fontSize = source.fontSizePx;
-          shell.toolOptions.text.align = source.align;
+          Object.assign(shell.toolOptions.text, textToolOptionsFromSource(source));
           shell.setForeground(rgbToHex(source.color));
         },
         textLayerName: (content) => textLayerName(content),
@@ -739,6 +749,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     syncTool() {
+      this.commitTextStyleGesture();
       const shell = useShellStore();
       this.toolManager.setActive(shell.activeToolId, this.makeToolContext());
       if (shell.activeToolId !== this.toolManager.activeId) {
@@ -838,6 +849,28 @@ export const useWorkspaceStore = defineStore('workspace', {
     updateTextDraft(content: string) {
       const ctx = this.makeToolContext();
       if (ctx) this.toolManager.textTool()?.setContent(content, ctx);
+    },
+
+    syncTextStyleFromActiveLayer() {
+      runSyncTextStyleFromActiveLayer(this);
+    },
+    patchTextStyle(patch: Partial<TextToolOptions>, gesture = false) {
+      runPatchTextStyle(this, patch, gesture);
+    },
+    resetCharacterStyle() {
+      runResetCharacterStyle(this);
+    },
+    applyForeground(hex: string) {
+      runApplyForeground(this, hex);
+    },
+    applyCurrentTextStyle(gesture: boolean) {
+      runApplyCurrentTextStyle(this, gesture);
+    },
+    previewTextStyle(doc: Document, layer: Layer, source: TextSource, gesture: boolean) {
+      runPreviewTextStyle(this, doc, layer, source, gesture);
+    },
+    commitTextStyleGesture() {
+      runCommitTextStyleGesture(this);
     },
 
     mergeDown() {

@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16 打磨及 v1.x PDF 打开/扁平导出同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16 打磨、v1.x PDF 打开/扁平导出及 Step 19 字符面板同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -144,6 +144,15 @@ export interface TextSource {
   fontSizePx: number;
   color: RGBA;
   align: 'left' | 'center' | 'right';
+  leadingPx?: number | null;   // null / 缺省 = 自动行距
+  tracking?: number;           // 千分之 em，默认 0
+  scaleX?: number;             // %，默认 100
+  scaleY?: number;
+  fauxBold?: boolean;
+  fauxItalic?: boolean;
+  allCaps?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
 }
 
 export class Layer {
@@ -404,7 +413,7 @@ interface ToolContext {
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
-| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放），编辑结束后用 Canvas 2D `fillText` 按行渲染进图层表面。新建使用 `AddLayerCommand`，再编辑使用 `ReplaceSurfaceCommand`，记录修改前后的像素、位置和文字信息。 |
+| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放，CSS 映射字符面板属性）。提交时 `renderText` 按行排版：字距自研逐字形（不依赖 `letterSpacing`，兼容 Safari 16.4+），支持自动/手动行距、缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
 | 自由变换 | `transform/` 维护变换框，overlay 绘制 8 个手柄。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
 大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。
@@ -463,7 +472,7 @@ type FilterResponse =
 ## 12. UI 外壳（`src/ui/`）
 
 - **主题**：`theme/tokens.css` 定义全部颜色、字号、尺寸 CSS 变量（如 `--ps-panel-bg`、`--ps-pasteboard`、`--ps-highlight`、`--ps-menubar-h`）。组件只引用变量。
-- **布局**：CSS Grid 固定区域——菜单栏 / 选项栏 / 工具栏 / 文档区（标签 + 画布宿主 + 状态栏）/ 右侧面板坞。尺寸参考：菜单栏约 22px、选项栏约 32px、工具栏单列约 36px 宽、标签约 22px、状态栏约 22px、面板坞约 250px。
+- **布局**：CSS Grid 固定区域——菜单栏 / 选项栏 / 工具栏 / 文档区（标签 + 画布宿主 + 状态栏）/ 右侧面板坞。尺寸参考：菜单栏约 22px、选项栏约 32px、工具栏单列约 36px 宽、标签约 22px、状态栏约 22px、面板坞约 250px。文字工具的「字符」面板停靠在图层面板上方，状态在 `ui.characterPanelOpen`；非编辑态调参逻辑在 `src/app/textStyleSession.ts`。
 - **基础控件**自绘：菜单（含子项快捷键右对齐、禁用置灰、悬停展开相邻菜单的 CS5 行为）、按钮、可拖动标签的数值输入（CS5 "scrubby" 手感）、滑杆、下拉框、复选框、单选、对话框框架、进度对话框、确认框。
 - **对话框**：统一的 `Dialog` 组件处理模态、拖动、`Enter`/`Esc`、焦点圈定；具体对话框只写表单。
 - 全局禁用文本选中（`user-select: none`），输入框除外。
@@ -474,7 +483,7 @@ type FilterResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 

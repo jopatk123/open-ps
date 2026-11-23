@@ -1,6 +1,6 @@
 import type { LayerId } from '../../../lib/id';
 import type { Document } from '../../Document';
-import type { TextSource } from '../../Layer';
+import { cloneTextSource, type TextSource } from '../../Layer';
 import { cloneSurface, surfaceByteSize, type Surface } from '../../surface';
 import type { Command, CommandAffects } from '../Command';
 
@@ -48,7 +48,7 @@ export class ReplaceSurfaceCommand implements Command {
     layer.surface = snap.surface;
     layer.x = snap.x;
     layer.y = snap.y;
-    if (snap.text) layer.text = { ...snap.text };
+    if (snap.text) layer.text = cloneTextSource(snap.text);
     else delete layer.text;
   }
 }
@@ -63,7 +63,7 @@ export function snapshotSurface(layer: {
     surface: layer.surface,
     x: layer.x,
     y: layer.y,
-    text: layer.text ? { ...layer.text } : undefined,
+    text: layer.text ? cloneTextSource(layer.text) : undefined,
   };
 }
 
@@ -72,6 +72,6 @@ function cloneSnapshot(snap: SurfaceSnapshot): SurfaceSnapshot {
     surface: cloneSurface(snap.surface),
     x: snap.x,
     y: snap.y,
-    text: snap.text ? { ...snap.text } : undefined,
+    text: snap.text ? cloneTextSource(snap.text) : undefined,
   };
 }

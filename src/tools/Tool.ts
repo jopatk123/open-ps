@@ -30,7 +30,43 @@ export interface ToolOptionsSnapshot {
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
-  text: { fontFamily: string; fontSize: number; align: TextSource['align'] };
+  text: TextToolOptions;
+}
+
+export interface TextToolOptions {
+  fontFamily: string;
+  fontSize: number;
+  align: TextSource['align'];
+  leadingPx: number | null;
+  tracking: number;
+  scaleX: number;
+  scaleY: number;
+  fauxBold: boolean;
+  fauxItalic: boolean;
+  allCaps: boolean;
+  underline: boolean;
+  strikethrough: boolean;
+}
+
+export function defaultTextToolOptions(
+  fontFamily: string,
+  extras: Partial<TextToolOptions> = {},
+): TextToolOptions {
+  return {
+    fontFamily,
+    fontSize: 24,
+    align: 'left',
+    leadingPx: null,
+    tracking: 0,
+    scaleX: 100,
+    scaleY: 100,
+    fauxBold: false,
+    fauxItalic: false,
+    allCaps: false,
+    underline: false,
+    strikethrough: false,
+    ...extras,
+  };
 }
 
 export interface ToolPointerEvent {

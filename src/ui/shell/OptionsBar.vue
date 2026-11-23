@@ -255,20 +255,25 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
     <!-- 文字工具 T -->
     <template v-else-if="tool.id === 'text'">
       <select
-        v-model="o.text.fontFamily"
         class="ps-select font"
         :aria-label="S.options.fontFamily"
         :title="S.options.fontFamily"
+        :value="o.text.fontFamily"
+        @change="
+          workspace.patchTextStyle({ fontFamily: ($event.target as HTMLSelectElement).value })
+        "
       >
         <option v-for="f in S.fonts" :key="f.value" :value="f.value">{{ f.label }}</option>
       </select>
       <NumberField
-        v-model="o.text.fontSize"
+        :model-value="o.text.fontSize"
         :label="S.options.fontSize"
         :min="1"
         :max="1000"
         suffix=" px"
         :width="58"
+        @update:model-value="workspace.patchTextStyle({ fontSize: $event }, true)"
+        @change-end="workspace.commitTextStyleGesture()"
       />
       <span class="ps-sep-v" />
       <span class="group" role="radiogroup">
@@ -280,7 +285,7 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
           :title="a.label"
           :aria-label="a.label"
           :aria-pressed="o.text.align === a.id"
-          @click="o.text.align = a.id"
+          @click="workspace.patchTextStyle({ align: a.id })"
         >
           <Icon :name="a.icon" :size="18" />
         </button>
@@ -294,6 +299,17 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
         :style="{ backgroundColor: shell.foregroundColor }"
         @click="ui.openDialog('colorPicker')"
       />
+      <button
+        type="button"
+        class="ps-icon-btn"
+        :title="S.options.toggleCharacterPanel"
+        :aria-label="S.options.toggleCharacterPanel"
+        :aria-pressed="ui.characterPanelOpen"
+        data-character="toggle"
+        @click="ui.toggleCharacterPanel()"
+      >
+        <Icon name="characterPanel" :size="18" />
+      </button>
       <span class="spacer" />
       <button
         type="button"

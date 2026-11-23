@@ -78,13 +78,15 @@ const onPointerDownCapture = (e: PointerEvent) => {
   if (e.button !== 0 || !workspace.textEditor) return;
   const target = e.target;
   if (!(target instanceof Element)) return;
-  if (target.closest('.canvas-host, .options-bar, [role="dialog"]')) return;
+  if (target.closest('.canvas-host, .options-bar, [role="dialog"], [data-keep-text-session]'))
+    return;
   workspace.commitToolSession();
 };
 
 watch(
   () => shell.activeToolId,
-  () => {
+  (id) => {
+    ui.setCharacterPanelOpen(id === 'text');
     workspace.syncTool();
     workspace.refreshCursor();
   },

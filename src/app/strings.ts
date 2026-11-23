@@ -126,7 +126,26 @@ export const S = {
     alignCenter: '居中对齐文本',
     alignRight: '右对齐文本',
     textColor: '设置文本颜色',
+    toggleCharacterPanel: '切换字符面板',
     freeTransformHint: '拖动边框缩放，框外旋转；Shift 等比/15°，Alt 以中心；Enter 应用，Esc 取消',
+  },
+
+  character: {
+    panelTitle: '字符',
+    reset: '复位字符',
+    close: '关闭字符面板',
+    fontSize: '字号',
+    leading: '行距',
+    leadingAuto: '自动',
+    tracking: '字距',
+    color: '颜色',
+    scaleY: '垂直缩放',
+    scaleX: '水平缩放',
+    fauxBold: '仿粗体',
+    fauxItalic: '仿斜体',
+    allCaps: '全部大写',
+    underline: '下划线',
+    strikethrough: '删除线',
   },
 
   fonts: [
@@ -136,6 +155,12 @@ export const S = {
     { label: '楷体', value: 'KaiTi' },
     { label: '苹方', value: '"PingFang SC"' },
     { label: '思源黑体', value: '"Noto Sans CJK SC"' },
+    { label: 'Arial', value: 'Arial' },
+    { label: 'Georgia', value: 'Georgia' },
+    { label: 'Times New Roman', value: '"Times New Roman"' },
+    { label: 'Courier New', value: '"Courier New"' },
+    { label: 'Impact', value: 'Impact' },
+    { label: 'Verdana', value: 'Verdana' },
   ],
 
   tabs: {

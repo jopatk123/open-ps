@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出已落地，Step 19 文字字符面板已落地。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -31,6 +31,7 @@
 | 16 | 打磨与 Toy 发布 v1.0 | 性能、文案、兼容性、发布 zip（进行中） | M5 v1.0 |
 | 17 | PDF 栅格化打开 | 打开/拖放 PDF → 导入对话框 → 像素文档 | M6 v1.x 格式 |
 | 18 | 导出扁平 PDF | 合成 JPEG 包进单页 PDF | M6 v1.x 格式 |
+| 19 | 文字字符面板 | CS5 风格字符面板 + 排版属性扩展 | M7 v1.x 排版 |
 
 依赖关系：3 → 4 → 5 是主干；6 之后的大部分 Step 只依赖 6（选区）和 8（笔触框架）。Step 7 在 Step 11 之后落地，沿用现有像素补丁和 Worker 构建方式。Step 17–18 只依赖 Step 5 的打开/导出管线，**不阻塞** Step 16 的 v1.0 发布。
 
@@ -213,6 +214,17 @@
 - **范围**：`ExportFormat` 增加 `pdf`；`encodePdf.ts` 单元测试（`%PDF-` 头、内嵌 DCT JPEG、MediaBox = 画布尺寸）；品质滑杆对 PDF 生效；iframe 下载失败时不使用 `<img>` 预览，改为对象 URL +「已保存」。e2e 下载 PDF 并检查文件签名 `%PDF`。
 - **不做**：多页 PDF、无损 PNG-in-PDF、矢量文字、PDF/X、打印标记。
 - **验收**：导出的 PDF 可在系统阅读器打开并看到与 JPEG 导出一致的画面（白底）；品质越低文件越小。
+
+## Step 19 — 文字字符面板（v1.x，已落地）
+
+- **目标**：为文字工具补充类似 Photoshop CS5 的「字符」调整面板，支持行距、字距、水平/垂直缩放、仿粗体/仿斜体、全部大写、下划线/删除线与非编辑态实时调参。
+- **状态**：已落地（本步）。方案见 [CHARACTER_PANEL_PLAN.md](./CHARACTER_PANEL_PLAN.md)。
+- **范围**：
+  1. 数据与渲染：扩展 `TextSource`，升级 `renderText.ts`（自研逐字形 `tracking` 以兼容 Safari 16.4+、自动/手动行距、水平/垂直缩放、仿粗体/仿斜体、全大写、下划线/删除线、动态安全 padding）。
+  2. UI 与入口：文字工具选项栏新增「切换字符面板」开关按钮；右侧 `PanelDock` 顶部增加可显隐的 `CharacterPanel.vue`（复用 `NumberField` scrubby 交互与自绘 SVG 图标），不新增顶级菜单。切到文字工具时自动展开面板。
+  3. 三态联动与历史：编辑态实时同步 `<textarea>` 且点击面板不误提交；非编辑态选中文字图层时实时重渲染并同步新建默认样式，scrubby 连续拖动松手合并为单步 `ReplaceSurfaceCommand`；超 8192 / 6400 万像素上限时提示并回滚。
+- **不做**：基线偏移、字偶间距（Kerning）、消除锯齿模式、小型大写/上下标、竖排文字、局部选字富文本、浮动窗口拖拽系统。
+- **验收**：`lint` / `typecheck` / `test` / `e2e` / `pack` 通过。
 
 ---
 

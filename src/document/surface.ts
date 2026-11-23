@@ -30,14 +30,69 @@ export class SoftwareCanvas {
   }
 }
 
+type SoftwareTransform = {
+  tx: number;
+  ty: number;
+  sx: number;
+  sy: number;
+  fillStyle: string;
+  globalAlpha: number;
+  font: string;
+  textAlign: CanvasTextAlign;
+  textBaseline: CanvasTextBaseline;
+};
+
 export class SoftwareContext {
   fillStyle = 'rgba(0,0,0,0)';
   globalAlpha = 1;
   font = '16px sans-serif';
   textAlign: CanvasTextAlign = 'left';
   textBaseline: CanvasTextBaseline = 'alphabetic';
+  #tx = 0;
+  #ty = 0;
+  #sx = 1;
+  #sy = 1;
+  readonly #stack: SoftwareTransform[] = [];
 
   constructor(private readonly canvas: SoftwareCanvas) {}
+
+  save(): void {
+    this.#stack.push({
+      tx: this.#tx,
+      ty: this.#ty,
+      sx: this.#sx,
+      sy: this.#sy,
+      fillStyle: this.fillStyle,
+      globalAlpha: this.globalAlpha,
+      font: this.font,
+      textAlign: this.textAlign,
+      textBaseline: this.textBaseline,
+    });
+  }
+
+  restore(): void {
+    const next = this.#stack.pop();
+    if (!next) return;
+    this.#tx = next.tx;
+    this.#ty = next.ty;
+    this.#sx = next.sx;
+    this.#sy = next.sy;
+    this.fillStyle = next.fillStyle;
+    this.globalAlpha = next.globalAlpha;
+    this.font = next.font;
+    this.textAlign = next.textAlign;
+    this.textBaseline = next.textBaseline;
+  }
+
+  translate(x: number, y: number): void {
+    this.#tx += x * this.#sx;
+    this.#ty += y * this.#sy;
+  }
+
+  scale(x: number, y: number): void {
+    this.#sx *= x;
+    this.#sy *= y;
+  }
 
   measureText(text: string): TextMetrics {
     const width = [...text].length * softwareGlyphAdvance(this.font);
@@ -45,19 +100,19 @@ export class SoftwareContext {
   }
 
   fillText(text: string, x: number, y: number): void {
-    const size = softwareFontSize(this.font);
-    const advance = softwareGlyphAdvance(this.font);
+    const size = softwareFontSize(this.font) * Math.abs(this.#sy);
+    const advance = softwareGlyphAdvance(this.font) * Math.abs(this.#sx);
     const width = [...text].length * advance;
-    let left = x;
-    if (this.textAlign === 'center') left = x - width / 2;
-    else if (this.textAlign === 'right' || this.textAlign === 'end') left = x - width;
-    let top = y;
+    let left = this.#tx + x * this.#sx;
+    if (this.textAlign === 'center') left -= width / 2;
+    else if (this.textAlign === 'right' || this.textAlign === 'end') left -= width;
+    let top = this.#ty + y * this.#sy;
     if (this.textBaseline === 'alphabetic' || this.textBaseline === 'ideographic') {
-      top = y - size * 0.8;
+      top -= size * 0.8;
     } else if (this.textBaseline === 'middle') {
-      top = y - size / 2;
+      top -= size / 2;
     } else if (this.textBaseline === 'bottom') {
-      top = y - size;
+      top -= size;
     }
     const color = parseCssColor(this.fillStyle);
     const glyphs = [...text];
@@ -76,7 +131,15 @@ export class SoftwareContext {
 
   fillRect(x: number, y: number, w: number, h: number): void {
     const color = parseCssColor(this.fillStyle);
-    blitRect(this.canvas, x, y, w, h, color, 'copy');
+    blitRect(
+      this.canvas,
+      this.#tx + x * this.#sx,
+      this.#ty + y * this.#sy,
+      w * this.#sx,
+      h * this.#sy,
+      color,
+      'copy',
+    );
   }
 
   clearRect(x: number, y: number, w: number, h: number): void {

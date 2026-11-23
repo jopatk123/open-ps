@@ -16,4 +16,16 @@ export type IconName =
   | 'selIntersect'
   | 'alignLeft'
   | 'alignCenter'
-  | 'alignRight';
+  | 'alignRight'
+  | 'characterPanel'
+  | 'resetCharacter'
+  | 'fontSize'
+  | 'leading'
+  | 'tracking'
+  | 'scaleY'
+  | 'scaleX'
+  | 'fauxBold'
+  | 'fauxItalic'
+  | 'allCaps'
+  | 'underline'
+  | 'strikethrough';

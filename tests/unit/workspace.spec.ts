@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useShellStore } from '../../src/app/stores/shell';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
+import { TextTool } from '../../src/tools/text/TextTool';
+import { pointer } from './toolContext';
 import { encodeDocument } from '../../src/export/encode';
 import {
   documentFromImageData,
@@ -510,5 +512,29 @@ describe('workspace store', () => {
     expect(s.activeSummary?.dirty).toBe(true);
     s.undo();
     expect(s.activeSummary?.dirty).toBe(false);
+  });
+
+  it('非编辑态调整文字样式会重渲染并一步撤销，同时更新新建默认', () => {
+    seed(s);
+    s.setHostSize(400, 300, 1);
+    const shell = useShellStore();
+    shell.setTool('text');
+    s.syncTool();
+    const ctx = s.makeToolContext()!;
+    const tool = new TextTool();
+    tool.pointerDown(pointer(40, 40), ctx);
+    tool.setContent('Hi', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const layer = s.activeDocument()!.activeLayer!;
+    expect(layer.text?.fauxBold).toBe(false);
+    s.patchTextStyle({ fauxBold: true, tracking: 200 });
+    expect(layer.text?.fauxBold).toBe(true);
+    expect(layer.text?.tracking).toBe(200);
+    expect(shell.toolOptions.text.fauxBold).toBe(true);
+    expect(s.activeDocument()!.history.undoLabel).toBe('编辑文字');
+    s.undo();
+    expect(layer.text?.fauxBold).toBe(false);
+    expect(layer.text?.tracking ?? 0).toBe(0);
+    expect(shell.toolOptions.text.fauxBold).toBe(false);
   });
 });

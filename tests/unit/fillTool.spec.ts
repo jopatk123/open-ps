@@ -5,6 +5,7 @@ import { Selection } from '../../src/document/Selection';
 import { readPixels, writePixels } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { FillTool } from '../../src/tools/fill/FillTool';
+import { defaultTextToolOptions } from '../../src/tools/Tool';
 import { pointer, toolContext } from './toolContext';
 
 function px(d: ReturnType<typeof createDocument>, x: number, y: number) {
@@ -89,7 +90,7 @@ describe('填充工具', () => {
         eyedropper: { sampleSize: 'point', sample: 'current' },
         clone: { size: 1, hardness: 100, opacity: 100, aligned: true },
         fill: { tolerance: 32, contiguous: true, opacity: 50 },
-        text: { fontFamily: 'sans-serif', fontSize: 16, align: 'left' },
+        text: defaultTextToolOptions('sans-serif', { fontSize: 16 }),
       },
     });
     tool.pointerDown(pointer(0.1, 0.1), ctx);

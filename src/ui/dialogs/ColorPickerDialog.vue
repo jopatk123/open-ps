@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useShellStore } from '../../app/stores/shell';
+import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import {
   hexToRgb,
@@ -19,6 +20,7 @@ const emit = defineEmits<{ close: [] }>();
 const T = S.dialogs.colorPicker;
 
 const shell = useShellStore();
+const workspace = useWorkspaceStore();
 const currentColor = shell.foregroundColor;
 const rgb = ref<RGB>(hexToRgb(currentColor));
 const hsb = ref<HSB>(rgbToHsb(rgb.value));
@@ -108,7 +110,7 @@ function onChannelChange(e: Event, ...[group, key]: ['hsb', keyof HSB] | ['rgb',
 function onOk() {
   const parsed = normalizeHex(hexText.value);
   if (!parsed) return;
-  shell.setForeground(parsed);
+  workspace.applyForeground(parsed);
   emit('close');
 }
 </script>

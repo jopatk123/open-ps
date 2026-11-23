@@ -1,6 +1,6 @@
 import type { Rect } from '../../../lib/geometry';
 import type { LayerId } from '../../../lib/id';
-import type { TextSource } from '../../Layer';
+import { cloneTextSource, type TextSource } from '../../Layer';
 import type { Document } from '../../Document';
 import { writePixels, type PixelBlock } from '../../surface';
 import type { Command, CommandAffects } from '../Command';
@@ -47,6 +47,6 @@ export class PixelPatchCommand implements Command {
     writePixels(layer.surface, block, x - layer.x, y - layer.y);
     if (!this.#text) return;
     if (applying) delete layer.text;
-    else layer.text = { ...this.#text };
+    else layer.text = cloneTextSource(this.#text);
   }
 }

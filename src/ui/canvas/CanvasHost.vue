@@ -305,11 +305,16 @@ watch(editorEl, (el) => {
       :style="{
         left: `${editor.left}px`,
         top: `${editor.top}px`,
-        transform: `translateX(${editorOffset[editor.align]}) scale(${editor.zoom})`,
+        transform: `translateX(${editorOffset[editor.align]}) scale(${editor.zoom * editor.scaleX}, ${editor.zoom * editor.scaleY})`,
         transformOrigin: `${editor.align} top`,
         fontFamily: editor.fontFamily,
         fontSize: `${editor.fontSize}px`,
         lineHeight: `${editor.lineHeight}px`,
+        letterSpacing: `${editor.letterSpacing}px`,
+        fontWeight: editor.fontWeight,
+        fontStyle: editor.fontStyle,
+        textTransform: editor.textTransform,
+        textDecoration: editor.textDecoration,
         color: editor.color,
         textAlign: editor.align,
       }"
@@ -377,6 +382,9 @@ watch(editorEl, (el) => {
   background: transparent;
   color: inherit;
   font: inherit;
+  letter-spacing: inherit;
+  text-decoration: inherit;
+  text-transform: inherit;
   text-align: inherit;
   caret-color: currentColor;
   white-space: pre;

@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { useUiStore } from '../../app/stores/ui';
+import CharacterPanel from '../panels/CharacterPanel.vue';
 import LayersPanel from '../panels/LayersPanel.vue';
+
+const ui = useUiStore();
 </script>
 
 <template>
   <aside class="panel-dock">
     <div class="dock-header" aria-hidden="true"><span /><span /></div>
+    <CharacterPanel v-if="ui.characterPanelOpen" />
     <LayersPanel />
   </aside>
 </template>

@@ -170,5 +170,62 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
     <template v-else-if="name === 'alignRight'">
       <path d="M3 5h14M8 8.5h9M3 12h14M8 15.5h9" />
     </template>
+
+    <template v-else-if="name === 'characterPanel'">
+      <path
+        d="M6 3.5h8v2.2H12l-.5-1H10.6v10.2l1.4.5v.8H8v-.8l1.4-.5V4.7H8.5l-.5 1H6z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <path d="M3.5 16.5h13" />
+    </template>
+    <template v-else-if="name === 'resetCharacter'">
+      <path d="M5 9.5A5 5 0 1 1 5.6 13" />
+      <path d="M5 6.5v3.2h3.2" />
+    </template>
+    <template v-else-if="name === 'fontSize'">
+      <path
+        d="M4 15.5V6h2.2v1.4H4.8v6.7H6.2v1.4H4zM8 15.5L12.2 4h1.6L18 15.5h-1.8l-.9-2.6h-4.6l-.9 2.6H8zm3.3-4h3.4L13 7.2 11.3 11.5z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </template>
+    <template v-else-if="name === 'leading'">
+      <path d="M4 4.5h12M4 15.5h12M7 7.5l3 3 3-3M7 12.5l3-3 3 3" />
+    </template>
+    <template v-else-if="name === 'tracking'">
+      <path d="M3.5 5v10M16.5 5v10M7 8h6M7 12h6" />
+    </template>
+    <template v-else-if="name === 'scaleY'">
+      <path d="M10 3.5v13M7 6l3-2.5 3 2.5M7 14l3 2.5 3-2.5" />
+    </template>
+    <template v-else-if="name === 'scaleX'">
+      <path d="M3.5 10h13M6 7l-2.5 3 2.5 3M14 7l2.5 3-2.5 3" />
+    </template>
+    <template v-else-if="name === 'fauxBold'">
+      <path
+        d="M6 4h5.2a3.2 3.2 0 0 1 0 6.4H6zM6 10.4h6A3.4 3.4 0 0 1 12 17H6z"
+        stroke-width="1.6"
+      />
+    </template>
+    <template v-else-if="name === 'fauxItalic'">
+      <path d="M8.5 16.5h7M4.5 3.5h7M11.8 3.5L8.2 16.5" stroke-width="1.6" />
+    </template>
+    <template v-else-if="name === 'allCaps'">
+      <path
+        d="M3 15.5L6.8 5h1.4L12 15.5h-1.6l-.8-2.4H5.4l-.8 2.4H3zM6 11.6h3.2L7.5 7.4 6 11.6zM13 15.5L15.6 7h1.1L19 15.5h-1.3l-.6-2H14.9l-.6 2H13zM15.4 12.2h2.2L16.5 8.8 15.4 12.2z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </template>
+    <template v-else-if="name === 'underline'">
+      <path d="M6 4.5v7.2a4 4 0 0 0 8 0V4.5" stroke-width="1.6" />
+      <path d="M4.5 16.5h11" stroke-width="1.6" />
+    </template>
+    <template v-else-if="name === 'strikethrough'">
+      <path d="M6 6.2c1.6-1.4 7.8-1.6 8 .8-.2 1.6-3.4 2-5.8 2.4" />
+      <path d="M4 10.5h12" stroke-width="1.6" />
+      <path d="M6.4 11.6c2.4.6 8.2.4 7.6 3.2-.6 2.2-6.4 2-8.2.6" />
+    </template>
   </svg>
 </template>
