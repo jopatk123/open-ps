@@ -103,7 +103,7 @@ const toggles = [
             class="auto"
             :aria-pressed="t.leadingPx == null"
             :title="C.leadingAuto"
-            @click="patch('leadingPx', null)"
+            @click="patch('leadingPx', t.leadingPx == null ? Math.min(2000, leadingValue) : null)"
           >
             {{ C.leadingAuto }}
           </button>
@@ -125,7 +125,7 @@ const toggles = [
           :aria-label="C.color"
           :style="{ backgroundColor: shell.foregroundColor }"
           data-character="color"
-          @click="ui.openDialog('colorPicker')"
+          @click="ui.openDialog('textColorPicker')"
         />
         <NumberField
           :model-value="t.scaleY"

@@ -41,6 +41,7 @@ function set(v: number) {
 }
 
 function commit() {
+  if (text.value === format(props.modelValue)) return;
   const n = parseFloat(text.value);
   if (Number.isFinite(n)) set(n);
   else text.value = format(props.modelValue);

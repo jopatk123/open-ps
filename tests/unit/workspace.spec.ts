@@ -537,4 +537,64 @@ describe('workspace store', () => {
     expect(layer.text?.tracking ?? 0).toBe(0);
     expect(shell.toolOptions.text.fauxBold).toBe(false);
   });
+
+  it('切换文档和删除图层后回显新选中文字图层的样式', () => {
+    const shell = useShellStore();
+    shell.setTool('text');
+    s.syncTool();
+    const tool = new TextTool();
+    function addText(content: string, x: number, fontSize: number) {
+      s.patchTextStyle({ fontSize });
+      const ctx = s.makeToolContext()!;
+      tool.pointerDown(pointer(x, 40), ctx);
+      tool.setContent(content, ctx);
+      expect(tool.commit(ctx)).toBe(true);
+    }
+
+    seed(s);
+    addText('第一层', 40, 30);
+    s.selectLayer(s.activeDocument()!.layers[0]!.id);
+    addText('第二层', 500, 45);
+    const first = s.activeDocument()!;
+    seed(s);
+    addText('第二份文档', 40, 64);
+    const second = s.activeDocument()!;
+    s.activateTab(first.id);
+    expect(shell.toolOptions.text.fontSize).toBe(45);
+    // 新文字插在背景上方，删除原先位于其上方的文字层后会选中它。
+    s.selectLayer(first.layers[2]!.id);
+    s.deleteLayer(first.activeLayerId);
+    expect(first.activeLayer?.text?.content).toBe('第二层');
+    expect(shell.toolOptions.text.fontSize).toBe(45);
+    s.patchTextStyle({ underline: true });
+    expect(first.activeLayer?.text?.fontSizePx).toBe(45);
+    s.activateTab(second.id);
+    expect(shell.toolOptions.text.fontSize).toBe(64);
+    expect(shell.toolOptions.text.underline).toBe(false);
+  });
+
+  it('超限文字样式在松手前同步提交时回滚，之后仍可再次调整', () => {
+    seed(s);
+    useShellStore().setTool('text');
+    s.syncTool();
+    const ctx = s.makeToolContext()!;
+    const tool = new TextTool();
+    tool.pointerDown(pointer(40, 40), ctx);
+    tool.setContent('A', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const doc = s.activeDocument()!;
+    const layer = doc.activeLayer!;
+    const original = layer.surface;
+    const revision = doc.history.revision;
+    s.patchTextStyle({ fontSize: 1000, scaleY: 1000 }, true);
+    s.commitTextStyleGesture();
+    expect(useUiStore().toast).toBeTruthy();
+    expect(doc.history.revision).toBe(revision);
+    expect(layer.surface).toBe(original);
+    expect(useShellStore().toolOptions.text).toMatchObject({ fontSize: 24, scaleY: 100 });
+    s.patchTextStyle({ tracking: 200 }, true);
+    s.commitTextStyleGesture();
+    expect(layer.text?.tracking).toBe(200);
+    expect(doc.history.revision).toBe(revision + 1);
+  });
 });

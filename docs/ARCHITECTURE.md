@@ -413,7 +413,7 @@ interface ToolContext {
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
-| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放，CSS 映射字符面板属性）。提交时 `renderText` 按行排版：字距自研逐字形（不依赖 `letterSpacing`，兼容 Safari 16.4+），支持自动/手动行距、缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
+| 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放，CSS 映射字符面板属性）。提交时 `renderText` 按行排版：非零字距按字素簇测量和绘制，按所有字素的水平范围确定行宽（兼容 Safari 16.4+）。行距控制相邻行顶边间距，画布高度额外容纳末行文字和装饰线。支持水平/垂直缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
 | 自由变换 | `transform/` 维护变换框，overlay 绘制 8 个手柄。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
 大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。

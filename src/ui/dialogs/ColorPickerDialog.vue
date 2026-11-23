@@ -16,12 +16,15 @@ import {
 import { clamp } from '../../lib/geometry';
 import Dialog from './Dialog.vue';
 
+const props = defineProps<{ forText?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const T = S.dialogs.colorPicker;
 
 const shell = useShellStore();
 const workspace = useWorkspaceStore();
-const currentColor = shell.foregroundColor;
+const text =
+  props.forText && !workspace.textEditor && workspace.activeDocument()?.activeLayer?.text;
+const currentColor = text ? rgbToHex(text.color) : shell.foregroundColor;
 const rgb = ref<RGB>(hexToRgb(currentColor));
 const hsb = ref<HSB>(rgbToHsb(rgb.value));
 const hexText = ref(currentColor.slice(1));
@@ -110,7 +113,8 @@ function onChannelChange(e: Event, ...[group, key]: ['hsb', keyof HSB] | ['rgb',
 function onOk() {
   const parsed = normalizeHex(hexText.value);
   if (!parsed) return;
-  workspace.applyForeground(parsed);
+  if (props.forText) workspace.applyTextColor(parsed);
+  else shell.setForeground(parsed);
   emit('close');
 }
 </script>

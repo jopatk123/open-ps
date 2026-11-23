@@ -20,7 +20,12 @@ const ui = useUiStore();
     <NewDialog v-if="ui.dialog === 'new'" @close="ui.closeDialog()" />
     <OpenDialog v-else-if="ui.dialog === 'open'" @close="ui.closeDialog()" />
     <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
-    <ColorPickerDialog v-else-if="ui.dialog === 'colorPicker'" @close="ui.closeDialog()" />
+    <ColorPickerDialog
+      v-else-if="ui.dialog === 'colorPicker' || ui.dialog === 'textColorPicker'"
+      :key="ui.dialog"
+      :for-text="ui.dialog === 'textColorPicker'"
+      @close="ui.closeDialog()"
+    />
     <ModifySelectionDialog v-else-if="ui.dialog === 'modifySelection'" @close="ui.closeDialog()" />
     <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
     <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />

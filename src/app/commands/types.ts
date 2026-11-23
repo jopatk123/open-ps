@@ -16,6 +16,7 @@ export type DialogId =
   | 'open'
   | 'export'
   | 'colorPicker'
+  | 'textColorPicker'
   | 'modifySelection'
   | 'canvasSize'
   | 'imageSize'

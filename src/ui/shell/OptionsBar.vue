@@ -297,7 +297,7 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
         :title="S.options.textColor"
         :aria-label="S.options.textColor"
         :style="{ backgroundColor: shell.foregroundColor }"
-        @click="ui.openDialog('colorPicker')"
+        @click="ui.openDialog('textColorPicker')"
       />
       <button
         type="button"

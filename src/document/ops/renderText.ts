@@ -4,8 +4,6 @@ import type { TextSource } from '../Layer';
 import { createSurface, get2d, type Surface, type Surface2D } from '../surface';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 
-export const TEXT_PAD = 2;
-
 export interface ResolvedTextStyle {
   fontFamily: string;
   fontSizePx: number;
@@ -27,6 +25,7 @@ export interface TextLineLayout {
   x: number;
   y: number;
   width: number;
+  glyphs: { text: string; x: number }[] | null;
 }
 
 export interface TextLayout {
@@ -40,10 +39,6 @@ export interface TextLayout {
 
 export function autoLeadingPx(fontSizePx: number, scaleY = 100): number {
   return Math.max(1, Math.ceil(fontSizePx * (scaleY / 100) * 1.2));
-}
-
-export function textLineHeight(fontSize: number): number {
-  return autoLeadingPx(fontSize, 100);
 }
 
 export function textSourcesEqual(a: TextSource, b: TextSource): boolean {
@@ -124,31 +119,48 @@ function measureDisplayLine(
   line: string,
   style: ResolvedTextStyle,
   measure: (text: string) => number,
-): number {
-  if (!line) return 0;
-  const trackingPx = (style.tracking / 1000) * style.fontSizePx;
-  if (style.tracking === 0) return measure(line);
-  const glyphs = splitGraphemes(line);
-  let width = 0;
-  for (let i = 0; i < glyphs.length; i++) {
-    width += measure(glyphs[i] ?? '');
-    if (i < glyphs.length - 1) width += trackingPx;
+): Pick<TextLineLayout, 'text' | 'width' | 'glyphs'> {
+  const sx = style.scaleX / 100;
+  if (style.tracking === 0 || !line) {
+    return { text: line, width: line ? measure(line) * sx : 0, glyphs: null };
   }
-  return width;
+  const trackingPx = (style.tracking / 1000) * style.fontSizePx;
+  let x = 0;
+  let left = 0;
+  let right = 0;
+  const glyphs = splitGraphemes(line).map((text) => {
+    const glyph = { text, x };
+    const end = x + measure(text);
+    left = Math.min(left, x);
+    right = Math.max(right, end);
+    x = end + trackingPx;
+    return glyph;
+  });
+  for (const glyph of glyphs) glyph.x -= left;
+  return { text: line, width: (right - left) * sx, glyphs };
+}
+
+function decorationThickness(size: number): number {
+  return Math.max(1, Math.round(size * 0.06));
 }
 
 export function layoutText(source: TextSource, measure: (line: string) => number): TextLayout {
   const style = resolveTextStyle(source);
   const content = displayTextContent(source.content, style.allCaps);
   const lines = content.split('\n');
-  const sx = style.scaleX / 100;
   const lineHeight = effectiveLeading(style);
   const { padX, padY } = computeTextPadding(style);
-  const height = lines.length * lineHeight + padY * 2;
+  const size = style.fontSizePx * (style.scaleY / 100);
+  const lastLineHeight = Math.max(
+    lineHeight,
+    size,
+    style.underline ? size * 0.92 + decorationThickness(size) : 0,
+  );
+  const height = Math.ceil((lines.length - 1) * lineHeight + lastLineHeight) + padY * 2;
   assertLayerSurfaceSize(1, height);
-  const widths = lines.map((line) => measureDisplayLine(line, style, measure) * sx);
-  const inner = widths.reduce((max, width) => Math.max(max, width), 1);
-  const width = Math.ceil(inner) + padX * 2;
+  const measured = lines.map((line) => measureDisplayLine(line, style, measure));
+  const inner = Math.ceil(measured.reduce((max, line) => Math.max(max, line.width), 1));
+  const width = inner + padX * 2;
   assertLayerSurfaceSize(width, height);
   return {
     width,
@@ -156,12 +168,11 @@ export function layoutText(source: TextSource, measure: (line: string) => number
     lineHeight,
     padX,
     padY,
-    lines: lines.map((text, i) => {
-      const w = widths[i] ?? 0;
+    lines: measured.map((line, i) => {
       let x = padX;
-      if (style.align === 'center') x = padX + (inner - w) / 2;
-      if (style.align === 'right') x = padX + inner - w;
-      return { text, x, y: padY + i * lineHeight, width: w };
+      if (style.align === 'center') x += Math.floor(inner / 2) - line.width / 2;
+      if (style.align === 'right') x += inner - line.width;
+      return { ...line, x, y: padY + i * lineHeight };
     }),
   };
 }
@@ -174,7 +185,7 @@ export function textSurfaceOrigin(
 ): Point {
   const inner = layout.width - layout.padX * 2;
   let x = Math.round(anchor.x) - layout.padX;
-  if (align === 'center') x = Math.round(anchor.x - inner / 2) - layout.padX;
+  if (align === 'center') x -= Math.floor(inner / 2);
   if (align === 'right') x = Math.round(anchor.x - inner) - layout.padX;
   return { x, y: Math.round(anchor.y) - layout.padY };
 }
@@ -190,7 +201,7 @@ export function textEditAnchor(layer: {
   const { padX, padY } = computeTextPadding(style);
   const inner = Math.max(1, layer.surface.width - padX * 2);
   const y = layer.y + padY;
-  if (style.align === 'center') return { x: layer.x + padX + inner / 2, y };
+  if (style.align === 'center') return { x: layer.x + padX + Math.floor(inner / 2), y };
   if (style.align === 'right') return { x: layer.x + padX + inner, y };
   return { x: layer.x + padX, y };
 }
@@ -205,28 +216,16 @@ export function applyTextFont(
   ctx.textBaseline = 'top';
 }
 
-function drawLineText(
-  ctx: Surface2D,
-  line: TextLineLayout,
-  style: ResolvedTextStyle,
-  measure: (text: string) => number,
-): void {
+function drawLineText(ctx: Surface2D, line: TextLineLayout, style: ResolvedTextStyle): void {
   const sx = style.scaleX / 100;
   const sy = style.scaleY / 100;
-  const trackingPx = (style.tracking / 1000) * style.fontSizePx;
   ctx.save();
   ctx.translate(line.x, line.y);
   ctx.scale(sx, sy);
-  if (style.tracking === 0 || !line.text) {
-    if (line.text) ctx.fillText(line.text, 0, 0);
+  if (line.glyphs) {
+    for (const glyph of line.glyphs) ctx.fillText(glyph.text, glyph.x, 0);
   } else {
-    let x = 0;
-    const glyphs = splitGraphemes(line.text);
-    for (let i = 0; i < glyphs.length; i++) {
-      const g = glyphs[i] ?? '';
-      ctx.fillText(g, x, 0);
-      x += measure(g) + (i < glyphs.length - 1 ? trackingPx : 0);
-    }
+    ctx.fillText(line.text, 0, 0);
   }
   ctx.restore();
 }
@@ -235,7 +234,7 @@ function drawDecorations(ctx: Surface2D, line: TextLineLayout, style: ResolvedTe
   if (!line.text || (!style.underline && !style.strikethrough)) return;
   const sy = style.scaleY / 100;
   const size = style.fontSizePx * sy;
-  const thickness = Math.max(1, Math.round(size * 0.06));
+  const thickness = decorationThickness(size);
   const width = Math.max(1, line.width);
   if (style.underline) ctx.fillRect(line.x, line.y + size * 0.92, width, thickness);
   if (style.strikethrough) ctx.fillRect(line.x, line.y + size * 0.48, width, thickness);
@@ -254,7 +253,7 @@ export function renderText(source: TextSource): { surface: Surface; layout: Text
   ctx.fillStyle = rgbaToCss(source.color);
   for (const line of layout.lines) {
     if (line.text.length === 0) continue;
-    drawLineText(ctx, line, style, measure);
+    drawLineText(ctx, line, style);
     drawDecorations(ctx, line, style);
   }
   return { surface, layout };

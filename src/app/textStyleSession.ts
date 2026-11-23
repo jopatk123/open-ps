@@ -22,7 +22,7 @@ import type { TextEditorSession, TextToolOptions } from '../tools/Tool';
 import { defaultTextToolOptions } from '../tools/Tool';
 import type { Viewport } from '../canvas/Viewport';
 
-export { autoLeadingPx, resolveTextStyle };
+export { autoLeadingPx };
 
 export function textToolOptionsFromSource(source: TextSource): TextToolOptions {
   const style = resolveTextStyle(source);
@@ -92,7 +92,8 @@ export function tryApplyTextSource(
   layer: Layer,
   source: TextSource,
   anchor: Point,
-): { ok: true; dirty: ReturnType<typeof layerRect> } | { ok: false; error: LayerSurfaceSizeError } {
+): { ok: true } | { ok: false; error: LayerSurfaceSizeError } {
+  if (layer.text && textSourcesEqual(layer.text, source)) return { ok: true };
   const beforeRect = layerRect(layer);
   try {
     applyTextSourceToLayer(layer, source, anchor);
@@ -103,7 +104,7 @@ export function tryApplyTextSource(
   const dirty = unionRect(beforeRect, layerRect(layer));
   doc.notifyPixels(layer.id, dirty);
   doc.notifyStructure();
-  return { ok: true, dirty };
+  return { ok: true };
 }
 
 export function restoreTextSnapshot(doc: Document, layer: Layer, snap: SurfaceSnapshot): void {
@@ -137,7 +138,7 @@ export function commitTextStyleHistory(
 ): void {
   const beforeText = gesture.before.text;
   if (layer.text && beforeText && textSourcesEqual(layer.text, beforeText)) {
-    restoreTextSnapshot(doc, layer, gesture.before);
+    if (layer.surface !== gesture.before.surface) restoreTextSnapshot(doc, layer, gesture.before);
     return;
   }
   doc.commit(
@@ -159,6 +160,7 @@ export interface TextEditorCss {
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
+  lineInset: number;
   letterSpacing: number;
   fontWeight: string;
   fontStyle: string;
@@ -178,6 +180,7 @@ export function buildTextEditorCss(
   const screen = viewport.toScreen(session.anchor);
   const sy = options.scaleY / 100;
   const leading = options.leadingPx ?? autoLeadingPx(options.fontSize, options.scaleY);
+  const lineHeight = leading / sy;
   const deco = [options.underline ? 'underline' : '', options.strikethrough ? 'line-through' : '']
     .filter(Boolean)
     .join(' ');
@@ -189,7 +192,8 @@ export function buildTextEditorCss(
     align: options.align,
     fontFamily: options.fontFamily,
     fontSize: options.fontSize,
-    lineHeight: leading / sy,
+    lineHeight,
+    lineInset: Math.max(0, (options.fontSize - lineHeight) / 2),
     letterSpacing: (options.tracking / 1000) * options.fontSize,
     fontWeight: options.fauxBold ? '700' : '400',
     fontStyle: options.fauxItalic ? 'italic' : 'normal',
@@ -199,38 +203,4 @@ export function buildTextEditorCss(
     scaleY: sy,
     color,
   };
-}
-
-export function revertFailedTextStyle(
-  doc: Document,
-  layer: Layer,
-  gesture: TextStyleGesture,
-  pending: TextSource,
-): TextToolOptions | undefined {
-  restoreTextSnapshot(doc, layer, gesture.before);
-  const source = gesture.before.text ?? pending;
-  return gesture.before.text ? textToolOptionsFromSource(source) : undefined;
-}
-
-export function commitOpenTextStyleGesture(
-  gesture: TextStyleGesture,
-  documents: Map<DocumentId, Document>,
-  label: string,
-): { gesture: null; toast?: { width: number; height: number } } {
-  if (gesture.raf) {
-    cancelAnimationFrame(gesture.raf);
-    gesture.raf = 0;
-  }
-  const doc = documents.get(gesture.documentId);
-  const layer = doc?.layerById(gesture.layerId);
-  if (gesture.pending && doc && layer) {
-    const result = tryApplyTextSource(doc, layer, gesture.pending, gesture.anchor);
-    gesture.pending = null;
-    if (!result.ok) {
-      restoreTextSnapshot(doc, layer, gesture.before);
-      return { gesture: null, toast: { width: result.error.width, height: result.error.height } };
-    }
-  }
-  if (doc && layer) commitTextStyleHistory(doc, layer, gesture, label);
-  return { gesture: null };
 }

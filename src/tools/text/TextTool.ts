@@ -94,11 +94,7 @@ export class TextTool implements Tool {
     const layer = session.kind === 'edit' ? ctx.doc.layerById(session.layerId) : undefined;
     if (session.kind === 'edit') {
       const before = session.before;
-      const sameColor =
-        source.color.r === before.color.r &&
-        source.color.g === before.color.g &&
-        source.color.b === before.color.b;
-      if (sameColor) source.color.a = before.color.a;
+      source.color.a = before.color.a;
       if (!layer || textSourcesEqual(source, before)) {
         this.cancel(ctx);
         return false;
@@ -156,6 +152,10 @@ export class TextTool implements Tool {
 
   cancel(ctx: ToolContext): void {
     if (!this.#session) return;
+    if (this.#session.kind === 'edit') {
+      const source = ctx.doc.layerById(this.#session.layerId)?.text;
+      if (source) ctx.loadTextStyle(source);
+    }
     this.#clear(ctx);
     ctx.requestRender();
   }

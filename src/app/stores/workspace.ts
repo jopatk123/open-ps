@@ -12,11 +12,9 @@ import { imageSizeCommand, type ImageSizeOpts } from '../../document/ops/imageSi
 import { mergeDownCommand, mergeVisibleCommand } from '../../document/ops/merge';
 import { rasterizeCommand } from '../../document/ops/rasterize';
 import {
-  applyCurrentTextStyle as runApplyCurrentTextStyle,
-  applyForeground as runApplyForeground,
+  applyTextColor as runApplyTextColor,
   commitTextStyleGesture as runCommitTextStyleGesture,
   patchTextStyle as runPatchTextStyle,
-  previewTextStyle as runPreviewTextStyle,
   resetCharacterStyle as runResetCharacterStyle,
   syncTextStyleFromActiveLayer as runSyncTextStyleFromActiveLayer,
 } from '../textStyleActions';
@@ -33,7 +31,7 @@ import {
   SetLayerPropsCommand,
   snapshotLayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
-import { Layer, type TextSource } from '../../document/Layer';
+import { Layer } from '../../document/Layer';
 import { isEmbeddedFrame, triggerDownload } from '../../export/download';
 import { encodeDocument } from '../../export/encode';
 import { exportFileName, type ExportFormat } from '../../export/formats';
@@ -195,13 +193,16 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.commitLayerOpacity();
       this.cancelCanvasPointer();
       this.activeDocumentId = id;
+      this.syncTextStyleFromActiveLayer();
       this.activeView()?.setHostSize(this.hostCssWidth, this.hostCssHeight, this.hostDpr);
       this.bumpView();
       this.refreshCursor();
     },
 
     requestCloseTab(id: DocumentId) {
-      if (this.opacityGesture?.documentId === id) this.commitLayerOpacity();
+      if (this.opacityGesture?.documentId === id || this.textStyleGesture?.documentId === id) {
+        this.commitLayerOpacity();
+      }
       const doc = this.documents.get(id);
       if (!doc) return;
       if (!doc.dirty) {
@@ -299,6 +300,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     exportRevision(id: DocumentId): number | undefined {
+      if (this.textStyleGesture?.documentId === id) this.commitTextStyleGesture();
       return this.documents.get(id)?.history.contentRevision;
     },
 
@@ -308,6 +310,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     ): Promise<EncodedExport> {
       const doc = this.documents.get(id);
       if (!doc) throw new Error('no-document');
+      if (this.textStyleGesture?.documentId === id) this.commitTextStyleGesture();
       const revision = doc.history.contentRevision;
       const blob = await encodeDocument(doc, opts);
       return { documentId: id, revision, format: opts.format, blob };
@@ -341,7 +344,14 @@ export const useWorkspaceStore = defineStore('workspace', {
         this.replaceSummary(doc.id);
         this.viewEpoch += 1;
       };
-      const off1 = doc.events.on('structure', refresh);
+      let activeLayerId = doc.activeLayerId;
+      const off1 = doc.events.on('structure', () => {
+        if (doc.activeLayerId !== activeLayerId) {
+          activeLayerId = doc.activeLayerId;
+          if (this.activeDocumentId === doc.id) this.syncTextStyleFromActiveLayer();
+        }
+        refresh();
+      });
       const off2 = doc.events.on('history', refresh);
       const off3 = doc.events.on('pixels', refresh);
       const off4 = doc.events.on('selection', refresh);
@@ -367,7 +377,6 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (!doc || doc.activeLayerId === layerId || !doc.layerById(layerId)) return;
       this.commitLayerOpacity();
       doc.selectLayer(layerId);
-      this.syncTextStyleFromActiveLayer();
     },
 
     toggleVisibility(layerId: LayerId) {
@@ -713,6 +722,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       },
     ): boolean {
       this.syncTool();
+      if (phase === 'down') this.commitTextStyleGesture();
       const ctx = this.makeToolContext();
       if (!ctx) return false;
       const e: ToolPointerEvent = {
@@ -749,8 +759,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     syncTool() {
-      this.commitTextStyleGesture();
       const shell = useShellStore();
+      if (shell.activeToolId !== this.toolManager.activeId) this.commitTextStyleGesture();
       this.toolManager.setActive(shell.activeToolId, this.makeToolContext());
       if (shell.activeToolId !== this.toolManager.activeId) {
         shell.setTool(this.toolManager.activeId);
@@ -860,14 +870,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     resetCharacterStyle() {
       runResetCharacterStyle(this);
     },
-    applyForeground(hex: string) {
-      runApplyForeground(this, hex);
-    },
-    applyCurrentTextStyle(gesture: boolean) {
-      runApplyCurrentTextStyle(this, gesture);
-    },
-    previewTextStyle(doc: Document, layer: Layer, source: TextSource, gesture: boolean) {
-      runPreviewTextStyle(this, doc, layer, source, gesture);
+    applyTextColor(hex: string) {
+      runApplyTextColor(this, hex);
     },
     commitTextStyleGesture() {
       runCommitTextStyleGesture(this);

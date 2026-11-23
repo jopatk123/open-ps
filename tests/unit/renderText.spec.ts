@@ -57,6 +57,40 @@ describe('文字排版与栅格化', () => {
     expect(scaled.lineHeight).toBe(auto.lineHeight * 2);
   });
 
+  it('行距小于字高时仍保留末行的文字和下划线', () => {
+    const { surface, layout } = renderText({
+      ...base,
+      content: 'A\nB',
+      fontSizePx: 24,
+      leadingPx: 2,
+      scaleY: 200,
+      underline: true,
+    });
+    expect(layout.lines.map((line) => line.y)).toEqual([layout.padY, layout.padY + 2]);
+    const underlineY = Math.ceil(layout.padY + 2 + 48 * 0.92);
+    expect(
+      readPixels(surface, { x: layout.padX + 2, y: underlineY, width: 1, height: 1 }).data[3],
+    ).toBeGreaterThan(0);
+  });
+
+  it('字距为 -1000 时为反向排列的字素保留空间', () => {
+    const { surface, layout } = renderText({
+      ...base,
+      content: 'abcd',
+      align: 'left',
+      fontSizePx: 20,
+      tracking: -1000,
+    });
+    const line = layout.lines[0]!;
+    expect(line.width).toBeGreaterThan(20);
+    expect(line.glyphs?.map((glyph) => glyph.x)).toEqual([24, 16, 8, 0]);
+    for (const x of [line.x + 2, line.x + 26]) {
+      expect(
+        readPixels(surface, { x, y: line.y + 5, width: 1, height: 1 }).data[3],
+      ).toBeGreaterThan(0);
+    }
+  });
+
   it('水平缩放放大表面宽度；全大写只影响排版', () => {
     const raw = layoutText({ ...base, content: 'ab', align: 'left' }, (line) => line.length * 10);
     const wide = layoutText(
@@ -80,6 +114,17 @@ describe('文字排版与栅格化', () => {
     const anchor = textEditAnchor(layer);
     const origin = textSurfaceOrigin(anchor, layout, 'left');
     expect(origin).toEqual({ x: 10, y: 20 });
+  });
+
+  it('居中文字的宽度奇偶变化时水平锚点保持不动', () => {
+    const anchor = { x: 50, y: 30 };
+    for (const width of [11, 12, 11]) {
+      const layout = layoutText(base, () => width);
+      const origin = textSurfaceOrigin(anchor, layout, 'center');
+      expect(textEditAnchor({ ...origin, surface: layout, text: base })).toEqual(anchor);
+      const line = layout.lines[0]!;
+      expect(origin.x + line.x + line.width / 2).toBe(anchor.x);
+    }
   });
 
   it('把文字画进表面', () => {

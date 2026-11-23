@@ -310,6 +310,7 @@ watch(editorEl, (el) => {
         fontFamily: editor.fontFamily,
         fontSize: `${editor.fontSize}px`,
         lineHeight: `${editor.lineHeight}px`,
+        '--text-line-inset': `${editor.lineInset}px`,
         letterSpacing: `${editor.letterSpacing}px`,
         fontWeight: editor.fontWeight,
         fontStyle: editor.fontStyle,
@@ -366,6 +367,8 @@ watch(editorEl, (el) => {
 }
 
 .text-editor-measure {
+  display: block;
+  padding-block: var(--text-line-inset);
   visibility: hidden;
 }
 
@@ -376,7 +379,7 @@ watch(editorEl, (el) => {
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 0;
+  padding: var(--text-line-inset) 0;
   border: 0;
   outline: none;
   background: transparent;
