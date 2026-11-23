@@ -40,46 +40,72 @@ export function shouldOpenAsPdf(file: File): boolean {
   return isPdfFile(file);
 }
 
+const pdfImports = new WeakMap<ReturnType<typeof useUiStore>, Promise<number>>();
+
 export async function openPdfFile(
   file: File,
   baseLayerName: string,
   attach: (doc: Document) => void,
 ): Promise<number> {
   const ui = useUiStore();
+  const previous = pdfImports.get(ui);
+  const run = () => runPdfImport(ui, file, baseLayerName, attach);
+  const pending = previous ? previous.then(run, run) : run();
+  pdfImports.set(ui, pending);
+  try {
+    return await pending;
+  } finally {
+    if (pdfImports.get(ui) === pending) pdfImports.delete(ui);
+  }
+}
+
+async function runPdfImport(
+  ui: ReturnType<typeof useUiStore>,
+  file: File,
+  baseLayerName: string,
+  attach: (doc: Document) => void,
+): Promise<number> {
   const abort = new AbortController();
   const pdf = await loadPdfEngine();
-  const meta = await pdf.inspectPdf(file, abort.signal);
+  const meta = await pdf.inspectPdf(file);
   return new Promise((resolve) => {
-    let settled = false;
+    let working = false;
     const finish = (count: number) => {
-      if (settled) return;
-      settled = true;
+      ui.clearPdfImport();
       resolve(count);
     };
     ui.beginPdfImport({
       ...meta,
       onCancel: () => {
+        if (abort.signal.aborted) return;
         abort.abort();
-        finish(0);
+        if (!working) finish(0);
       },
       onConfirm: async (choice) => {
+        if (working || abort.signal.aborted) return;
+        working = true;
+        ui.setPdfImportWorking(true);
         try {
-          const pages = await pdf.rasterizePdf(file, choice, {
+          const documents: Document[] = [];
+          let scaled: { width: number; height: number } | undefined;
+          await pdf.rasterizePdf(file, choice, {
             signal: abort.signal,
+            onPage: (page) => {
+              if (abort.signal.aborted) return;
+              documents.push(markRaw(documentFromImageData(page.name, page.image, baseLayerName)));
+              if (page.scaled) scaled = { width: page.image.width, height: page.image.height };
+            },
             onProgress: (value) => ui.setPdfImportWorking(true, value),
           });
-          let scaled: { width: number; height: number } | null = null;
-          for (const page of pages) {
-            const doc = markRaw(documentFromImageData(page.name, page.image, baseLayerName));
-            attach(doc);
-            if (page.scaled) scaled = { width: page.image.width, height: page.image.height };
+          if (abort.signal.aborted) {
+            finish(0);
+            return;
           }
+          for (const doc of documents) attach(doc);
           if (scaled) ui.showToast(S.errors.pdfScaled(scaled.width, scaled.height));
-          finish(pages.length);
+          finish(documents.length);
         } catch (err) {
-          if (!(err instanceof ImportImageError) || err.code !== 'cancelled') {
-            ui.showToast(importErrorMessage(err, file.name));
-          }
+          if (!abort.signal.aborted) ui.showToast(importErrorMessage(err, file.name));
           finish(0);
         }
       },

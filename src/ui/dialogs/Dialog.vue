@@ -16,7 +16,7 @@ const okButton = ref<HTMLButtonElement | null>(null);
 const offset = ref({ x: 0, y: 0 });
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  ':is(button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]):not([tabindex="-1"])';
 
 function ok() {
   if (props.okDisabled) return;
@@ -45,7 +45,7 @@ function trapFocus(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return;
+  if (box.value?.closest('[inert]') || e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     emit('cancel');

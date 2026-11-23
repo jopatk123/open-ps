@@ -19,16 +19,14 @@ const page = ref(1);
 const allPages = ref(false);
 const preset = ref<string>(String(DEFAULT_PDF_PPI));
 const customPpi = ref(DEFAULT_PDF_PPI);
-const antialias = ref(true);
 
 watch(
-  () => ui.pdfImport?.fileName,
+  () => ui.pdfImport,
   () => {
     page.value = 1;
     allPages.value = false;
     preset.value = String(DEFAULT_PDF_PPI);
     customPpi.value = DEFAULT_PDF_PPI;
-    antialias.value = true;
   },
 );
 
@@ -51,12 +49,14 @@ const estimate = computed(() => {
   const pages = allPages.value
     ? session.pages
     : [session.pages[clampPage(page.value) - 1] ?? session.pages[0]!];
-  let worst = { width: 1, height: 1, scaled: false };
+  let largest = { width: 1, height: 1, scaled: false };
+  let scaled = false;
   for (const info of pages) {
     const size = pdfPageRasterSize(info.widthPt, info.heightPt, ppi.value);
-    if (size.width * size.height >= worst.width * worst.height) worst = size;
+    if (size.width * size.height >= largest.width * largest.height) largest = size;
+    scaled ||= size.scaled;
   }
-  return worst;
+  return { ...largest, scaled };
 });
 
 async function submit() {
@@ -64,24 +64,7 @@ async function submit() {
   if (!session || session.working) return;
   page.value = clampPage(page.value);
   customPpi.value = ppi.value;
-  ui.setPdfImportWorking(true, 0);
-  try {
-    await session.onConfirm({
-      page: page.value,
-      allPages: allPages.value,
-      ppi: ppi.value,
-      antialias: antialias.value,
-    });
-  } finally {
-    ui.clearPdfImport();
-  }
-}
-
-function cancel() {
-  const session = ui.pdfImport;
-  if (!session) return;
-  session.onCancel();
-  ui.clearPdfImport();
+  await session.onConfirm({ page: page.value, allPages: allPages.value, ppi: ppi.value });
 }
 </script>
 
@@ -92,10 +75,12 @@ function cancel() {
     :title="T.title"
     :ok-disabled="ui.pdfImport.working"
     @ok="submit()"
-    @cancel="cancel()"
+    @cancel="ui.pdfImport?.onCancel()"
   >
     <div class="ps-form form">
-      <p v-if="ui.pdfImport.working" class="working">{{ T.working }}</p>
+      <p v-if="ui.pdfImport.working" class="working" role="status">
+        {{ T.working(Math.floor(ui.pdfImport.progress * 100)) }}
+      </p>
       <template v-else>
         <label class="ps-form-label" for="pdf-page">{{ T.page }}</label>
         <span class="ps-form-row">
@@ -138,16 +123,11 @@ function cancel() {
           {{ T.ppi }}
         </span>
 
-        <label class="ps-check" for="pdf-aa">
-          <input id="pdf-aa" v-model="antialias" type="checkbox" />
-          {{ T.antialias }}
-        </label>
-
         <p class="note">
           {{ T.estimated }} {{ estimate.width }} × {{ estimate.height }} {{ T.pixels }}
         </p>
         <p v-if="estimate.scaled" class="note">
-          {{ T.scaledNote(estimate.width, estimate.height) }}
+          {{ allPages ? T.scaledPagesNote : T.scaledNote(estimate.width, estimate.height) }}
         </p>
       </template>
     </div>

@@ -15,7 +15,6 @@ export type PdfRasterPage = {
 };
 
 let workerReady = false;
-let binaries: Record<string, Uint8Array> | null = null;
 let binariesPromise: Promise<Record<string, Uint8Array>> | null = null;
 
 class PackedBinaryDataFactory {
@@ -40,7 +39,6 @@ function binariesUrl(): string {
 }
 
 async function loadBinaries(): Promise<Record<string, Uint8Array>> {
-  if (binaries) return binaries;
   binariesPromise ??= (async () => {
     const res = await fetch(binariesUrl());
     if (!res.ok) throw new ImportImageError('decode');
@@ -52,9 +50,11 @@ async function loadBinaries(): Promise<Record<string, Uint8Array>> {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       table[key] = bytes;
     }
-    binaries = table;
     return table;
-  })();
+  })().catch((err: unknown) => {
+    binariesPromise = null;
+    throw err;
+  });
   return binariesPromise;
 }
 
@@ -62,10 +62,15 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new ImportImageError('cancelled');
 }
 
-async function loadPdfDocument(file: File, signal?: AbortSignal): Promise<PDFDocumentProxy> {
+async function withPdfDocument<T>(
+  file: File,
+  signal: AbortSignal | undefined,
+  run: (pdf: PDFDocumentProxy) => Promise<T>,
+): Promise<T> {
   ensureWorker();
   throwIfAborted(signal);
   const buffer = new Uint8Array(await file.arrayBuffer());
+  throwIfAborted(signal);
   const task = getDocument({
     data: buffer,
     password: '',
@@ -79,51 +84,45 @@ async function loadPdfDocument(file: File, signal?: AbortSignal): Promise<PDFDoc
     stopAtErrors: false,
     verbosity: 0,
   });
-  const abort = () => {
-    void task.destroy();
-  };
-  signal?.addEventListener('abort', abort, { once: true });
+  let abort: (() => void) | undefined;
+  const cancelled = new Promise<never>((_, reject) => {
+    abort = () => reject(new ImportImageError('cancelled'));
+    signal?.addEventListener('abort', abort, { once: true });
+  });
   try {
-    return await task.promise;
+    const pdf = await Promise.race([task.promise, cancelled]);
+    throwIfAborted(signal);
+    return await Promise.race([run(pdf), cancelled]);
   } catch (err) {
     throw mapPdfjsError(err);
   } finally {
-    signal?.removeEventListener('abort', abort);
+    if (abort) signal?.removeEventListener('abort', abort);
+    await task.destroy();
   }
 }
 
-async function pageSize(page: PDFPageProxy): Promise<PdfPageInfo> {
-  const viewport = page.getViewport({ scale: 1 });
-  return { widthPt: viewport.width, heightPt: viewport.height };
-}
-
 export async function inspectPdf(file: File, signal?: AbortSignal): Promise<PdfInspect> {
-  const pdf = await loadPdfDocument(file, signal);
-  try {
-    throwIfAborted(signal);
+  return withPdfDocument(file, signal, async (pdf) => {
     if (pdf.numPages < 1) throw new ImportImageError('empty-pdf');
     const pages: PdfPageInfo[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       throwIfAborted(signal);
       const page = await pdf.getPage(i);
-      pages.push(await pageSize(page));
+      const viewport = page.getViewport({ scale: 1 });
+      pages.push({ widthPt: viewport.width, heightPt: viewport.height });
     }
     return {
       fileName: documentNameFromFileName(file.name),
       pageCount: pdf.numPages,
       pages,
     };
-  } catch (err) {
-    throw mapPdfjsError(err);
-  } finally {
-    await pdf.cleanup();
-  }
+  });
 }
 
 async function rasterizePage(
   page: PDFPageProxy,
   ppi: number,
-  antialias: boolean,
+  signal?: AbortSignal,
 ): Promise<{ image: ImageData; scaled: boolean }> {
   const base = page.getViewport({ scale: 1 });
   const fitted = pdfPageRasterSize(base.width, base.height, ppi);
@@ -131,52 +130,55 @@ async function rasterizePage(
   const canvas = document.createElement('canvas');
   canvas.width = fitted.width;
   canvas.height = fitted.height;
-  const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
-  if (!ctx) throw new ImportImageError('decode');
-  ctx.imageSmoothingEnabled = antialias;
-  const sx = fitted.width / viewport.width;
-  const sy = fitted.height / viewport.height;
-  await page.render({
-    canvas,
-    canvasContext: ctx,
-    viewport,
-    transform: sx === 1 && sy === 1 ? undefined : [sx, 0, 0, sy, 0, 0],
-    annotationMode: AnnotationMode.DISABLE,
-    intent: 'display',
-  }).promise;
-  return { image: ctx.getImageData(0, 0, fitted.width, fitted.height), scaled: fitted.scaled };
+  try {
+    const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
+    if (!ctx) throw new ImportImageError('decode');
+    const sx = fitted.width / viewport.width;
+    const sy = fitted.height / viewport.height;
+    await page.render({
+      canvas,
+      canvasContext: ctx,
+      viewport,
+      transform: sx === 1 && sy === 1 ? undefined : [sx, 0, 0, sy, 0, 0],
+      annotationMode: AnnotationMode.DISABLE,
+      intent: 'display',
+    }).promise;
+    throwIfAborted(signal);
+    return { image: ctx.getImageData(0, 0, fitted.width, fitted.height), scaled: fitted.scaled };
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }
 
 export async function rasterizePdf(
   file: File,
   choice: PdfImportChoice,
-  opts: { signal?: AbortSignal; onProgress?: (value: number) => void } = {},
-): Promise<PdfRasterPage[]> {
-  const pdf = await loadPdfDocument(file, opts.signal);
-  try {
-    throwIfAborted(opts.signal);
+  opts: {
+    signal?: AbortSignal;
+    onPage: (page: PdfRasterPage) => void;
+    onProgress?: (value: number) => void;
+  },
+): Promise<void> {
+  return withPdfDocument(file, opts.signal, async (pdf) => {
     if (pdf.numPages < 1) throw new ImportImageError('empty-pdf');
     const stem = documentNameFromFileName(file.name);
     const indices = choice.allPages
       ? Array.from({ length: pdf.numPages }, (_, i) => i)
       : [Math.max(0, Math.min(pdf.numPages - 1, Math.round(choice.page) - 1))];
-    const result: PdfRasterPage[] = [];
     for (let i = 0; i < indices.length; i++) {
       throwIfAborted(opts.signal);
       const pageIndex = indices[i]!;
       const page = await pdf.getPage(pageIndex + 1);
-      const raster = await rasterizePage(page, choice.ppi, choice.antialias);
-      result.push({
+      throwIfAborted(opts.signal);
+      const raster = await rasterizePage(page, choice.ppi, opts.signal);
+      throwIfAborted(opts.signal);
+      page.cleanup();
+      opts.onPage({
         name: pdfPageDocumentName(stem, pageIndex, pdf.numPages, choice.allPages),
         image: raster.image,
         scaled: raster.scaled,
       });
       opts.onProgress?.((i + 1) / indices.length);
     }
-    return result;
-  } catch (err) {
-    throw mapPdfjsError(err);
-  } finally {
-    await pdf.cleanup();
-  }
+  });
 }

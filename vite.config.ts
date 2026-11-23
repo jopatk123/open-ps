@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,11 +8,17 @@ import vue from '@vitejs/plugin-vue';
 const require = createRequire(import.meta.url);
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
-function packPdfjsDir(kind: string, dir: string): Record<string, string> {
+function packPdfjsDir(kind: string, dir: string, licenseDir: string): Record<string, string> {
+  const notices = join(licenseDir, kind);
+  mkdirSync(notices, { recursive: true });
   const out: Record<string, string> = {};
   for (const name of readdirSync(dir).sort()) {
-    if (name.startsWith('LICENSE')) continue;
-    out[`${kind}/${name}`] = readFileSync(join(dir, name)).toString('base64');
+    const source = join(dir, name);
+    if (name.startsWith('LICENSE')) {
+      copyFileSync(source, join(notices, name));
+    } else {
+      out[`${kind}/${name}`] = readFileSync(source).toString('base64');
+    }
   }
   return out;
 }
@@ -20,13 +26,15 @@ function packPdfjsDir(kind: string, dir: string): Record<string, string> {
 function writePdfjsBinariesJson(): void {
   const pkg = dirname(require.resolve('pdfjs-dist/package.json'));
   const destDir = join(rootDir, 'public', 'pdfjs');
-  mkdirSync(destDir, { recursive: true });
+  const licenseDir = join(destDir, 'licenses');
+  mkdirSync(licenseDir, { recursive: true });
+  copyFileSync(join(pkg, 'LICENSE'), join(licenseDir, 'LICENSE'));
   writeFileSync(
     join(destDir, 'binaries.json'),
     JSON.stringify({
-      ...packPdfjsDir('cMapUrl', join(pkg, 'cmaps')),
-      ...packPdfjsDir('standardFontDataUrl', join(pkg, 'standard_fonts')),
-      ...packPdfjsDir('wasmUrl', join(pkg, 'wasm')),
+      ...packPdfjsDir('cMapUrl', join(pkg, 'cmaps'), licenseDir),
+      ...packPdfjsDir('standardFontDataUrl', join(pkg, 'standard_fonts'), licenseDir),
+      ...packPdfjsDir('wasmUrl', join(pkg, 'wasm'), licenseDir),
     }),
   );
 }

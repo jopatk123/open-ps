@@ -16,20 +16,22 @@ const ui = useUiStore();
 </script>
 
 <template>
-  <NewDialog v-if="ui.dialog === 'new'" @close="ui.closeDialog()" />
-  <OpenDialog v-else-if="ui.dialog === 'open'" @close="ui.closeDialog()" />
-  <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
-  <ColorPickerDialog v-else-if="ui.dialog === 'colorPicker'" @close="ui.closeDialog()" />
-  <ModifySelectionDialog v-else-if="ui.dialog === 'modifySelection'" @close="ui.closeDialog()" />
-  <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
-  <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />
-  <DuplicateToDialog v-else-if="ui.dialog === 'duplicateTo'" @close="ui.closeDialog()" />
-  <FilterDialog
-    v-else-if="ui.dialog === 'gaussianBlur'"
-    kind="gaussianBlur"
-    @close="ui.closeDialog()"
-  />
-  <FilterDialog v-else-if="ui.dialog === 'sharpen'" kind="sharpen" @close="ui.closeDialog()" />
-  <ConfirmDialog />
+  <div :inert.attr="ui.pdfImport ? true : undefined">
+    <NewDialog v-if="ui.dialog === 'new'" @close="ui.closeDialog()" />
+    <OpenDialog v-else-if="ui.dialog === 'open'" @close="ui.closeDialog()" />
+    <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
+    <ColorPickerDialog v-else-if="ui.dialog === 'colorPicker'" @close="ui.closeDialog()" />
+    <ModifySelectionDialog v-else-if="ui.dialog === 'modifySelection'" @close="ui.closeDialog()" />
+    <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
+    <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />
+    <DuplicateToDialog v-else-if="ui.dialog === 'duplicateTo'" @close="ui.closeDialog()" />
+    <FilterDialog
+      v-else-if="ui.dialog === 'gaussianBlur'"
+      kind="gaussianBlur"
+      @close="ui.closeDialog()"
+    />
+    <FilterDialog v-else-if="ui.dialog === 'sharpen'" kind="sharpen" @close="ui.closeDialog()" />
+    <ConfirmDialog />
+  </div>
   <ImportPdfDialog />
 </template>

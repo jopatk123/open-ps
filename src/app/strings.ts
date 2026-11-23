@@ -195,10 +195,10 @@ export const S = {
     },
     open: {
       title: '打开',
-      dropHint: '将图片拖放到此处',
+      dropHint: '将图片或 PDF 拖放到此处',
       chooseFiles: '选择文件…',
       formats: '支持 PNG、JPEG、WebP、GIF（首帧）、BMP、PDF，可多选。',
-      windowDropHint: '也可以把图片直接拖到窗口任意位置打开。',
+      windowDropHint: '也可以把文件直接拖到窗口任意位置打开。',
     },
     importPdf: {
       title: '导入 PDF',
@@ -211,11 +211,11 @@ export const S = {
       ppi150: '150',
       ppi300: '300',
       ppiCustom: '自定义',
-      antialias: '抗锯齿',
       estimated: '图像大小:',
       pixels: '像素',
       scaledNote: (w: number, h: number) => `将按上限缩小到 ${w} × ${h} 像素。`,
-      working: '正在栅格化…',
+      scaledPagesNote: '超出尺寸上限的页面将按比例缩小。',
+      working: (percent: number) => `正在栅格化… ${percent}%`,
     },
     export: {
       title: '导出（另存为）',

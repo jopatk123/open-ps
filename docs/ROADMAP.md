@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17–18 为 v1.x PDF 进出。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 状态：Step 1–15 已落地，Step 16 打磨进行中，Step 17 PDF 栅格化打开已落地，Step 18 扁平 PDF 导出待实现。产品范围见 [PRODUCT.md](./PRODUCT.md)，技术设计见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
 
@@ -193,14 +193,14 @@
 - **未完成**：全量 Safari 手测、把试用包上传到 Toy 账号、将版本号升为 `v1.0.0`。
 - **验收**：PRODUCT 中 v1 清单全部达成；发布包在 Toy 正常运行。
 
-## Step 17 — PDF 栅格化打开（v1.x）
+## Step 17 — PDF 栅格化打开（v1.x，已落地）
 
 - **目标**：把 PDF 当作图片打开：选页、按 PPI 栅格化，进入现有像素文档模型。
 - **状态**：已落地（本步）。
 - **范围**
-  1. 产品与文案：打开对话框格式列表含 PDF；`isSupportedImageFile` 与 `accept` 增加 `application/pdf` / `.pdf`；错误码增加 `encrypted` / `empty-pdf`。
-  2. 依赖：`pdfjs-dist`。`importPdf.ts` 仅在识别为 PDF 后动态加载。Vite 把 pdf.worker、cmaps、standard fonts 拷进发布包（相对路径）。CI 断言入口 `index.html` 仍 ≤ 1MiB，且这些资源不出现在首屏 script/stylesheet 请求里。
-  3. 「导入 PDF」对话框（CS5 风格 `Dialog`）：页码（1…N）、全部页（每页一个文档）、分辨率 72 / 150（默认）/ 300 / 自定义 PPI、抗锯齿开关、预估像素尺寸。确定后渲染；取消跳过该文件。
+  1. 产品与文案：打开对话框格式列表含 PDF；`isSupportedOpenFile` 与 `accept` 增加 `application/pdf` / `.pdf`；错误码增加 `encrypted` / `empty-pdf`。
+  2. 依赖：`pdfjs-dist`。`importPdf.ts` 仅在识别为 PDF 后动态加载。Vite 将 PDF Worker、CMap、标准字体、Wasm 及其许可证纳入发布包。CI 断言入口 `index.html` 仍 ≤ 1MiB，且这些资源不出现在首屏 script/stylesheet 请求里。
+  3. 「导入 PDF」对话框（CS5 风格 `Dialog`）：页码（1…N）、全部页（每页一个文档）、分辨率 72 / 150（默认）/ 300 / 自定义 PPI、预估像素尺寸。确定后渲染；取消跳过该文件。
   4. 渲染：CropBox × (ppi/72)，再按 8192 / 6400 万像素上限等比缩小；进度可取消。多页第 2 页起文档名 `文件名-pN`。
   5. 测试：纯函数测 PPI→像素与上限缩放；夹具 PDF（单页色块、多页、损坏文件）单元/组件测试对话框；e2e 打开夹具 PDF，检查标签尺寸与画布非空。加密 PDF 给出中文提示且不建档。
 - **不做**：密码解密、表单/注释交互、保留文字图层、置入为智能对象、CMYK/分色、按页码范围任意切片、导出 PDF（Step 18）。

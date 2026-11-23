@@ -10,5 +10,4 @@ export type PdfImportChoice = {
   page: number;
   allPages: boolean;
   ppi: number;
-  antialias: boolean;
 };

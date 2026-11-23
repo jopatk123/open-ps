@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { OPEN_FILE_ACCEPT } from '../../app/importDocuments';
@@ -11,6 +11,7 @@ const workspace = useWorkspaceStore();
 const dragOver = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
+const chooseButton = ref<HTMLButtonElement | null>(null);
 
 const ACCEPT = OPEN_FILE_ACCEPT;
 
@@ -23,6 +24,8 @@ async function handleFiles(list: FileList | File[] | null) {
   } finally {
     busy.value = false;
     if (picker.value) picker.value.value = '';
+    await nextTick();
+    chooseButton.value?.focus();
   }
 }
 
@@ -55,7 +58,13 @@ function onPick(e: Event) {
         @dragleave="dragOver = false"
       >
         <span>{{ T.dropHint }}</span>
-        <button type="button" class="ps-btn" :disabled="busy" @click="picker?.click()">
+        <button
+          ref="chooseButton"
+          type="button"
+          class="ps-btn"
+          :disabled="busy"
+          @click="picker?.click()"
+        >
           {{ T.chooseFiles }}
         </button>
         <input

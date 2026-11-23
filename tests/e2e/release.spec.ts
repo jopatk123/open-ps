@@ -965,27 +965,38 @@ test('把图片拖到打开对话框的标题也能导入', async ({ page, relea
   await expect(dialog).toBeHidden();
 });
 
-test('打开 PDF 并按默认 150 PPI 栅格化', async ({ page, releaseUrl }) => {
-  const pdf = Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40] }]));
+test('按 Esc 只取消当前 PDF，继续导入下一个同名 PDF', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
-  const open = page.getByRole('dialog', { name: '打开' });
-  const chooserPromise = page.waitForEvent('filechooser');
-  await open.getByRole('button', { name: '选择文件…', exact: true }).click();
-  await (
-    await chooserPromise
-  ).setFiles({
-    name: '色块.pdf',
-    mimeType: 'application/pdf',
-    buffer: pdf,
-  });
+  const open = page.getByRole('dialog', { name: '打开', exact: true });
   const importPdf = page.getByRole('dialog', { name: '导入 PDF' });
-  await expect(importPdf).toBeVisible();
+  const buffer = Buffer.from(
+    buildSolidPdf([
+      { widthPt: 72, heightPt: 72, rgb: [220, 40, 40] },
+      { widthPt: 144, heightPt: 72, rgb: [40, 220, 40] },
+    ]),
+  );
+  await open.locator('input[type=file]').setInputFiles([
+    { name: '多页.pdf', mimeType: 'application/pdf', buffer },
+    { name: '多页.pdf', mimeType: 'application/pdf', buffer },
+  ]);
+  const pageInput = importPdf.locator('#pdf-page');
+  await expect(pageInput).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(importPdf.getByRole('button', { name: '取消', exact: true })).toBeFocused();
+  await pageInput.fill('2');
+  await page.keyboard.press('Escape');
   await expect(importPdf.getByText(/150 × 150 像素/)).toBeVisible();
-  await importPdf.getByRole('button', { name: '确定' }).click();
-  await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
-  await expect(page.getByText('150 × 150 像素')).toBeVisible();
+  await expect(page.locator('#open-files')).toBeAttached();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+
+  await importPdf.locator('#pdf-all').check();
+  await importPdf.locator('#pdf-ppi').selectOption('72');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab')).toHaveText([/^多页 @ /, /^多页-p2 @ /]);
+  await expect(page.getByText('144 × 72 像素')).toBeVisible();
+  await expect(open).toBeHidden();
 });
 
 test('受限 iframe 的导出预览允许右键另存为，确认保存后才清除未保存标记', async ({

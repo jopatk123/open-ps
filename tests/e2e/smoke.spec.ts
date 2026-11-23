@@ -1,4 +1,5 @@
 import { expect, type Response } from '@playwright/test';
+import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
 import { createDocument, setZoom } from './helpers';
 import { test } from './releaseServer';
 
@@ -46,6 +47,9 @@ test('发布包从子路径启动，首屏资源、新建文档和工具快捷�
       await route.abort();
       return;
     }
+    if (/pdfjs|pdf\.worker|importPdf-/i.test(url.pathname)) {
+      startupErrors.push(`首屏请求了 PDF 资源：${url.href}`);
+    }
     await route.continue();
   });
   page.on('pageerror', (error) => startupErrors.push(error.message));
@@ -75,9 +79,6 @@ test('发布包从子路径启动，首屏资源、新建文档和工具快捷�
   expect(startupErrors).toEqual([]);
   expect(assetTypes).toEqual(new Set(['script', 'stylesheet']));
   expect(startupAssets.size, '应加载到首屏脚本或样式').toBeGreaterThan(0);
-  for (const url of startupAssets.keys()) {
-    expect(url, 'PDF.js 不得进入首屏').not.toMatch(/pdfjs|pdf\.worker/i);
-  }
 
   const indexHtml = await page.evaluate(async () => {
     const res = await fetch('index.html');
@@ -95,4 +96,39 @@ test('发布包从子路径启动，首屏资源、新建文档和工具快捷�
     page.getByRole('toolbar').getByRole('button', { name: '画笔工具 (B)' }),
   ).toHaveAttribute('aria-pressed', 'true');
   expect(startupErrors).toEqual([]);
+});
+
+test('打开 PDF 并按默认 150 PPI 栅格化', async ({ page, releaseUrl }) => {
+  const pdf = Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40] }]));
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
+  const open = page.getByRole('dialog', { name: '打开' });
+  const chooserPromise = page.waitForEvent('filechooser');
+  await open.getByRole('button', { name: '选择文件…', exact: true }).click();
+  await (
+    await chooserPromise
+  ).setFiles({
+    name: '色块.pdf',
+    mimeType: 'application/pdf',
+    buffer: pdf,
+  });
+  const importPdf = page.getByRole('dialog', { name: '导入 PDF' });
+  await expect(importPdf).toBeVisible();
+  await expect(importPdf.getByText(/150 × 150 像素/)).toBeVisible();
+  await importPdf.getByRole('button', { name: '确定' }).click();
+  await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
+  await expect(page.getByText('150 × 150 像素')).toBeVisible();
+  const canvas = page.getByRole('region', { name: '画布' }).locator('canvas.screen');
+  await expect
+    .poll(() =>
+      canvas.evaluate((el: HTMLCanvasElement) =>
+        Array.from(
+          el
+            .getContext('2d')!
+            .getImageData(Math.floor(el.width / 2), Math.floor(el.height / 2), 1, 1).data,
+        ),
+      ),
+    )
+    .toEqual([220, 40, 40, 255]);
 });

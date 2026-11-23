@@ -9,6 +9,7 @@ import {
   ImportImageError,
   importImageFile,
 } from '../../src/export/importImage';
+import type { rasterizePdf as rasterizePdfFile } from '../../src/export/importPdf';
 import { loadPdfEngine } from '../../src/export/loadPdfEngine';
 
 vi.mock('../../src/export/importImage', async (importOriginal) => {
@@ -389,7 +390,9 @@ describe('workspace store', () => {
           { widthPt: 72, heightPt: 72 },
         ],
       }),
-      rasterizePdf: vi.fn().mockResolvedValue([{ name: '海报', image, scaled: false }]),
+      rasterizePdf: vi.fn<typeof rasterizePdfFile>(async (_file, _choice, { onPage }) => {
+        onPage({ name: '海报', image, scaled: false });
+      }),
     } as Awaited<ReturnType<typeof loadPdfEngine>>);
 
     const pending = s.openFiles([
@@ -397,10 +400,48 @@ describe('workspace store', () => {
     ]);
     const ui = useUiStore();
     await vi.waitFor(() => expect(ui.pdfImport?.pageCount).toBe(2));
-    await ui.pdfImport!.onConfirm({ page: 1, allPages: false, ppi: 150, antialias: true });
+    await ui.pdfImport!.onConfirm({ page: 1, allPages: false, ppi: 150 });
     expect(await pending).toBe(1);
     expect(s.activeSummary?.name).toBe('海报');
     expect(s.activeSummary?.width).toBe(2);
+  });
+
+  it('取消栅格化时丢弃已处理的页，并继续等待另一个打开请求', async () => {
+    let complete!: () => void;
+    const renderComplete = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    const image = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as ImageData;
+    const inspectPdf = vi.fn(async (file: File) => ({
+      fileName: file.name,
+      pageCount: 1,
+      pages: [{ widthPt: 72, heightPt: 72 }],
+    }));
+    const rasterizePdf = vi.fn<typeof rasterizePdfFile>(
+      async (_file, _choice, { onPage, onProgress }) => {
+        onPage({ name: '第一页', image, scaled: false });
+        onProgress?.(0.5);
+        await renderComplete;
+      },
+    );
+    vi.mocked(loadPdfEngine).mockResolvedValue({ inspectPdf, rasterizePdf });
+
+    const first = s.openFiles([new File(['pdf'], '第一份.pdf')]);
+    const second = s.openFiles([new File(['pdf'], '第二份.pdf')]);
+    const ui = useUiStore();
+    await vi.waitFor(() => expect(ui.pdfImport?.fileName).toBe('第一份.pdf'));
+    expect(inspectPdf).toHaveBeenCalledTimes(1);
+    const rendering = ui.pdfImport!.onConfirm({ page: 1, allPages: true, ppi: 150 });
+    expect(ui.pdfImport?.progress).toBe(0.5);
+    ui.pdfImport!.onCancel();
+    complete();
+    await rendering;
+    expect(await first).toBe(0);
+    await vi.waitFor(() => expect(ui.pdfImport?.fileName).toBe('第二份.pdf'));
+    expect(s.summaries).toHaveLength(0);
+    ui.pdfImport!.onCancel();
+    expect(await second).toBe(0);
+    expect(ui.pdfImport).toBeNull();
   });
 
   it('加密 PDF 提示且不建档', async () => {
