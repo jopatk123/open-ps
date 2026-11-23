@@ -308,6 +308,34 @@ describe('workspace store', () => {
     expect(viewport.panY).toBe(originalY - 48);
   });
 
+  it('第一次细粒度滚轮输入就以指针为中心缩放，反向输入立即生效', () => {
+    s.setHostSize(800, 600, 1);
+    seed(s);
+    s.actualPixels();
+    const viewport = s.activeView()!.viewport;
+    const pointer = { x: 300, y: 240 };
+    const anchor = viewport.toDoc(pointer);
+    const wheel = {
+      deltaX: 0,
+      deltaY: -12,
+      deltaMode: 0,
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      offsetX: pointer.x,
+      offsetY: pointer.y,
+    };
+
+    s.handleCanvasWheel(wheel);
+    expect(viewport.zoom).toBeGreaterThan(1);
+    expect(viewport.toDoc(pointer).x).toBeCloseTo(anchor.x);
+    expect(viewport.toDoc(pointer).y).toBeCloseTo(anchor.y);
+
+    s.handleCanvasWheel({ ...wheel, deltaY: 12 });
+    expect(viewport.zoom).toBeCloseTo(1);
+  });
+
   it('切换图层时提交原图层的不透明度，且先于后续显隐操作', () => {
     seed(s);
     const background = s.activeLayer!.id;

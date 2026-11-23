@@ -3,7 +3,7 @@
  */
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
-import { formatZoomPercent, parseZoomPercent } from '../../canvas/Viewport';
+import { parseZoomPercent } from '../../canvas/Viewport';
 import { createDocument } from '../../document/createDocument';
 import { Document } from '../../document/Document';
 import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
@@ -48,6 +48,14 @@ import { S } from '../strings';
 import { useContentAwareFillStore } from './contentAwareFill';
 import { useShellStore } from './shell';
 import { useUiStore } from './ui';
+import {
+  summaryOf,
+  viewSummaryOf,
+  type DocumentSummary,
+  type LayerSummary,
+} from './workspaceSummary';
+
+export type { DocumentSummary, LayerSummary } from './workspaceSummary';
 
 const SELECT_LABEL: Record<
   'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
@@ -60,37 +68,6 @@ const SELECT_LABEL: Record<
   move: S.history.moveSelection,
   deselect: S.history.deselect,
 };
-
-export interface LayerSummary {
-  id: LayerId;
-  name: string;
-  visible: boolean;
-  /** 0..100，供图层面板显示 */
-  opacity: number;
-  isText: boolean;
-  filled: boolean;
-  thumbVersion: number;
-}
-
-export interface DocumentSummary {
-  id: DocumentId;
-  name: string;
-  title: string;
-  width: number;
-  height: number;
-  /** 百分比，如 100、66.67 */
-  zoom: number;
-  /** 与标签标题一致的缩放文案 */
-  zoomLabel: string;
-  dirty: boolean;
-  hasSelection: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
-  undoLabel?: string;
-  redoLabel?: string;
-  layers: LayerSummary[];
-  activeLayerId: LayerId;
-}
 
 export type NewDocumentBackground = 'white' | 'transparent' | 'foreground';
 
@@ -114,46 +91,6 @@ export interface EncodedExport {
 }
 
 type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
-
-function opacity100(opacity: number): number {
-  return Math.max(0, Math.min(100, Math.round(opacity * 100)));
-}
-
-function viewSummaryOf(doc: Document): Pick<DocumentSummary, 'title' | 'zoom' | 'zoomLabel'> {
-  const zoomLabel = formatZoomPercent(doc.view.zoom);
-  const title = S.tabs.title(doc.name, zoomLabel, doc.activeLayer?.name ?? '');
-  return {
-    zoom: Number(zoomLabel),
-    zoomLabel,
-    title: doc.dirty ? title + S.tabs.dirtyMark : title,
-  };
-}
-
-function summaryOf(doc: Document): DocumentSummary {
-  return {
-    ...viewSummaryOf(doc),
-    id: doc.id,
-    name: doc.name,
-    width: doc.width,
-    height: doc.height,
-    dirty: doc.dirty,
-    hasSelection: doc.selection !== null,
-    canUndo: doc.history.canUndo,
-    canRedo: doc.history.canRedo,
-    undoLabel: doc.history.undoLabel,
-    redoLabel: doc.history.redoLabel,
-    layers: doc.layers.map((l) => ({
-      id: l.id,
-      name: l.name,
-      visible: l.visible,
-      opacity: opacity100(l.opacity),
-      isText: l.isText,
-      filled: l.filled,
-      thumbVersion: 0,
-    })),
-    activeLayerId: doc.activeLayerId,
-  };
-}
 
 function runGeometryEdit(doc: Document, createCommand: () => Command | null): boolean {
   try {
@@ -591,6 +528,12 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     zoomByStop(direction: 1 | -1, around?: Point) {
       this.activeView()?.viewport.zoomByStop(direction, around);
+      this.bumpView();
+    },
+    zoomByFactor(factor: number, around: Point) {
+      const viewport = this.activeView()?.viewport;
+      if (!viewport || !Number.isFinite(factor) || factor <= 0 || factor === 1) return;
+      viewport.zoomAround(around, viewport.zoom * factor);
       this.bumpView();
     },
     zoomIn() {

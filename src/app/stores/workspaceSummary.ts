@@ -1,0 +1,77 @@
+import { formatZoomPercent } from '../../canvas/Viewport';
+import type { Document } from '../../document/Document';
+import type { DocumentId, LayerId } from '../../lib/id';
+import { S } from '../strings';
+
+export interface LayerSummary {
+  id: LayerId;
+  name: string;
+  visible: boolean;
+  /** 0..100，供图层面板显示 */
+  opacity: number;
+  isText: boolean;
+  filled: boolean;
+  thumbVersion: number;
+}
+
+export interface DocumentSummary {
+  id: DocumentId;
+  name: string;
+  title: string;
+  width: number;
+  height: number;
+  /** 百分比，如 100、66.67 */
+  zoom: number;
+  /** 与标签标题一致的缩放文案 */
+  zoomLabel: string;
+  dirty: boolean;
+  hasSelection: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel?: string;
+  redoLabel?: string;
+  layers: LayerSummary[];
+  activeLayerId: LayerId;
+}
+
+function opacity100(opacity: number): number {
+  return Math.max(0, Math.min(100, Math.round(opacity * 100)));
+}
+
+export function viewSummaryOf(
+  doc: Document,
+): Pick<DocumentSummary, 'title' | 'zoom' | 'zoomLabel'> {
+  const zoomLabel = formatZoomPercent(doc.view.zoom);
+  const title = S.tabs.title(doc.name, zoomLabel, doc.activeLayer?.name ?? '');
+  return {
+    zoom: Number(zoomLabel),
+    zoomLabel,
+    title: doc.dirty ? title + S.tabs.dirtyMark : title,
+  };
+}
+
+export function summaryOf(doc: Document): DocumentSummary {
+  return {
+    ...viewSummaryOf(doc),
+    id: doc.id,
+    name: doc.name,
+    width: doc.width,
+    height: doc.height,
+    dirty: doc.dirty,
+    hasSelection: doc.selection !== null,
+    canUndo: doc.history.canUndo,
+    canRedo: doc.history.canRedo,
+    undoLabel: doc.history.undoLabel,
+    redoLabel: doc.history.redoLabel,
+    layers: doc.layers.map((l) => ({
+      id: l.id,
+      name: l.name,
+      visible: l.visible,
+      opacity: opacity100(l.opacity),
+      isText: l.isText,
+      filled: l.filled,
+      thumbVersion: 0,
+    })),
+    activeLayerId: doc.activeLayerId,
+  };
+}

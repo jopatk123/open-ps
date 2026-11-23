@@ -1,7 +1,39 @@
 import { gzipSync } from 'node:zlib';
 import { expect, type Response } from '@playwright/test';
-import { createDocument } from './helpers';
+import { createDocument, setZoom } from './helpers';
 import { test } from './releaseServer';
+
+test('触控板捏合从第一次小幅变化起连续缩放', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 120, height: 80 });
+  await setZoom(page, 100);
+  const host = page.getByRole('region', { name: '画布' });
+  const zoom = page.getByRole('textbox', { name: '缩放比例' });
+  const startAllowed = await host.evaluate((el) =>
+    el.dispatchEvent(new Event('gesturestart', { cancelable: true })),
+  );
+  expect(startAllowed).toBe(false);
+
+  const change = (scale: number) =>
+    host.evaluate((el, scale) => {
+      const rect = el.getBoundingClientRect();
+      const event = Object.assign(new Event('gesturechange', { cancelable: true }), {
+        scale,
+        clientX: rect.x + rect.width / 2,
+        clientY: rect.y + rect.height / 2,
+      });
+      return el.dispatchEvent(event);
+    }, scale);
+  expect(await change(1.02)).toBe(false);
+  await expect(zoom).toHaveValue('102%');
+  await host.dispatchEvent('wheel', { ctrlKey: true, deltaY: -100, cancelable: true });
+  await expect(zoom).toHaveValue('102%');
+  expect(await change(0.98)).toBe(false);
+  await expect(zoom).toHaveValue('98%');
+  await host.dispatchEvent('gestureend');
+  await host.dispatchEvent('wheel', { ctrlKey: true, deltaY: -100, cancelable: true });
+  await expect(zoom).toHaveValue('100%');
+});
 
 test('发布包从子路径启动，首屏资源、新建文档和工具快捷键可用', async ({ page, releaseUrl }) => {
   const startupErrors: string[] = [];

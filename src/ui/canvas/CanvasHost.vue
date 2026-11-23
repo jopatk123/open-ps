@@ -9,7 +9,6 @@ const screen = ref<HTMLCanvasElement | null>(null);
 const overlay = ref<HTMLCanvasElement | null>(null);
 
 const PRIMARY_POINTER_BUTTON = 0;
-const PINCH_STEP_RATIO = 1.15;
 const ANTS_MS = 120;
 let gestureScale: number | null = null;
 let observer: ResizeObserver | undefined;
@@ -152,6 +151,7 @@ function cancelPointer() {
 }
 
 function onWindowBlur() {
+  onGestureEnd();
   if (workspace.textEditor) {
     workspace.releaseHand();
     releaseCapture();
@@ -176,10 +176,9 @@ function onGestureChange(e: Event) {
   };
   if (!Number.isFinite(scale) || scale <= 0) return;
   const ratio = scale / gestureScale;
-  if (ratio > 1 / PINCH_STEP_RATIO && ratio < PINCH_STEP_RATIO) return;
   gestureScale = scale;
   const rect = host.value.getBoundingClientRect();
-  workspace.zoomByStop(ratio > 1 ? 1 : -1, { x: clientX - rect.left, y: clientY - rect.top });
+  workspace.zoomByFactor(ratio, { x: clientX - rect.left, y: clientY - rect.top });
 }
 
 function onGestureEnd() {

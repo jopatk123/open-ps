@@ -30,19 +30,17 @@ export const FIT_PADDING = 40;
 /** 平移时画布至少留在视口内的 CSS 像素。 */
 const MIN_VISIBLE_PX = 64;
 
-const STOP_EPS = 1e-6;
-
 export function createViewState(zoom = 1): ViewState {
   return { zoom, panX: 0, panY: 0, fitted: false };
 }
 
+function roundZoomPercent(zoom: number): number {
+  return Math.round(zoom * 100 * 100) / 100;
+}
+
 /** 用于标签标题与状态栏：100、66.67、8.33、47.6 */
 export function formatZoomPercent(zoom: number): string {
-  const pct = zoom * 100;
-  const rounded = Math.round(pct * 100) / 100;
-  if (Math.abs(rounded - Math.round(rounded)) < 0.005) return String(Math.round(rounded));
-  const two = rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-  return two;
+  return String(roundZoomPercent(zoom));
 }
 
 export function parseZoomPercent(text: string): number | null {
@@ -71,13 +69,15 @@ export function nearestZoomStop(zoom: number): number {
 }
 
 export function nextZoomStop(zoom: number, direction: 1 | -1): number {
+  // 与状态栏使用相同的精度，避免切换到视觉上相同的档位。
+  const percent = roundZoomPercent(zoom);
   if (direction > 0) {
-    const found = ZOOM_STOPS.find((s) => s > zoom + STOP_EPS);
+    const found = ZOOM_STOPS.find((s) => roundZoomPercent(s) > percent);
     return found ?? MAX_ZOOM;
   }
   for (let i = ZOOM_STOPS.length - 1; i >= 0; i--) {
     const s = ZOOM_STOPS[i]!;
-    if (s < zoom - STOP_EPS) return s;
+    if (roundZoomPercent(s) < percent) return s;
   }
   return MIN_ZOOM;
 }

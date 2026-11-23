@@ -41,6 +41,12 @@ describe('Viewport 数学（PRODUCT §5.2）', () => {
     expect(parseZoomPercent('0x10')).toBeNull();
   });
 
+  it('按档缩放跳过显示百分比相同的档位', () => {
+    expect(nextZoomStop(0.6667, -1)).toBe(1 / 2);
+    expect(nextZoomStop(0.66666, 1)).toBe(1);
+    expect(nextZoomStop(0.6666, 1)).toBe(2 / 3);
+  });
+
   it('屏幕 ↔ 文档坐标互逆', () => {
     const v = vp();
     const s = v.toScreen({ x: 10, y: 20 });

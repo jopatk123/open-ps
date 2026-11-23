@@ -5,7 +5,8 @@ import { renderView, type OverlayPainter } from '../canvas/ViewRenderer';
 import { Viewport } from '../canvas/Viewport';
 import type { Document } from '../document/Document';
 
-const WHEEL_STOP_PX = 80;
+const WHEEL_NOTCH_MIN_PX = 40;
+const WHEEL_PIXELS_PER_DOUBLING = 240;
 const WHEEL_LINE_PX = 16;
 
 /**
@@ -16,7 +17,6 @@ export class DocumentView {
   readonly viewport: Viewport;
   readonly compositor: Compositor;
   livePaint: LivePaint | null = null;
-  #wheelAcc = 0;
   antsOffset = 0;
 
   constructor(doc: Document) {
@@ -54,10 +54,16 @@ export class DocumentView {
     const around = { x: e.offsetX, y: e.offsetY };
     const zoomMod = e.ctrlKey || e.metaKey || e.altKey;
     if (zoomMod) {
-      if (e.deltaY !== 0) this.#zoomByWheel(e.deltaY, e.deltaMode, around);
+      const { deltaY, deltaMode } = e;
+      if (!Number.isFinite(deltaY) || deltaY === 0) return;
+      if (deltaMode !== 0 || Math.abs(deltaY) >= WHEEL_NOTCH_MIN_PX) {
+        this.viewport.zoomByStop(deltaY > 0 ? -1 : 1, around);
+      } else {
+        const factor = 2 ** (-deltaY / WHEEL_PIXELS_PER_DOUBLING);
+        this.viewport.zoomAround(around, this.viewport.zoom * factor);
+      }
       return;
     }
-    this.#wheelAcc = 0;
     const page = e.deltaMode === 2;
     const line = e.deltaMode === 1 ? WHEEL_LINE_PX : 1;
     if (e.shiftKey) {
@@ -102,23 +108,5 @@ export class DocumentView {
 
   tickAnts(): void {
     this.antsOffset = (this.antsOffset + 1) % 8;
-  }
-
-  #zoomByWheel(deltaY: number, deltaMode: number, around: { x: number; y: number }): void {
-    const discrete = deltaMode !== 0 || Math.abs(deltaY) >= WHEEL_STOP_PX / 2;
-    if (discrete) {
-      this.#wheelAcc = 0;
-      this.viewport.zoomByStop(deltaY > 0 ? -1 : 1, around);
-      return;
-    }
-    this.#wheelAcc += deltaY;
-    while (this.#wheelAcc >= WHEEL_STOP_PX) {
-      this.viewport.zoomByStop(-1, around);
-      this.#wheelAcc -= WHEEL_STOP_PX;
-    }
-    while (this.#wheelAcc <= -WHEEL_STOP_PX) {
-      this.viewport.zoomByStop(1, around);
-      this.#wheelAcc += WHEEL_STOP_PX;
-    }
   }
 }

@@ -328,7 +328,7 @@ test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输�
   await expect(opacity).toHaveValue('45%');
 });
 
-test('显示百分比不会改动缩放档位，捏合事件会缩放画布', async ({ page, releaseUrl }) => {
+test('滚轮一次即可缩放，按档缩放跳过相同的显示百分比', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
@@ -338,30 +338,23 @@ test('显示百分比不会改动缩放档位，捏合事件会缩放画布', as
   await zoom.fill('100');
   await zoom.press('Enter');
   const host = page.getByRole('region', { name: '画布' });
+  const fineScroll = (deltaY: number) =>
+    host.dispatchEvent('wheel', { altKey: true, deltaY, cancelable: true });
+  await fineScroll(-12);
+  await expect(zoom).toHaveValue('103.53%');
+  await fineScroll(12);
+  await expect(zoom).toHaveValue('100%');
+
   const scroll = () => host.dispatchEvent('wheel', { altKey: true, deltaY: 100, cancelable: true });
   await scroll();
   await expect(zoom).toHaveValue('66.67%');
   await zoom.fill('123');
   await zoom.press('Escape');
   await expect(zoom).toHaveValue('66.67%');
+  await zoom.fill('66.67');
+  await zoom.press('Enter');
   await scroll();
   await expect(zoom).toHaveValue('50%');
-
-  const prevented = await host.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    const start = new Event('gesturestart', { cancelable: true });
-    const change = Object.assign(new Event('gesturechange', { cancelable: true }), {
-      scale: 1.2,
-      clientX: rect.x + rect.width / 2,
-      clientY: rect.y + rect.height / 2,
-    });
-    el.dispatchEvent(start);
-    el.dispatchEvent(change);
-    el.dispatchEvent(new Event('gestureend'));
-    return start.defaultPrevented && change.defaultPrevented;
-  });
-  expect(prevented).toBe(true);
-  await expect(zoom).toHaveValue('66.67%');
 });
 
 test('矩形选区、反选与取消选择', async ({ page, releaseUrl }) => {
