@@ -1,7 +1,7 @@
 # open-ps 产品说明（PRODUCT）
 
-> 状态：Step 16 已落地，`v1.0.0` 已发布 Toy；v1.x PDF 栅格化打开与扁平导出已落地（见 §6.1、路线图 Step 17–18）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
-> 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
+> 状态：Step 1–19 已落地（`v1.0.0` 已发布 Toy；v1.x PDF 栅格化打开、扁平 PDF 导出与文字字符面板已落地）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
+> 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [WAVE2_PLAN.md](./WAVE2_PLAN.md)
 
 ## 1. 一句话定位
 
@@ -295,16 +295,14 @@ Step 5 对照 [Toy 发布与审核 FAQ](https://www.bilibili.com/opus/1241171666
 - 取样和运算在 Worker 内完成，基于多尺度 PatchMatch 与泊松融合。选区外像素提供边界颜色，选区内保留补出的纹理与透明度。
 - 当没有足够的可用像素时，提示缩小选区。计算期间改动选区、图层结构或目标图层像素会取消任务。
 
-## 12. 待确认问题（不在 v1 清单内，需 owner 决定）
+## 12. 待确认问题（下一波候选，详见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)）
 
-1. 是否加入 `Ctrl+A` 全选（PS 基本操作，但不在指定菜单内）。
-2. 是否加入复制/粘贴（`Ctrl+C` / `Ctrl+V`，含从系统剪贴板粘贴图片为新图层）。
-3. `Ctrl+J` 在有选区时是否改为 PS 的"通过拷贝的图层"（只复制选区内像素）。
-4. 是否提供 `Ctrl+F` 重复上次特效、`Tab` 隐藏面板。
+1. 是否加入 `Ctrl+A` 全选（已纳入 Wave 2 Step 21 提案）。
+2. 是否加入复制/粘贴（`Ctrl+C` / `Ctrl+X` / `Ctrl+V`，含从系统剪贴板粘贴图片为新图层；已纳入 Wave 2 Step 21 提案）。
+3. `Ctrl+J` 在有选区时是否改为 PS 的"通过拷贝的图层"（只复制选区内像素；已纳入 Wave 2 Step 21 提案）。
+4. 是否提供 `Ctrl+F` 重复上次特效、`Tab` 隐藏面板（`Tab` 已纳入 Step 21 提案，`Ctrl+F` 列入 Wave 3 候选）。
 5. 关闭标签是否需要键盘方式（如 `Alt+Ctrl+W`）。
-6. 分层工程文件格式是否进入 v1.x。
-7. ~~PDF 支持是否进入 v1.x~~（已定：Step 17 栅格化打开，Step 18 扁平导出）。
-8. ~~文字工具「字符」调整面板细节拍板~~（已定：切到文字工具即展开面板；一期不做基线偏移；改文字图层样式同步新建默认；扩充英文字体栈。见 [CHARACTER_PANEL_PLAN.md](./CHARACTER_PANEL_PLAN.md)）。
+6. 分层工程文件格式（`.ops`）及 IndexedDB 草稿恢复是否进入 Wave 2（已纳入 Step 25 提案）。
 
 ## 13. 其他约定
 
