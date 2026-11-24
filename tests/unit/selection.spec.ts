@@ -114,9 +114,21 @@ describe('Selection', () => {
     doc.redo();
     expect(doc.selection?.equals(sel)).toBe(true);
   });
+
+  it('最大半径羽化保留单像素选区的最低非零权重', () => {
+    const selection = featherSelection(rectSel(16, 16, 7, 7, 1, 1), 250);
+    expect(selection.valueAt(7, 7)).toBe(1);
+    expect(selection.hasVisibleOutline()).toBe(false);
+  });
 });
 
 describe('形态学与像素修补', () => {
+  it('没有 50% 轮廓的软选区执行扩展或缩小时保留原蒙版', () => {
+    const selection = Selection.fromMask(2, 1, Uint8Array.of(127, 64));
+    expect(morphSelection(selection, 'expand', 100)).toBe(selection);
+    expect(morphSelection(selection, 'contract', 1)).toBe(selection);
+  });
+
   it('扩展与缩小选区', () => {
     const sel = rectSel(10, 10, 3, 3, 2, 2);
     const expanded = morphSelection(sel, 'expand', 1);

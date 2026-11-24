@@ -390,7 +390,7 @@ export const S = {
     cafFailed: '无法完成智能填充，请重试。',
     cafNoSource: '附近没有足够的可用像素，请缩小选区后重试。',
     noPixelsInSelection: '选区内没有可拷贝的像素。',
-    selectionOutlineHidden: '没有任何像素超过 50% 选择，选区边将不可见。',
+    selectionOutlineHidden: '没有任何像素达到 50% 选中，选区边界不可见。',
     clipboardEmpty: '剪贴板中没有图像。',
     clipboardDecodeFailed: '无法读取剪贴板中的图片。',
     layerSurfaceTooLarge: (w: number, h: number) =>

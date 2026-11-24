@@ -110,6 +110,24 @@ test('菜单快捷键打开对应对话框，并阻止浏览器保留键以外�
   await expect(page.getByRole('textbox', { name: '缩放比例' })).toHaveValue('100%');
 });
 
+test('单像素选区按最大半径羽化后仍可取消选择', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 1, height: 1 });
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Shift+F6');
+  const dialog = page.getByRole('dialog', { name: '羽化选区' });
+  await dialog.getByRole('spinbutton').fill('250');
+  await dialog.getByRole('button', { name: '确定' }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: '选区边界不可见' })).toBeVisible();
+  await page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true }).click();
+  const deselect = page
+    .getByRole('menu', { name: '选择' })
+    .getByRole('menuitem', { name: /取消选择/ });
+  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
+});
+
 test('受限 iframe 失去焦点后，点击画布可恢复快捷键', async ({ page, releaseUrl }) => {
   const frame = await embedFrame(page, releaseUrl);
   await createDocument(frame, { width: 80, height: 60 });

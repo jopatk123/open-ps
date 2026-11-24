@@ -9,7 +9,7 @@ export function morphSelection(
   px: number,
 ): Selection {
   const r = Math.max(0, Math.round(px));
-  if (!Number.isFinite(r) || r === 0 || selection.isEmpty()) return selection;
+  if (!Number.isFinite(r) || r === 0 || !selection.hasVisibleOutline()) return selection;
   const dist = manhattanDistance(selection, op === 'expand');
   const { width: w, height: h } = selection;
   const out = new Uint8Array(w * h);

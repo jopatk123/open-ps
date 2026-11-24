@@ -32,16 +32,29 @@ export function featherSelection(selection: Selection, radiusPx: number): Select
   }
   blurChannel(work, ww, hh, radius);
   const out = new Uint8Array(mask.length);
-  for (let yy = 0; yy < hh; yy++) {
-    const sy = y0 + yy;
-    if (sy < 0 || sy >= dh) continue;
-    const srcRow = yy * ww;
-    const dstRow = sy * dw;
-    for (let xx = 0; xx < ww; xx++) {
-      const sx = x0 + xx;
-      if (sx < 0 || sx >= dw) continue;
-      const v = work[srcRow + xx] ?? 0;
-      out[dstRow + sx] = v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v);
+  const left = Math.max(0, x0);
+  const top = Math.max(0, y0);
+  const right = Math.min(dw, x0 + ww);
+  const bottom = Math.min(dh, y0 + hh);
+  let peak = 0;
+  for (let yy = top; yy < bottom; yy++) {
+    const srcRow = (yy - y0) * ww - x0;
+    const dstRow = yy * dw;
+    for (let xx = left; xx < right; xx++) {
+      const value = work[srcRow + xx]!;
+      peak = Math.max(peak, value);
+      out[dstRow + xx] = Math.round(Math.max(0, Math.min(255, value)));
+    }
+  }
+  // 峰值低于半个灰度级时，以最低非零权重保留最强区域，避免羽化变成取消选择。
+  if (peak > 0 && peak < 0.5) {
+    const cutoff = peak / 2;
+    for (let yy = top; yy < bottom; yy++) {
+      const srcRow = (yy - y0) * ww - x0;
+      const dstRow = yy * dw;
+      for (let xx = left; xx < right; xx++) {
+        if (work[srcRow + xx]! >= cutoff) out[dstRow + xx] = 1;
+      }
     }
   }
   return Selection.fromMask(dw, dh, out);

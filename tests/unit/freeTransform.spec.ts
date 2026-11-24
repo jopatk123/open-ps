@@ -123,6 +123,27 @@ describe('自由变换提交', () => {
 });
 
 describe('自由变换模式', () => {
+  it('羽化选区拖回原位时恢复原始预览，提交不改变历史', () => {
+    const doc = solidDoc(32, 32);
+    const mask = new Uint8Array(32 * 32);
+    mask.fill(128);
+    doc.setSelection(Selection.fromMask(32, 32, mask));
+    const manager = new ToolManager();
+    let live: LivePaint | null = null;
+    const ctx = toolContext(doc, { setLivePaint: (paint) => (live = paint) });
+    ctx.viewport.setZoomPercent(100);
+    const at = (x: number, y: number) => pointer(x, y, { screen: ctx.viewport.toScreen({ x, y }) });
+
+    expect(manager.beginTransform(ctx)).toBe(true);
+    expect(manager.pointerDown(1, at(16, 16), ctx)).toBe(true);
+    manager.pointerMove(1, at(18, 16), ctx);
+    expect(live).not.toBeNull();
+    manager.pointerUp(1, at(16, 16), ctx);
+    expect(live).toBeNull();
+    manager.commitMode(ctx);
+    expect(doc.history.undoCount).toBe(0);
+  });
+
   it('跨出图层边界的选区平移与预览一致，并可撤销重做', () => {
     const d = solidDoc(64, 64);
     const layer = d.activeLayer!;

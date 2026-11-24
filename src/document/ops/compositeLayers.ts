@@ -22,7 +22,7 @@ import {
 } from './blendModes';
 import type { TransformBox } from '../../lib/affine';
 import { stampAffine } from './affineSample';
-import { eraseSprite, fadeBySelection, layerRect, stampSprite } from './floatPixels';
+import { fadeBySelection, layerRect, stampSprite } from './floatPixels';
 
 const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 
@@ -76,7 +76,6 @@ export type LivePaint =
       source: PixelBlock | null;
       sourceRect: Rect;
       box: TransformBox;
-      erase: boolean;
       selection: Selection | null;
     };
 
@@ -191,7 +190,7 @@ function drawTransform(
     width: hit.width,
     height: hit.height,
   };
-  if (live.erase) {
+  if (live.selection) {
     const layerHit = intersectRect(layerRect(layer), hit);
     if (layerHit) {
       const orig = readPixels(layer.surface, {
@@ -201,8 +200,7 @@ function drawTransform(
         height: layerHit.height,
       });
       stampSprite(block, hit, orig, layerHit);
-      if (live.selection) fadeBySelection(block, hit, live.selection);
-      else eraseSprite(block, hit, live.source, live.sourceRect);
+      fadeBySelection(block, hit, live.selection);
     }
   }
   stampAffine(block, hit, live.source, live.sourceRect, live.box);

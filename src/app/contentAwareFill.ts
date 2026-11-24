@@ -31,7 +31,7 @@ export async function prepareContentAwareFill(
     const selectionRow = (target.y + y) * selection.width + target.x;
     const readRow = (offsetY + y) * readRect.width + offsetX;
     for (let x = 0; x < target.width; x++) {
-      if ((selection.mask[selectionRow + x] ?? 0) < 128) continue;
+      if (!selection.mask[selectionRow + x]) continue;
       mask[readRow + x] = 1;
       left = Math.min(left, target.x + x);
       right = Math.max(right, target.x + x);

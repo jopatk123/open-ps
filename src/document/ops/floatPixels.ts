@@ -99,25 +99,6 @@ export function stampSprite(
   }
 }
 
-export function eraseSprite(
-  dest: PixelBlock,
-  destRect: Rect,
-  sprite: PixelBlock,
-  spriteRect: Rect,
-): void {
-  const hit = intersectRect(destRect, spriteRect);
-  if (!hit) return;
-  for (let y = 0; y < hit.height; y++) {
-    for (let x = 0; x < hit.width; x++) {
-      const si = ((hit.y - spriteRect.y + y) * sprite.width + (hit.x - spriteRect.x + x)) * 4;
-      const sa = (sprite.data[si + 3] ?? 0) / 255;
-      if (sa <= 0) continue;
-      const di = ((hit.y - destRect.y + y) * dest.width + (hit.x - destRect.x + x)) * 4;
-      fadePixelAlpha(dest.data, di, 1 - sa);
-    }
-  }
-}
-
 export function fadeBySelection(dest: PixelBlock, destRect: Rect, selection: Selection): void {
   for (let y = 0; y < destRect.height; y++) {
     const docY = destRect.y + y;

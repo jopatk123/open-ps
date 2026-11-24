@@ -13,6 +13,7 @@ import {
   containsLocal,
   corners,
   handlePoint,
+  integerTranslation,
   SCALE_HANDLES,
   boxFromRect,
   type ScaleHandle,
@@ -211,6 +212,12 @@ export class FreeTransformMode {
   }
 
   #preview(ctx: ToolContext): void {
+    const shift = integerTranslation(this.#box, this.#sourceRect);
+    if (shift?.x === 0 && shift.y === 0) {
+      ctx.setLivePaint(null);
+      ctx.requestRender();
+      return;
+    }
     ctx.setLivePaint({
       type: 'transform',
       layerId: this.#layer.id,
@@ -218,7 +225,6 @@ export class FreeTransformMode {
       source: this.#source,
       sourceRect: this.#sourceRect,
       box: this.#box,
-      erase: this.#selection !== null,
       selection: this.#selection,
     });
     ctx.requestRender();
