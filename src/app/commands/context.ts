@@ -31,6 +31,10 @@ export function useAppContext() {
       activeLayerVisible: !!active?.visible,
       layerBelowVisible: !!below?.visible,
       openDialog: (id) => ui.openDialog(id),
+      openExport: (format) => {
+        ui.preferredExportFormat = format ?? null;
+        ui.openDialog('export');
+      },
       startContentAwareFill: () => workspace.startContentAwareFill(),
       undo: () => workspace.undo(),
       redo: () => workspace.redo(),

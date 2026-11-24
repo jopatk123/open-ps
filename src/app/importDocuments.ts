@@ -1,7 +1,8 @@
 import { markRaw } from 'vue';
 import type { Document } from '../document/Document';
-import { OPEN_FILE_ACCEPT as OPEN_ACCEPT, isPdfFile } from '../export/formats';
+import { OPEN_FILE_ACCEPT as OPEN_ACCEPT, isOpsFile, isPdfFile } from '../export/formats';
 import { documentFromImageData, ImportImageError, importImageFile } from '../export/importImage';
+import { importOpsFile } from '../export/importOps';
 import { loadPdfEngine } from '../export/loadPdfEngine';
 import {
   clampPdfPpi,
@@ -38,6 +39,14 @@ export async function openImageFile(file: File, baseLayerName: string): Promise<
 
 export function shouldOpenAsPdf(file: File): boolean {
   return isPdfFile(file);
+}
+
+export function shouldOpenAsOps(file: File): boolean {
+  return isOpsFile(file);
+}
+
+export async function openOpsFile(file: File): Promise<Document> {
+  return importOpsFile(file);
 }
 
 const pdfImports = new WeakMap<ReturnType<typeof useUiStore>, Promise<number>>();

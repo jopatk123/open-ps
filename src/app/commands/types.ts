@@ -44,6 +44,7 @@ export interface AppContext {
   activeLayerVisible: boolean;
   layerBelowVisible: boolean;
   openDialog(id: DialogId): void;
+  openExport(format?: 'png' | 'jpeg' | 'webp' | 'pdf' | 'ops'): void;
   startContentAwareFill(): void;
   undo(): void;
   redo(): void;

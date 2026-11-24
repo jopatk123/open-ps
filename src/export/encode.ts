@@ -3,6 +3,7 @@ import type { Document } from '../document/Document';
 import { createSurface, drawOnto, fillSurface, type Surface } from '../document/surface';
 import { RGBA_WHITE } from '../lib/color';
 import { encodeJpegAsPdf } from './encodePdf';
+import { encodeOpsBlob } from './encodeOps';
 import { encoderQuality, EXPORT_MIME, flattenOnWhite, type ExportFormat } from './formats';
 
 export class EncodeError extends Error {
@@ -28,6 +29,7 @@ export async function encodeDocument(
   doc: Document,
   opts: { format: ExportFormat; quality: number },
 ): Promise<Blob> {
+  if (opts.format === 'ops') return encodeOpsBlob(doc);
   const surface = flattenDocument(doc, opts.format);
   if (opts.format === 'pdf') {
     const jpeg = await surfaceToBlob(surface, 'image/jpeg', encoderQuality(opts.quality));

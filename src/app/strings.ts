@@ -61,6 +61,7 @@ export const S = {
   commands: {
     'file.new': '新建…',
     'file.open': '打开…',
+    'file.saveProject': '保存工程…',
     'file.export': '导出（另存为）…',
     'edit.undo': '撤销',
     'edit.redo': '重做',
@@ -184,6 +185,13 @@ export const S = {
     { label: 'Verdana', value: 'Verdana' },
   ],
 
+  drafts: {
+    title: '恢复草稿',
+    restore: (n: number) =>
+      n === 1 ? '检测到上次未保存的草稿，是否恢复？' : `检测到 ${n} 份未保存的草稿，是否恢复？`,
+    restoreFailed: (name: string) => `无法恢复草稿「${name}」。`,
+  },
+
   tabs: {
     title: (name: string, zoom: string | number, layer: string) =>
       `${name} @ ${zoom}% (${layer}, RGB/8)`,
@@ -258,9 +266,9 @@ export const S = {
     },
     open: {
       title: '打开',
-      dropHint: '将图片或 PDF 拖放到此处',
+      dropHint: '将图片、PDF 或工程拖放到此处',
       chooseFiles: '选择文件…',
-      formats: '支持 PNG、JPEG、WebP、GIF（首帧）、BMP、PDF，可多选。',
+      formats: '支持 PNG、JPEG、WebP、GIF（首帧）、BMP、PDF、OPS 工程，可多选。',
       windowDropHint: '也可以把文件直接拖到窗口任意位置打开。',
     },
     importPdf: {
@@ -290,10 +298,13 @@ export const S = {
       estimating: '计算中…',
       bytes: '字节',
       note: '导出所有可见图层的合成结果；JPEG 与 PDF 的透明区域以白色铺底。',
+      opsNote: '保存分层工程（.ops）：保留图层、文字与混合模式；不含选区与历史。',
       preview: '导出预览',
       saveAsHint: '若未开始下载，请在预览图上右键另存为。保存后点击「已保存」。',
       pdfSaveHint: '若未开始下载，请右键点击下方链接，选择「链接另存为」。保存后点击「已保存」。',
       pdfDownload: '下载 PDF',
+      opsFormat: '工程',
+      opsDownload: '下载工程',
       saved: '已保存',
     },
     feather: {

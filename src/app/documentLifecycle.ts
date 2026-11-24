@@ -11,7 +11,15 @@ import type { Command } from '../document/history/Command';
 import { hexToRgba, RGBA_WHITE } from '../lib/color';
 import type { DocumentId } from '../lib/id';
 import { DocumentView } from './documentView';
-import { importErrorMessage, openImageFile, openPdfFile, shouldOpenAsPdf } from './importDocuments';
+import {
+  importErrorMessage,
+  openImageFile,
+  openOpsFile,
+  openPdfFile,
+  shouldOpenAsOps,
+  shouldOpenAsPdf,
+} from './importDocuments';
+import { forgetDraft, onDocumentClosed, scheduleDraft } from './drafts';
 import { S } from './strings';
 import { useContentAwareFillStore } from './stores/contentAwareFill';
 import { useUiStore } from './stores/ui';
@@ -74,6 +82,8 @@ export function requestCloseTab(store: WorkspaceHost, id: DocumentId): void {
 }
 
 export function closeDocument(store: WorkspaceHost, id: DocumentId): void {
+  const closing = store.documents.get(id);
+  if (closing) void onDocumentClosed(closing);
   if (store.activeDocumentId === id) useContentAwareFillStore().cancel();
   if (store.filterSession?.doc.id === id) {
     store.cancelFilter();
@@ -142,6 +152,12 @@ export async function openFiles(store: WorkspaceHost, files: readonly File[]): P
   let opened = 0;
   for (const file of files) {
     try {
+      if (shouldOpenAsOps(file)) {
+        const doc = markRaw(await openOpsFile(file));
+        store.attachDocument(doc);
+        opened += 1;
+        continue;
+      }
       if (shouldOpenAsPdf(file)) {
         opened += await openPdfFile(file, S.layers.background, (doc) => {
           store.attachDocument(doc);
@@ -187,6 +203,7 @@ export function downloadExport(
 
 export function confirmExport(store: WorkspaceHost, file: EncodedExport): void {
   store.documents.get(file.documentId)?.markClean(file.revision);
+  void forgetDraft(file.documentId);
 }
 
 export function attachDocument(store: WorkspaceHost, doc: Document): void {
@@ -214,11 +231,18 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
   const off2 = doc.events.on('history', refresh);
   const off3 = doc.events.on('pixels', refresh);
   const off4 = doc.events.on('selection', refresh);
+  const onDraft = () => scheduleDraft(store, doc);
+  const offDraft1 = doc.events.on('structure', onDraft);
+  const offDraft2 = doc.events.on('pixels', onDraft);
+  const offDraft3 = doc.events.on('history', onDraft);
   store.unsubscribers.set(doc.id, () => {
     off1();
     off2();
     off3();
     off4();
+    offDraft1();
+    offDraft2();
+    offDraft3();
   });
   store.summaries.push(summaryOf(doc));
   store.activateTab(doc.id);

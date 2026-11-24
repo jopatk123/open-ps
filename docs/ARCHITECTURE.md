@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式、Step 23 椭圆选框/羽化及 Step 24 基础色彩调整同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式、Step 23 椭圆选框/羽化、Step 24 基础色彩调整及 Step 25 分层工程 `.ops` / 本地草稿同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -38,6 +38,7 @@ open-ps/
 │  │  ├─ selectionActions.ts
 │  │  ├─ clipboard.ts         # 内部剪贴板快照、paste 解析、PixelBlock ↔ PNG
 │  │  ├─ clipboardActions.ts  # 拷贝/剪切/粘贴/通过拷贝的图层
+│  │  ├─ drafts.ts            # IndexedDB 未保存草稿（防抖写入、启动恢复）
 │  │  ├─ textStyleActions.ts
 │  │  ├─ commands/            # 命令注册表：菜单项 + 快捷键 + 可用性 + 执行（§7）
 │  │  ├─ keyboard.ts          # 全局键盘分发（code 识别、IME/输入框过滤、临时工具）
@@ -84,8 +85,12 @@ open-ps/
 │  │  ├─ importPdf.ts         # PDF.js 页 → ImageData（由 loadPdfEngine 动态加载）
 │  │  ├─ loadPdfEngine.ts     # 动态 import 入口，避免 PDF.js 进入首屏
 │  │  ├─ pdfRaster.ts         # PPI→像素、上限缩放（纯函数）
-│  │  ├─ encode.ts            # 合成 → Blob（PNG/JPEG/WebP/扁平 PDF）
+│  │  ├─ encode.ts            # 合成 → Blob（PNG/JPEG/WebP/扁平 PDF / .ops）
 │  │  ├─ encodePdf.ts         # 合成 JPEG → 单页 PDF
+│  │  ├─ zip.ts / crc32.ts    # Store ZIP 写入；Store/Deflate 读取
+│  │  ├─ png.ts               # RGBA ↔ PNG（滤镜 0–4，8 位 RGB/RGBA）
+│  │  ├─ opsManifest.ts       # `.ops` schemaVersion 1
+│  │  ├─ encodeOps.ts / importOps.ts
 │  │  └─ download.ts          # <a download> + iframe 降级
 │  ├─ ui/                     # CS5 外壳（Vue 组件）
 │  │  ├─ shell/               # MenuBar、OptionsBar、Toolbar、DocumentTabs、PanelDock、StatusBar
@@ -476,12 +481,15 @@ type FilterResponse =
 ## 11. 文件进出（`src/export/`）
 
 - 打开栅格：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。
+- 打开工程：`isOpsFile`（扩展名 `.ops`）→ 解析 ZIP → 校验 `manifest.json` → 解码各层 PNG → 还原 `Layer`（含 `text` / `blendMode` / 偏移）。选区与历史为空；文档尺寸仍受 PRODUCT §8.4 上限约束。
 - 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。PDF Worker 从发布包按需加载，CMap、标准字体和 Wasm 从包内 `pdfjs/binaries.json` 读取。对话框按已完成页数显示进度，取消时销毁 PDF.js 加载任务，整份文件渲染完成后才打开文档标签。
 - 导出栅格：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
 - 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为画布像素点。不嵌入 ICC、字体或多页。
-- 下载：`URL.createObjectURL` + `<a download>`；栅格在 iframe sandbox 禁止下载时，导出对话框显示结果图并提示「右键另存为」。PDF 无法当 `<img>` 预览，降级为对象 URL + 中文说明，用户点击「已保存」后清 dirty。
+- 导出 `.ops`：各图层 `readPixels` → 无损 PNG → Store ZIP（`manifest.json` + `layers/<id>.png`）。不引入第三方压缩库。
+- 下载：`URL.createObjectURL` + `<a download>`；栅格在 iframe sandbox 禁止下载时，导出对话框显示结果图并提示「右键另存为」。PDF 与 `.ops` 无法当 `<img>` 预览，降级为对象 URL + 中文说明，用户点击「已保存」后清 dirty。
+- 本地草稿：`src/app/drafts.ts` 在文档变脏后防抖约 5 秒写入 IndexedDB（最多 3 份 `.ops` 快照）。页面加载时若有草稿则确认恢复；隐私模式或写入失败时静默忽略。保存工程或导出 `.ops` / 扁平格式并确认后删除对应草稿。
 - 文档名：打开时取文件名（去扩展名）；多页 PDF 第 2 页起为 `文件名-pN`。导出默认文件名 = 文档名 + 扩展名。
-- v1 没有工程文件格式。导出记录来源文档的已编码修订。下载请求发出后更新保存状态，预览降级路径等待用户点击「已保存」。
+- 扁平导出与 `.ops` 都记录来源文档的已编码修订。下载请求发出后更新保存状态，预览降级路径等待用户点击「已保存」。
 
 ## 12. UI 外壳（`src/ui/`）
 
@@ -497,7 +505,7 @@ type FilterResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差，含色彩调整）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。Step 25 覆盖保存/打开 `.ops` 与草稿恢复。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 

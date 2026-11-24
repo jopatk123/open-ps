@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import type { PdfImportChoice, PdfInspect } from '../../export/pdfTypes';
+import type { ExportFormat } from '../../export/formats';
 import type { DialogId, MenuId } from '../commands/types';
 
 const TOAST_MS = 2400;
@@ -10,6 +11,7 @@ export interface ConfirmRequest {
   title: string;
   message: string;
   onOk: () => void;
+  onCancel?: () => void;
 }
 
 export interface PdfImportRequest extends PdfInspect {
@@ -29,6 +31,7 @@ export const useUiStore = defineStore('ui', {
     toast: null as { id: number; message: string } | null,
     characterPanelOpen: false,
     panelsHidden: false,
+    preferredExportFormat: null as ExportFormat | null,
   }),
 
   getters: {
@@ -57,7 +60,9 @@ export const useUiStore = defineStore('ui', {
       req?.onOk();
     },
     cancelConfirm() {
+      const req = this.confirm;
       this.confirm = null;
+      req?.onCancel?.();
     },
     beginPdfImport(req: Omit<PdfImportRequest, 'working' | 'progress'>) {
       this.openMenu = null;

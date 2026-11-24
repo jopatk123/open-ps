@@ -67,6 +67,15 @@ describe('History', () => {
     expect(log).toEqual(['apply:A', 'apply:B', 'revert:B', 'revert:A', 'apply:A', 'apply:C']);
   });
 
+  it('markUnsaved 把载入的内容标为未保存', () => {
+    const doc = emptyDoc(1024);
+    expect(doc.dirty).toBe(false);
+    doc.markUnsaved();
+    expect(doc.dirty).toBe(true);
+    doc.markClean(doc.history.contentRevision);
+    expect(doc.dirty).toBe(false);
+  });
+
   it('commit 只入栈不 apply', () => {
     const log: string[] = [];
     const h = new History({ budgetBytes: 100 });

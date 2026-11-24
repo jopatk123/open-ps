@@ -6,6 +6,12 @@ import { createKeyDownHandler, createKeyUpHandler, isEditableTarget } from './ke
 import { useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
 import { useContentAwareFillStore } from './stores/contentAwareFill';
+import {
+  disableDraftAutosave,
+  enableDraftAutosave,
+  flushDrafts,
+  promptRestoreDrafts,
+} from './drafts';
 import { useWorkspaceStore } from './stores/workspace';
 import type { ToolId } from './toolDefs';
 import { IS_MAC } from '../lib/platform';
@@ -71,9 +77,14 @@ const onDrop = (e: DragEvent) => {
 };
 
 const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  void flushDrafts(workspace);
   if (!workspace.hasDirtyDocuments) return;
   e.preventDefault();
   e.returnValue = '';
+};
+
+const onVisibility = () => {
+  if (document.visibilityState === 'hidden') void flushDrafts(workspace);
 };
 
 const onBlur = () => {
@@ -111,6 +122,8 @@ watch(
 );
 
 onMounted(() => {
+  enableDraftAutosave();
+  void promptRestoreDrafts(workspace);
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('keyup', onKeyup);
   window.addEventListener('paste', onPaste);
@@ -119,10 +132,12 @@ onMounted(() => {
   window.addEventListener('dragover', preventNav);
   window.addEventListener('drop', onDrop);
   window.addEventListener('beforeunload', onBeforeUnload);
+  document.addEventListener('visibilitychange', onVisibility);
 });
 
 onBeforeUnmount(() => {
   caf.cancel();
+  disableDraftAutosave();
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   window.removeEventListener('paste', onPaste);
@@ -131,6 +146,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('dragover', preventNav);
   window.removeEventListener('drop', onDrop);
   window.removeEventListener('beforeunload', onBeforeUnload);
+  document.removeEventListener('visibilitychange', onVisibility);
 });
 </script>
 

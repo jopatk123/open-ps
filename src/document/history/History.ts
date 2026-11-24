@@ -74,6 +74,11 @@ export class History {
     this.#cleanContentRevision = revision;
   }
 
+  /** 恢复草稿等外部载入：内容已存在但尚未保存。 */
+  markUnsaved(): void {
+    this.#cleanContentRevision = this.#contentRevision - 1;
+  }
+
   execute(doc: Document, cmd: Command): void {
     cmd.apply(doc);
     this.push(cmd);

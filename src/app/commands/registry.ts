@@ -27,13 +27,20 @@ export const COMMANDS: readonly AppCommand[] = [
     ctx.openDialog('open'),
   ),
   cmd(
+    'file.saveProject',
+    { menu: 'file', order: 25, separatorBefore: true },
+    [],
+    (ctx) => ctx.openExport('ops'),
+    hasDoc,
+  ),
+  cmd(
     'file.export',
-    { menu: 'file', order: 30, separatorBefore: true },
+    { menu: 'file', order: 30 },
     [
       { code: 'KeyS', ctrl: true, shift: true },
       { code: 'KeyS', ctrl: true },
     ],
-    (ctx) => ctx.openDialog('export'),
+    (ctx) => ctx.openExport(),
     hasDoc,
   ),
 

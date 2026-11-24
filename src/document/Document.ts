@@ -70,6 +70,11 @@ export class Document {
     this.events.emit('history');
   }
 
+  markUnsaved(): void {
+    this.history.markUnsaved();
+    this.events.emit('history');
+  }
+
   get activeLayer(): Layer | undefined {
     return this.layerById(this.activeLayerId);
   }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isPdfFile, isSupportedImageFile, isSupportedOpenFile } from '../../src/export/formats';
+import {
+  isOpsFile,
+  isPdfFile,
+  isSupportedImageFile,
+  isSupportedOpenFile,
+} from '../../src/export/formats';
 import {
   clampPdfPpi,
   DEFAULT_PDF_PPI,
@@ -16,6 +21,9 @@ describe('PDF 栅格尺寸', () => {
     expect(isPdfFile({ name: 'a.bin', type: 'application/pdf' })).toBe(true);
     expect(isSupportedImageFile({ name: 'a.pdf', type: '' })).toBe(false);
     expect(isSupportedOpenFile({ name: 'a.pdf', type: '' })).toBe(true);
+    expect(isOpsFile({ name: '工程.OPS', type: '' })).toBe(true);
+    expect(isSupportedOpenFile({ name: '工程.ops', type: '' })).toBe(true);
+    expect(isSupportedImageFile({ name: '工程.ops', type: '' })).toBe(false);
     expect(clampPdfPpi(Number.NaN)).toBe(DEFAULT_PDF_PPI);
     expect(clampPdfPpi(10)).toBe(36);
     expect(clampPdfPpi(9999)).toBe(1200);

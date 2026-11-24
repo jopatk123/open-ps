@@ -14,19 +14,27 @@ const FORMATS = [
   { id: 'jpeg', label: 'JPEG', ext: '.jpg', lossy: true },
   { id: 'webp', label: 'WebP', ext: '.webp', lossy: true },
   { id: 'pdf', label: 'PDF', ext: '.pdf', lossy: true },
+  { id: 'ops', label: T.opsFormat, ext: '.ops', lossy: false },
 ] as const;
 
 const workspace = useWorkspaceStore();
 const ui = useUiStore();
 const documentId = workspace.activeSummary?.id;
 const fileName = ref(workspace.activeSummary?.name ?? S.tabs.untitled(1));
-const format = ref<(typeof FORMATS)[number]['id']>('png');
+const format = ref<(typeof FORMATS)[number]['id']>(ui.preferredExportFormat ?? 'png');
+ui.preferredExportFormat = null;
 const quality = ref(90);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);
 const estimated = ref<string>(T.estimatedUnknown);
 const exporting = ref(false);
 const pendingSave = shallowRef<{ file: EncodedExport; filename: string; url: string } | null>(null);
-const isPdfFallback = computed(() => pendingSave.value?.file.format === 'pdf');
+const isLinkFallback = computed(() => {
+  const fmt = pendingSave.value?.file.format;
+  return fmt === 'pdf' || fmt === 'ops';
+});
+const fallbackLinkLabel = computed(() =>
+  pendingSave.value?.file.format === 'ops' ? T.opsDownload : T.pdfDownload,
+);
 const fieldsDisabled = computed(() => exporting.value || pendingSave.value !== null);
 let disposed = false;
 let estimateSeq = 0;
@@ -172,18 +180,18 @@ onBeforeUnmount(() => {
       <span class="ps-form-label">{{ T.estimatedSize }}</span>
       <span>{{ estimated }}</span>
     </div>
-    <p class="note">{{ T.note }}</p>
+    <p class="note">{{ format === 'ops' ? T.opsNote : T.note }}</p>
     <div v-if="pendingSave" class="fallback">
-      <p class="note">{{ isPdfFallback ? T.pdfSaveHint : T.saveAsHint }}</p>
+      <p class="note">{{ isLinkFallback ? T.pdfSaveHint : T.saveAsHint }}</p>
       <a
-        v-if="isPdfFallback"
+        v-if="isLinkFallback"
         class="pdf-link"
         :href="pendingSave.url"
         :download="pendingSave.filename"
         rel="noopener"
         @contextmenu.stop
       >
-        {{ T.pdfDownload }}
+        {{ fallbackLinkLabel }}
       </a>
       <img v-else class="preview" :src="pendingSave.url" :alt="T.preview" @contextmenu.stop />
     </div>
@@ -201,7 +209,7 @@ onBeforeUnmount(() => {
 }
 
 .ext {
-  width: 36px;
+  width: 40px;
   color: var(--ps-text-muted);
 }
 

@@ -17,6 +17,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     activeLayerVisible: true,
     layerBelowVisible: true,
     openDialog: () => {},
+    openExport: () => {},
     startContentAwareFill: () => {},
     contentAwareFillBusy: false,
     undo: () => {},

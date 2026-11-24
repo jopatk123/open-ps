@@ -62,6 +62,7 @@ describe('打开与导出', () => {
     expect(isSupportedImageFile({ name: 'a', type: 'image/webp' })).toBe(true);
     expect(exportFileName('海报.png', 'jpeg')).toBe('海报.jpg');
     expect(exportFileName('海报.pdf', 'pdf')).toBe('海报.pdf');
+    expect(exportFileName('海报.ops', 'ops')).toBe('海报.ops');
     expect(exportFileName('  ', 'png')).toBe('export.png');
     expect(encoderQuality(90)).toBe(0.9);
     expect(encoderQuality(0)).toBe(0.01);
