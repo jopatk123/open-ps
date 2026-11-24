@@ -11,8 +11,8 @@ import {
   createSurface,
   isSoftwareCanvas,
   readPixels,
+  SoftwareCanvas,
   writePixels,
-  type SoftwareCanvas,
 } from '../../src/document/surface';
 
 function pixel(
@@ -49,6 +49,29 @@ describe('blendModes', () => {
     expect(pixel('normal', [255, 0, 0, 255], [255, 255, 255, 255], 0.5)).toEqual([
       255, 128, 128, 255,
     ]);
+  });
+
+  it('正常模式沿用原有的 8 位通道舍入', () => {
+    expect(pixel('normal', [15, 15, 15, 15], [255, 255, 255, 1], 0.5)).toEqual([42, 42, 42, 8]);
+  });
+
+  it('软件画布左上裁剪时从源块对应的像素开始取样', () => {
+    const canvas = new SoftwareCanvas(2, 2);
+    blendImageData(
+      canvas,
+      {
+        data: new Uint8ClampedArray([
+          200, 0, 0, 255, 0, 200, 0, 255, 0, 0, 200, 255, 30, 40, 50, 255,
+        ]),
+        width: 2,
+        height: 2,
+      },
+      -1,
+      -1,
+      1,
+      'multiply',
+    );
+    expect([...canvas.data]).toEqual([30, 40, 50, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('正片叠底：白底为源色，黑底为黑，透明底回退源色', () => {

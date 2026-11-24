@@ -1,4 +1,11 @@
-import type { PixelBlock, SoftwareCanvas } from '../surface';
+import {
+  createSurface,
+  get2d,
+  isSoftwareCanvas,
+  readPixels,
+  writePixels,
+  type PixelBlock,
+} from '../surface';
 
 /** CS5 常用 16 种，与 Canvas 2D `globalCompositeOperation` 一一对应。 */
 export type BlendMode =
@@ -79,23 +86,57 @@ export function resolveBlendMode(mode: BlendMode | undefined): BlendMode {
   return mode && isBlendMode(mode) ? mode : 'normal';
 }
 
+const nativeBlendSupport = new Map<BlendMode, boolean>();
+
+export function needsSoftwareBlend(mode: BlendMode): boolean {
+  if (mode !== 'color-burn' && mode !== 'color-dodge') return false;
+  let supported = nativeBlendSupport.get(mode);
+  if (supported === undefined) {
+    supported = probeNativeBlend(mode);
+    nativeBlendSupport.set(mode, supported);
+  }
+  return !supported;
+}
+
+/** 部分 Canvas 实现接受这两个运算符，但在半透明叠加时算错颜色。 */
+function probeNativeBlend(mode: 'color-burn' | 'color-dodge'): boolean {
+  const dest = createSurface(1, 1);
+  const source = createSurface(1, 1);
+  if (isSoftwareCanvas(dest) || isSoftwareCanvas(source)) return false;
+  const backdrop = { data: new Uint8ClampedArray([180, 75, 121, 170]), width: 1, height: 1 };
+  const foreground = { data: new Uint8ClampedArray([63, 209, 104, 255]), width: 1, height: 1 };
+  const opacity = 0.7;
+  writePixels(dest, backdrop, 0, 0);
+  writePixels(source, foreground, 0, 0);
+  const ctx = get2d(dest) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  ctx.globalAlpha = opacity;
+  ctx.globalCompositeOperation = mode;
+  ctx.drawImage(source, 0, 0);
+  const actual = readPixels(dest, { x: 0, y: 0, width: 1, height: 1 }).data;
+  blendImageData(backdrop, foreground, 0, 0, opacity, mode);
+  // Canvas 的预乘与反预乘会产生少量 8 位舍入差异。
+  return actual.every((value, i) => Math.abs(value - backdrop.data[i]!) <= 3);
+}
+
 /** W3C Compositing and Blending Level 1：把源块按混合模式叠到软件画布。 */
 export function blendImageData(
-  dest: SoftwareCanvas,
+  dest: { data: Uint8ClampedArray; width: number; height: number },
   img: PixelBlock,
   dx: number,
   dy: number,
   alpha: number,
   mode: BlendMode = 'normal',
 ): void {
-  const x0 = Math.max(0, Math.floor(dx));
-  const y0 = Math.max(0, Math.floor(dy));
-  const x1 = Math.min(dest.width, x0 + img.width);
-  const y1 = Math.min(dest.height, y0 + img.height);
+  const left = Math.floor(dx);
+  const top = Math.floor(dy);
+  const x0 = Math.max(0, left);
+  const y0 = Math.max(0, top);
+  const x1 = Math.min(dest.width, left + img.width);
+  const y1 = Math.min(dest.height, top + img.height);
   const blend = resolveBlendMode(mode);
   for (let yy = y0; yy < y1; yy++) {
     for (let xx = x0; xx < x1; xx++) {
-      const si = ((yy - y0) * img.width + (xx - x0)) * 4;
+      const si = ((yy - top) * img.width + (xx - left)) * 4;
       const di = (yy * dest.width + xx) * 4;
       blendPixel(dest.data, di, img.data, si, alpha, blend);
     }
@@ -113,27 +154,31 @@ function blendPixel(
   const as = ((src[si + 3] ?? 0) / 255) * opacity;
   if (as <= 0) return;
   const ab = (dest[di + 3] ?? 0) / 255;
-  const ao = as + ab * (1 - as);
-  if (ao <= 0) return;
+  const mixD = ab * (1 - as);
+  const ao = as + mixD;
+  dest[di + 3] = Math.round(ao * 255);
+  if (mode === 'normal' || ab === 0) {
+    for (let channel = 0; channel < 3; channel++) {
+      const source = src[si + channel] ?? 0;
+      const backdrop = dest[di + channel] ?? 0;
+      dest[di + channel] = Math.round((source * as + backdrop * mixD) / ao);
+    }
+    return;
+  }
   const cs: RGB = [(src[si] ?? 0) / 255, (src[si + 1] ?? 0) / 255, (src[si + 2] ?? 0) / 255];
   const cb: RGB = [(dest[di] ?? 0) / 255, (dest[di + 1] ?? 0) / 255, (dest[di + 2] ?? 0) / 255];
   const b = blendFn(cb, cs, mode);
-  const invS = 1 - as;
   const mixB = as * ab;
   const mixS = as * (1 - ab);
-  const mixD = invS * ab;
   dest[di] = Math.round(((mixS * cs[0] + mixB * b[0] + mixD * cb[0]) / ao) * 255);
   dest[di + 1] = Math.round(((mixS * cs[1] + mixB * b[1] + mixD * cb[1]) / ao) * 255);
   dest[di + 2] = Math.round(((mixS * cs[2] + mixB * b[2] + mixD * cb[2]) / ao) * 255);
-  dest[di + 3] = Math.round(ao * 255);
 }
 
 type RGB = [number, number, number];
 
-function blendFn(cb: RGB, cs: RGB, mode: BlendMode): RGB {
+function blendFn(cb: RGB, cs: RGB, mode: Exclude<BlendMode, 'normal'>): RGB {
   switch (mode) {
-    case 'normal':
-      return cs;
     case 'multiply':
       return [cb[0] * cs[0], cb[1] * cs[1], cb[2] * cs[2]];
     case 'screen':

@@ -13,10 +13,17 @@ import {
   type Surface,
 } from '../surface';
 import { blendCloneCoverage, blendCoverage } from './blendCoverage';
-import { blendImageData, resolveBlendMode, toCanvasCompositeOp } from './blendModes';
+import {
+  blendImageData,
+  needsSoftwareBlend,
+  resolveBlendMode,
+  toCanvasCompositeOp,
+} from './blendModes';
 import type { TransformBox } from '../../lib/affine';
 import { stampAffine } from './affineSample';
 import { eraseSprite, layerRect, stampSprite } from './floatPixels';
+
+const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 
 /** 文档图层在指针操作期间的临时预览。 */
 export type LivePaint =
@@ -107,31 +114,15 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
   }
   const hit = intersectRect(rect, clip);
   if (!hit) return;
-  if ((live && live.type !== 'moveLayer') || isSoftwareCanvas(dest)) {
-    const block = readPixels(layer.surface, {
-      x: hit.x - rect.x,
-      y: hit.y - rect.y,
-      width: hit.width,
-      height: hit.height,
-    });
-    if (live?.type === 'brush') {
-      blendCoverage(block, hit, live.coverage, live.coverageRect, live.color, live.opacity);
-    } else if (live?.type === 'clone') {
-      blendCloneCoverage(
-        block,
-        hit,
-        live.coverage,
-        live.coverageRect,
-        live.source,
-        live.sourceOrigin,
-        live.offset,
-        live.opacity,
-      );
-    } else if (live?.type === 'movePixels') {
-      eraseSprite(block, hit, live.pixels, live.from);
-      stampSprite(block, hit, live.pixels, live.to);
+  const software = isSoftwareCanvas(dest);
+  const fallback = !software && needsSoftwareBlend(resolveBlendMode(layer.blendMode));
+  if ((live && live.type !== 'moveLayer') || software || fallback) {
+    const rows = fallback ? Math.max(1, Math.floor(FALLBACK_BLOCK_PIXELS / hit.width)) : hit.height;
+    const bottom = hit.y + hit.height;
+    for (let y = hit.y; y < bottom; y += rows) {
+      const part = { x: hit.x, y, width: hit.width, height: Math.min(rows, bottom - y) };
+      drawLayerBlock(dest, layer, part, rect, bounds, live);
     }
-    blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
     return;
   }
   const ctx = get2d(dest) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -143,6 +134,40 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
   ctx.globalCompositeOperation = toCanvasCompositeOp(layer.blendMode);
   ctx.drawImage(layer.surface as CanvasImageSource, rect.x - bounds.x, rect.y - bounds.y);
   ctx.restore();
+}
+
+function drawLayerBlock(
+  dest: Surface,
+  layer: Layer,
+  hit: Rect,
+  rect: Rect,
+  bounds: Rect,
+  live?: LivePaint,
+): void {
+  const block = readPixels(layer.surface, {
+    x: hit.x - rect.x,
+    y: hit.y - rect.y,
+    width: hit.width,
+    height: hit.height,
+  });
+  if (live?.type === 'brush') {
+    blendCoverage(block, hit, live.coverage, live.coverageRect, live.color, live.opacity);
+  } else if (live?.type === 'clone') {
+    blendCloneCoverage(
+      block,
+      hit,
+      live.coverage,
+      live.coverageRect,
+      live.source,
+      live.sourceOrigin,
+      live.offset,
+      live.opacity,
+    );
+  } else if (live?.type === 'movePixels') {
+    eraseSprite(block, hit, live.pixels, live.from);
+    stampSprite(block, hit, live.pixels, live.to);
+  }
+  blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
 }
 
 function drawTransform(
@@ -185,6 +210,12 @@ function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, laye
   const mode = resolveBlendMode(layer.blendMode);
   if (isSoftwareCanvas(dest)) {
     blendImageData(dest, img, dx, dy, alpha, mode);
+    return;
+  }
+  if (needsSoftwareBlend(mode)) {
+    const pixels = readPixels(dest, { x: dx, y: dy, width: img.width, height: img.height });
+    blendImageData(pixels, img, 0, 0, alpha, mode);
+    writePixels(dest, pixels, dx, dy);
     return;
   }
   const tmp = createSurface(img.width, img.height);

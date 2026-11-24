@@ -95,13 +95,13 @@
 
 #### 3.2 双路径渲染一致性（关键技术细节）
 - **浏览器路径**（`OffscreenCanvas` / `HTMLCanvasElement`）：`compositeLayers.ts` 中 `drawLayer` / `blendBlock` 在 `ctx.save()` 后设置 `ctx.globalCompositeOperation = toCanvasCompositeOp(layer.blendMode)`。
-- **软件路径**（Node 单元测试使用的 `SoftwareCanvas`）：新建纯函数模块 `src/document/ops/blendModes.ts`，实现 W3C Compositing and Blending Level 1 标准的分离/非分离混合公式，替换 `compositeLayers.ts` 中 `blendImageData` 的硬编码 `source-over`。
+- **软件路径**：`src/document/ops/blendModes.ts` 实现 W3C Compositing and Blending Level 1 的分离与非分离混合公式，供 `SoftwareCanvas` 和浏览器回退使用。首次使用颜色加深或颜色减淡时进行半透明像素检测，检测失败时对相交区域分块应用软件公式。
 - **自动覆盖全链路**：由于视口渲染、导出（PNG/JPEG/WebP/PDF）、向下合并、合并所有图层全部复用 `compositeLayers`，实现该模块后全链路天然一致。
 - **边界**：当底层为透明像素时，混合模式按 W3C 标准自动回退为源色（避免透明底上正片叠底变黑）；带 `LivePaint`（画笔/仿制/自由变换预览）时，笔触先合入当前层缓冲，再以当前层的 `blendMode` 与 `opacity` 混合到下层，确保所见即所得。
 
 #### 3.3 UI 交互
 - 激活 `LayersPanel.vue` 顶部的混合模式下拉框（移除 `disabled`），按 PS 分组渲染分隔线。
-- 切换混合模式立即生效并入单步 `SetLayerPropsCommand` 历史；切换图层时同步回显。
+- 切换混合模式立即生效并入单步 `SetLayerPropsCommand` 历史。下拉框保留焦点时可使用撤销和重做快捷键，切换图层时同步回显。
 
 ---
 

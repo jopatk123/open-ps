@@ -1,7 +1,54 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type Response } from '@playwright/test';
 import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
 import { createDocument, setZoom } from './helpers';
 import { test } from './releaseServer';
+
+test('颜色加深与颜色减淡正确导出半透明叠加像素', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const opacity = panel.getByRole('textbox', { name: '不透明度' });
+  const fillLayer = async (hex: string, percent: string) => {
+    await page.getByRole('button', { name: '设置前景色' }).click();
+    const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+    await picker.getByLabel('#', { exact: true }).fill(hex);
+    await picker.getByRole('button', { name: '确定' }).click();
+    await page.getByRole('region', { name: '画布' }).focus();
+    await page.keyboard.press('Alt+Backspace');
+    await opacity.fill(percent);
+    await opacity.press('Enter');
+  };
+  await fillLayer('b44b79', '67');
+  await panel.getByRole('button', { name: '创建新图层' }).click();
+  await fillLayer('3fd168', '70');
+
+  const blend = panel.getByRole('combobox', { name: '混合模式' });
+  const menubar = page.getByRole('menubar');
+  const expected = { 'color-burn': [56, 89, 54, 230], 'color-dodge': [181, 203, 160, 230] };
+  for (const [mode, rgba] of Object.entries(expected)) {
+    await blend.selectOption(mode);
+    await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
+    await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /导出/ }).click();
+    const dialog = page.getByRole('dialog', { name: '导出（另存为）' });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: '确定' }).click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const pixel = await page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    }, bytes.toString('base64'));
+    const maxDelta = Math.max(...rgba.map((value, i) => Math.abs(value - pixel[i]!)));
+    expect(maxDelta, `${mode} 导出像素 ${pixel.join(', ')}`).toBeLessThanOrEqual(3);
+  }
+});
 
 test('触控板捏合从第一次小幅变化起连续缩放', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);

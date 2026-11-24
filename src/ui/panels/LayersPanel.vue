@@ -173,6 +173,7 @@ onBeforeUnmount(removeDragListeners);
       <select
         v-model="blendMode"
         class="ps-select blend"
+        data-document-history
         :disabled="!active"
         :aria-label="S.layers.blendMode"
       >

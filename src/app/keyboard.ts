@@ -63,7 +63,14 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
     const primaryModifier = e.ctrlKey || e.metaKey;
     const ctrlEnter = enter && primaryModifier && !e.altKey && !e.shiftKey;
     if (isEditableTarget(e.target)) {
-      if ((e.code === 'Escape' || ctrlEnter) && deps.handleToolKey?.(e)) e.preventDefault();
+      if ((e.code === 'Escape' || ctrlEnter) && deps.handleToolKey?.(e)) {
+        e.preventDefault();
+      } else if (
+        e.target instanceof HTMLSelectElement &&
+        e.target.hasAttribute('data-document-history')
+      ) {
+        dispatchCommandShortcut(e, deps, true);
+      }
       return;
     }
 
@@ -92,20 +99,7 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       }
     }
 
-    for (const c of deps.commands) {
-      if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
-      if (c.deferToNative) return;
-      if (c.id === 'view.togglePanels') {
-        if (!(e.target instanceof Element) || !e.target.matches('.canvas-host')) return;
-        if (e.repeat) {
-          e.preventDefault();
-          return;
-        }
-      }
-      e.preventDefault();
-      if (isEnabled(c, deps.getContext())) deps.runCommand(c);
-      return;
-    }
+    if (dispatchCommandShortcut(e, deps)) return;
 
     if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       if (
@@ -149,6 +143,29 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       deps.resetForeground();
     }
   };
+}
+
+function dispatchCommandShortcut(
+  e: KeyboardEvent,
+  deps: KeyboardDeps,
+  historyOnly = false,
+): boolean {
+  for (const c of deps.commands) {
+    if (historyOnly && c.id !== 'edit.undo' && c.id !== 'edit.redo') continue;
+    if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
+    if (c.deferToNative) return true;
+    if (c.id === 'view.togglePanels') {
+      if (!(e.target instanceof Element) || !e.target.matches('.canvas-host')) return true;
+      if (e.repeat) {
+        e.preventDefault();
+        return true;
+      }
+    }
+    e.preventDefault();
+    if (isEnabled(c, deps.getContext())) deps.runCommand(c);
+    return true;
+  }
+  return false;
 }
 
 export function createKeyUpHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {

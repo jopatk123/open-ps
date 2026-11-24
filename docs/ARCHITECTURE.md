@@ -181,7 +181,7 @@ export class Layer {
 - **只有一种图层**。是否"文字图层"只看 `text` 是否存在；合成、导出、缩略图、合并都只读 `surface`，完全不关心 `text`。这就是与 BitMappery `LAYER_IMAGE` / `LAYER_GRAPHIC` 双类型的根本区别。
 - 图层带偏移 `(x, y)` 且表面大小独立于文档：移动图层只改偏移，无损且 O(1)；移出画布的像素不丢（与 PS 一致）。
 - 裁剪会把所有图层裁到新画布范围（与 CS5 默认"删除裁剪像素"一致），避免表面无限增长。
-- `blendMode` 参与合成、导出与合并：浏览器路径设置 `globalCompositeOperation`，Node 单元测试走 `ops/blendModes.ts` 的 W3C 软件公式；底层透明像素按标准回退为源色。合并后图层重置为 `normal` 且不透明度为 1，避免二次混合。
+- `blendMode` 参与合成、导出与合并。浏览器通常使用 `globalCompositeOperation`。首次使用颜色加深或颜色减淡时，先检测原生 Canvas 的半透明混合结果，检测失败时对相交区域分块应用 `ops/blendModes.ts` 的 W3C 软件公式。Node 单元测试也使用该公式。底层像素完全透明时保留源色，合并后图层重置为 `normal` 且不透明度为 1，避免二次混合。
 
 ### 4.2 Surface（像素表面）
 

@@ -331,7 +331,7 @@ test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输�
   await expect(opacity).toHaveValue('45%');
 });
 
-test('图层面板可切换混合模式并撤销', async ({ page, releaseUrl }) => {
+test('图层面板可切换混合模式并通过快捷键撤销和重做', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   const menubar = page.getByRole('menubar');
   await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
@@ -342,8 +342,15 @@ test('图层面板可切换混合模式并撤销', async ({ page, releaseUrl }) 
   const panel = page.getByRole('region', { name: '图层' });
   const blend = panel.getByRole('combobox', { name: '混合模式' });
   await expect(blend).toHaveValue('normal');
+  await blend.focus();
   await blend.selectOption('multiply');
   await expect(blend).toHaveValue('multiply');
+  await expect(blend).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(blend).toHaveValue('normal');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(blend).toHaveValue('multiply');
+
   await menubar.getByRole('menuitem', { name: '编辑', exact: true }).click();
   await page
     .getByRole('menu', { name: '编辑' })
