@@ -287,6 +287,7 @@ describe('合并图层', () => {
     const top = new Layer({ name: '图层 1', width: 4, height: 4 });
     paint(top, 0, 0, [255, 0, 0, 255]);
     top.opacity = 0.5;
+    top.blendMode = 'multiply';
     d.execute(
       new AddLayerCommand({
         layer: top,
@@ -300,6 +301,7 @@ describe('合并图层', () => {
     expect(d.layers).toHaveLength(1);
     expect(d.layers[0]!.name).toBe('背景');
     expect(d.layers[0]!.opacity).toBe(1);
+    expect(d.layers[0]!.blendMode).toBe('normal');
     const p = pixel(d, 0, 0);
     expect(p[0]).toBeGreaterThan(200);
     expect(p[3]).toBe(255);

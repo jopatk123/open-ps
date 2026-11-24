@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
-import { useWorkspaceStore, type LayerSummary } from '../../app/stores/workspace';
+import {
+  BLEND_MODE_GROUPS,
+  useWorkspaceStore,
+  type BlendMode,
+  type LayerSummary,
+} from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
@@ -18,6 +23,13 @@ const opacity = computed({
   get: () => active.value?.opacity ?? 100,
   set: (v: number) => {
     if (active.value) workspace.previewLayerOpacity(active.value.id, v);
+  },
+});
+
+const blendMode = computed({
+  get: () => active.value?.blendMode ?? 'normal',
+  set: (v: BlendMode) => {
+    if (active.value) workspace.setLayerBlendMode(active.value.id, v);
   },
 });
 
@@ -158,8 +170,18 @@ onBeforeUnmount(removeDragListeners);
     </div>
 
     <div class="layer-props">
-      <select class="ps-select blend" disabled :aria-label="S.layers.blendMode">
-        <option>{{ S.layers.blendNormal }}</option>
+      <select
+        v-model="blendMode"
+        class="ps-select blend"
+        :disabled="!active"
+        :aria-label="S.layers.blendMode"
+      >
+        <template v-for="(group, gi) in BLEND_MODE_GROUPS" :key="gi">
+          <option v-if="gi > 0" disabled>────────</option>
+          <option v-for="mode in group" :key="mode" :value="mode">
+            {{ S.layers.blendModes[mode] }}
+          </option>
+        </template>
       </select>
       <NumberField
         :key="active?.id"
@@ -298,7 +320,7 @@ onBeforeUnmount(removeDragListeners);
 }
 
 .blend {
-  width: 92px;
+  width: 108px;
 }
 
 .layer-list {

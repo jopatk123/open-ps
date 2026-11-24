@@ -246,12 +246,19 @@ describe('workspace store', () => {
     s.commitLayerOpacity();
     expect(s.activeLayer?.opacity).toBe(40);
 
+    s.setLayerBlendMode(l.id, 'multiply');
+    expect(s.activeLayer?.blendMode).toBe('multiply');
+    s.setLayerBlendMode(l.id, 'multiply');
+
     s.duplicateLayer(l.id);
     expect(names(s)).toEqual(['天空', '天空 副本', '背景']);
     expect(s.activeLayer?.visible).toBe(false);
+    expect(s.activeLayer?.blendMode).toBe('multiply');
 
     s.undo();
     expect(names(s)).toEqual(['天空', '背景']);
+    s.undo();
+    expect(s.activeLayer?.blendMode).toBe('normal');
     s.undo();
     expect(s.activeLayer?.opacity).toBe(100);
   });

@@ -1,11 +1,13 @@
 import type { LayerId } from '../../../lib/id';
 import type { Document } from '../../Document';
+import type { BlendMode } from '../../ops/blendModes';
 import type { Command } from '../Command';
 
 export interface LayerProps {
   name: string;
   visible: boolean;
   opacity: number;
+  blendMode: BlendMode;
   x: number;
   y: number;
 }
@@ -40,6 +42,7 @@ export function snapshotLayerProps(layer: {
   name: string;
   visible: boolean;
   opacity: number;
+  blendMode: BlendMode;
   x: number;
   y: number;
 }): LayerProps {
@@ -47,6 +50,7 @@ export function snapshotLayerProps(layer: {
     name: layer.name,
     visible: layer.visible,
     opacity: layer.opacity,
+    blendMode: layer.blendMode,
     x: layer.x,
     y: layer.y,
   };

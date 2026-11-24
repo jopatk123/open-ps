@@ -5,6 +5,7 @@
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import type { Document } from '../../document/Document';
+import { BLEND_MODE_GROUPS, type BlendMode } from '../../document/ops/blendModes';
 import type { CanvasSizeOpts } from '../../document/ops/canvasSize';
 import type { ImageSizeOpts } from '../../document/ops/imageSize';
 import type { ExportFormat } from '../../export/formats';
@@ -72,6 +73,7 @@ import {
   rasterizeActiveLayer as runRasterizeActiveLayer,
   renameLayer as runRenameLayer,
   selectLayer as runSelectLayer,
+  setLayerBlendMode as runSetLayerBlendMode,
   toggleVisibility as runToggleVisibility,
 } from '../layerActions';
 import {
@@ -105,6 +107,7 @@ import type { DocumentSummary, LayerSummary } from './workspaceSummary';
 import type { OpacityGesture } from '../workspaceHost';
 
 export type { DocumentSummary, LayerSummary } from './workspaceSummary';
+export { BLEND_MODE_GROUPS, type BlendMode };
 export type { EncodedExport, NewDocumentBackground };
 export type { TextEditorCss };
 
@@ -226,6 +229,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     renameLayer(layerId: LayerId, name: string) {
       runRenameLayer(this, layerId, name);
+    },
+    setLayerBlendMode(layerId: LayerId, blendMode: BlendMode) {
+      runSetLayerBlendMode(this, layerId, blendMode);
     },
     previewLayerOpacity(layerId: LayerId, opacity: number) {
       runPreviewLayerOpacity(this, layerId, opacity);

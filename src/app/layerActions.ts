@@ -10,6 +10,7 @@ import {
 import { Layer } from '../document/Layer';
 import { mergeDownCommand, mergeVisibleCommand } from '../document/ops/merge';
 import { rasterizeCommand } from '../document/ops/rasterize';
+import type { BlendMode } from '../document/ops/blendModes';
 import type { DocumentId, LayerId } from '../lib/id';
 import { runGeometryEdit } from './documentLifecycle';
 import { S } from './strings';
@@ -36,6 +37,27 @@ export function toggleVisibility(store: WorkspaceHost, layerId: LayerId): void {
       before,
       after,
       label: S.history.layerVisibility,
+    }),
+  );
+}
+
+export function setLayerBlendMode(
+  store: WorkspaceHost,
+  layerId: LayerId,
+  blendMode: BlendMode,
+): void {
+  store.commitLayerOpacity();
+  const doc = store.activeDocument();
+  const layer = doc?.layerById(layerId);
+  if (!doc || !layer || layer.blendMode === blendMode) return;
+  const before = snapshotLayerProps(layer);
+  const after = { ...before, blendMode };
+  doc.execute(
+    new SetLayerPropsCommand({
+      layerId,
+      before,
+      after,
+      label: S.history.layerBlendMode,
     }),
   );
 }

@@ -1,5 +1,6 @@
 import type { RGBA } from '../lib/color';
 import { createId, type LayerId } from '../lib/id';
+import type { BlendMode } from './ops/blendModes';
 import { cloneSurface, createSurface, fillSurface, get2d, type Surface } from './surface';
 
 export interface TextSource {
@@ -33,6 +34,7 @@ export class Layer {
   visible: boolean;
   /** 0..1 */
   opacity: number;
+  blendMode: BlendMode;
   x: number;
   y: number;
   surface: Surface;
@@ -45,6 +47,7 @@ export class Layer {
     height: number;
     visible?: boolean;
     opacity?: number;
+    blendMode?: BlendMode;
     x?: number;
     y?: number;
     surface?: Surface;
@@ -55,6 +58,7 @@ export class Layer {
     this.name = init.name;
     this.visible = init.visible ?? true;
     this.opacity = init.opacity ?? 1;
+    this.blendMode = init.blendMode ?? 'normal';
     this.x = init.x ?? 0;
     this.y = init.y ?? 0;
     this.surface = init.surface ?? createSurface(init.width, init.height);
@@ -78,6 +82,7 @@ export class Layer {
       height: this.surface.height,
       visible: this.visible,
       opacity: this.opacity,
+      blendMode: this.blendMode,
       x: this.x,
       y: this.y,
       surface: cloneSurface(this.surface),

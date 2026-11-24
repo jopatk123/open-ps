@@ -1,5 +1,6 @@
 import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
+import type { BlendMode } from '../../document/ops/blendModes';
 import type { DocumentId, LayerId } from '../../lib/id';
 import { S } from '../strings';
 
@@ -9,6 +10,7 @@ export interface LayerSummary {
   visible: boolean;
   /** 0..100，供图层面板显示 */
   opacity: number;
+  blendMode: BlendMode;
   isText: boolean;
   filled: boolean;
   thumbVersion: number;
@@ -68,6 +70,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       name: l.name,
       visible: l.visible,
       opacity: opacity100(l.opacity),
+      blendMode: l.blendMode,
       isText: l.isText,
       filled: l.filled,
       thumbVersion: 0,

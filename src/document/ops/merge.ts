@@ -41,6 +41,7 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
       after: {
         ...snapshotLayerProps(below),
         opacity: 1,
+        blendMode: 'normal',
         visible: true,
         x: merged.x,
         y: merged.y,
@@ -73,6 +74,7 @@ export function mergeVisibleCommand(doc: Document, label: string): Command | nul
       after: {
         ...snapshotLayerProps(keep),
         opacity: 1,
+        blendMode: 'normal',
         visible: true,
         x: merged.x,
         y: merged.y,

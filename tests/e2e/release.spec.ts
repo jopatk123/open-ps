@@ -331,6 +331,33 @@ test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输�
   await expect(opacity).toHaveValue('45%');
 });
 
+test('图层面板可切换混合模式并撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const menubar = page.getByRole('menubar');
+  await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await page.getByRole('button', { name: '创建新图层' }).click();
+
+  const panel = page.getByRole('region', { name: '图层' });
+  const blend = panel.getByRole('combobox', { name: '混合模式' });
+  await expect(blend).toHaveValue('normal');
+  await blend.selectOption('multiply');
+  await expect(blend).toHaveValue('multiply');
+  await menubar.getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await page
+    .getByRole('menu', { name: '编辑' })
+    .getByRole('menuitem', { name: '撤销 图层混合模式' })
+    .click();
+  await expect(blend).toHaveValue('normal');
+
+  await blend.selectOption('screen');
+  await panel.getByText('背景', { exact: true }).click();
+  await expect(blend).toHaveValue('normal');
+  await panel.getByText('图层 1', { exact: true }).click();
+  await expect(blend).toHaveValue('screen');
+});
+
 test('滚轮一次即可缩放，按档缩放跳过相同的显示百分比', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();

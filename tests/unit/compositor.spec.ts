@@ -14,6 +14,36 @@ import { RGBA_WHITE } from '../../src/lib/color';
 import { compositeLayers, type LivePaint } from '../../src/document/ops/compositeLayers';
 
 describe('Compositor', () => {
+  it('正片叠底叠在白底上保持源色，透明底不压黑', () => {
+    const bg = new Layer({ name: '背景', width: 2, height: 2, fill: RGBA_WHITE });
+    const fg = new Layer({
+      name: '红',
+      width: 1,
+      height: 1,
+      fill: { r: 255, g: 0, b: 0, a: 255 },
+      blendMode: 'multiply',
+    });
+    const dest = createSurface(2, 2);
+    compositeLayers([bg, fg], dest, { x: 0, y: 0, width: 2, height: 2 });
+    expect([...readPixels(dest, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 0, 0, 255,
+    ]);
+
+    const hole = new Layer({ name: '透明', width: 2, height: 2 });
+    const stamp = new Layer({
+      name: '红',
+      width: 1,
+      height: 1,
+      fill: { r: 255, g: 0, b: 0, a: 255 },
+      blendMode: 'multiply',
+    });
+    const overClear = createSurface(2, 2);
+    compositeLayers([hole, stamp], overClear, { x: 0, y: 0, width: 2, height: 2 });
+    expect([...readPixels(overClear, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual([
+      255, 0, 0, 255,
+    ]);
+  });
+
   it('自下而上合成，隐藏层跳过，不透明度做 src-over', () => {
     const bg = new Layer({ name: '背景', width: 4, height: 4, fill: RGBA_WHITE });
     const fg = new Layer({

@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解及 Step 21 剪贴板快捷工作流同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流及 Step 22 图层混合模式同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -51,7 +51,7 @@ open-ps/
 │  │  │  ├─ History.ts
 │  │  │  ├─ Command.ts
 │  │  │  └─ commands/         # PixelPatch、AddLayer、RemoveLayer、Reorder、SetSelection …
-│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、duplicate …
+│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、blendModes、compositeLayers …
 │  ├─ canvas/                 # 视口与渲染（不依赖 Vue）
 │  │  ├─ Viewport.ts          # 缩放/平移数学、屏幕↔文档坐标
 │  │  ├─ Compositor.ts        # 图层合成 + 合成缓存 + 脏矩形
@@ -168,6 +168,7 @@ export class Layer {
   name: string;
   visible: boolean;
   opacity: number;            // 0..1
+  blendMode: BlendMode;       // 缺省 'normal'；16 种 CS5 常用模式
   x: number;                  // 整数像素偏移
   y: number;
   surface: Surface;           // 像素
@@ -180,7 +181,7 @@ export class Layer {
 - **只有一种图层**。是否"文字图层"只看 `text` 是否存在；合成、导出、缩略图、合并都只读 `surface`，完全不关心 `text`。这就是与 BitMappery `LAYER_IMAGE` / `LAYER_GRAPHIC` 双类型的根本区别。
 - 图层带偏移 `(x, y)` 且表面大小独立于文档：移动图层只改偏移，无损且 O(1)；移出画布的像素不丢（与 PS 一致）。
 - 裁剪会把所有图层裁到新画布范围（与 CS5 默认"删除裁剪像素"一致），避免表面无限增长。
-- 混合模式字段 v1 不存在；以后加入时只影响 `Compositor` 的 `globalCompositeOperation`。
+- `blendMode` 参与合成、导出与合并：浏览器路径设置 `globalCompositeOperation`，Node 单元测试走 `ops/blendModes.ts` 的 W3C 软件公式；底层透明像素按标准回退为源色。合并后图层重置为 `normal` 且不透明度为 1，避免二次混合。
 
 ### 4.2 Surface（像素表面）
 
@@ -333,7 +334,7 @@ overlay canvas（叠在上面，同尺寸）
   ④ 蚂蚁线、裁剪框与压暗、变换框、钢笔路径、笔刷光标、文字编辑框占位
 ```
 
-- **合成缓存**：每个文档一张文档尺寸的 `OffscreenCanvas`。`Compositor` 订阅 `pixels`/`structure` 事件，累积脏矩形，在下一帧只重合成脏区：清空脏区 → 从下到上 `drawImage(layer.surface)`（`globalAlpha = opacity`，跳过隐藏层）→ 叠加正在进行的笔触缓冲（见 §8.3）。
+- **合成缓存**：每个文档一张文档尺寸的 `OffscreenCanvas`。`Compositor` 订阅 `pixels`/`structure` 事件，累积脏矩形，在下一帧只重合成脏区：清空脏区 → 从下到上 `drawImage(layer.surface)`（`globalAlpha = opacity`，`globalCompositeOperation` 取自 `blendMode`，跳过隐藏层）→ 叠加正在进行的笔触缓冲（见 §8.3）。LivePaint 先合入当前层缓冲，再按该层 `blendMode` 与 `opacity` 叠到下层。
 - **按需渲染**：没有常驻循环。任何变化调用 `requestRender()`，用 `requestAnimationFrame` 合并到一帧；蚂蚁线动画是唯一的定时刷新，且只重画 overlay。
 - 平移/缩放只重画 ①–③ 的屏幕投影，不触碰合成缓存，保证手感。
 - 自由变换预览：在合成区域内对目标图层进行预乘 Alpha 的双线性采样，提交前保留原图层。

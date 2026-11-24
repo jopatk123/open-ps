@@ -10,10 +10,10 @@ import {
   readPixels,
   writePixels,
   type PixelBlock,
-  type SoftwareCanvas,
   type Surface,
 } from '../surface';
 import { blendCloneCoverage, blendCoverage } from './blendCoverage';
+import { blendImageData, resolveBlendMode, toCanvasCompositeOp } from './blendModes';
 import type { TransformBox } from '../../lib/affine';
 import { stampAffine } from './affineSample';
 import { eraseSprite, layerRect, stampSprite } from './floatPixels';
@@ -131,7 +131,7 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
       eraseSprite(block, hit, live.pixels, live.from);
       stampSprite(block, hit, live.pixels, live.to);
     }
-    blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer.opacity);
+    blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
     return;
   }
   const ctx = get2d(dest) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -140,6 +140,7 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
   ctx.rect(clip.x - bounds.x, clip.y - bounds.y, clip.width, clip.height);
   ctx.clip();
   ctx.globalAlpha = layer.opacity;
+  ctx.globalCompositeOperation = toCanvasCompositeOp(layer.blendMode);
   ctx.drawImage(layer.surface as CanvasImageSource, rect.x - bounds.x, rect.y - bounds.y);
   ctx.restore();
 }
@@ -176,12 +177,14 @@ function drawTransform(
     }
   }
   stampAffine(block, hit, live.source, live.sourceRect, live.box);
-  blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer.opacity);
+  blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
 }
 
-function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, alpha: number): void {
+function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, layer: Layer): void {
+  const alpha = layer.opacity;
+  const mode = resolveBlendMode(layer.blendMode);
   if (isSoftwareCanvas(dest)) {
-    blendImageData(dest, img, dx, dy, alpha);
+    blendImageData(dest, img, dx, dy, alpha, mode);
     return;
   }
   const tmp = createSurface(img.width, img.height);
@@ -189,38 +192,7 @@ function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, alph
   const ctx = get2d(dest) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   ctx.save();
   ctx.globalAlpha = alpha;
+  ctx.globalCompositeOperation = toCanvasCompositeOp(mode);
   ctx.drawImage(tmp as CanvasImageSource, dx, dy);
   ctx.restore();
-}
-
-function blendImageData(
-  dest: SoftwareCanvas,
-  img: PixelBlock,
-  dx: number,
-  dy: number,
-  alpha: number,
-): void {
-  const x0 = Math.max(0, Math.floor(dx));
-  const y0 = Math.max(0, Math.floor(dy));
-  const x1 = Math.min(dest.width, x0 + img.width);
-  const y1 = Math.min(dest.height, y0 + img.height);
-  for (let yy = y0; yy < y1; yy++) {
-    for (let xx = x0; xx < x1; xx++) {
-      const si = ((yy - y0) * img.width + (xx - x0)) * 4;
-      const di = (yy * dest.width + xx) * 4;
-      const sa = ((img.data[si + 3] ?? 0) / 255) * alpha;
-      if (sa <= 0) continue;
-      const da = (dest.data[di + 3] ?? 0) / 255;
-      const outA = sa + da * (1 - sa);
-      const inv = da * (1 - sa);
-      dest.data[di] = Math.round(((img.data[si] ?? 0) * sa + (dest.data[di] ?? 0) * inv) / outA);
-      dest.data[di + 1] = Math.round(
-        ((img.data[si + 1] ?? 0) * sa + (dest.data[di + 1] ?? 0) * inv) / outA,
-      );
-      dest.data[di + 2] = Math.round(
-        ((img.data[si + 2] ?? 0) * sa + (dest.data[di + 2] ?? 0) * inv) / outA,
-      );
-      dest.data[di + 3] = Math.round(outA * 255);
-    }
-  }
 }
