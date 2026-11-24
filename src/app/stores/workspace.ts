@@ -457,8 +457,9 @@ export const useWorkspaceStore = defineStore('workspace', {
       const run = () => {
         void (async () => {
           if (!this.beginFilter()) return;
+          const session = this.filterSession;
           const ok = await this.commitFilter({ kind });
-          if (!ok) this.cancelFilter();
+          if (!ok && this.filterSession === session) this.cancelFilter();
         })();
       };
       if (!this.confirmRasterization(run, false)) return;

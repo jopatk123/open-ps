@@ -115,6 +115,19 @@ describe('色彩调整纯函数', () => {
 });
 
 describe('色彩调整会话', () => {
+  it('全透明图层反相不产生历史记录', async () => {
+    const doc = createDocument({
+      name: 't',
+      width: 2,
+      height: 2,
+      baseLayerName: '图层',
+      nextLayerNumber: 1,
+    });
+    const session = new FilterSession(doc, doc.activeLayer!);
+    expect(await session.commit({ kind: 'invert' }, '反相')).toBe(true);
+    expect(doc.history.canUndo).toBe(false);
+  });
+
   it('反相提交后可一步撤销，选区外不变', async () => {
     const doc = createDocument({
       name: 't',

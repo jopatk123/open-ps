@@ -123,7 +123,7 @@ export class FilterSession {
       this.#restore();
       return;
     }
-    const signal = this.#startJob();
+    const { signal } = this.#startJob();
     const patch = await this.#compute(params, writeRect, signal, onProgress);
     if (signal.aborted) return;
     this.#restore();
@@ -145,9 +145,26 @@ export class FilterSession {
       return true;
     }
     this.cancelPending();
-    const signal = this.#startJob();
-    const patch = await this.#compute(params, writeRect, signal, onProgress);
-    if (signal.aborted) return false;
+    const controller = this.#startJob();
+    const { signal } = controller;
+    const selection = this.doc.selection;
+    const abort = () => controller.abort();
+    const stopListening = [
+      this.doc.events.on('selection', abort),
+      this.doc.events.on('structure', abort),
+      this.doc.events.on('pixels', ({ layerId }) => {
+        if (layerId === this.layer.id) abort();
+      }),
+    ];
+    let patch: PixelBlock | null;
+    try {
+      patch = await this.#compute(params, writeRect, signal, onProgress);
+    } finally {
+      for (const stop of stopListening) stop();
+    }
+    if (signal.aborted || this.doc.selection !== selection || this.doc.activeLayer !== this.layer) {
+      return false;
+    }
     this.#restore();
     if (!patch) return true;
     const local = localRect(writeRect, this.layer);
@@ -173,10 +190,10 @@ export class FilterSession {
     return vis ? intersectRect(target, roundOutRect(vis)) : null;
   }
 
-  #startJob(): AbortSignal {
+  #startJob(): AbortController {
     const controller = new AbortController();
     this.#abort = controller;
-    return controller.signal;
+    return controller;
   }
 
   async #compute(

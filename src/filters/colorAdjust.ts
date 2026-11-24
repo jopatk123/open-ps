@@ -90,15 +90,14 @@ function walkPixels(
   width: number,
   height: number,
   onProgress: ((value: number) => void) | undefined,
-  pixel: (out: Uint8ClampedArray, i: number, r: number, g: number, b: number, a: number) => void,
+  pixel: (out: Uint8ClampedArray, i: number, r: number, g: number, b: number) => void,
 ): Uint8ClampedArray {
-  const expected = width * height * 4;
-  if (src.length !== expected) throw new Error('像素缓冲尺寸不匹配');
-  const out = new Uint8ClampedArray(expected);
+  const out = new Uint8ClampedArray(src);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      pixel(out, i, src[i] ?? 0, src[i + 1] ?? 0, src[i + 2] ?? 0, src[i + 3] ?? 0);
+      if (src[i + 3] === 0) continue;
+      pixel(out, i, src[i] ?? 0, src[i + 1] ?? 0, src[i + 2] ?? 0);
     }
     if (onProgress && (y & 15) === 15) onProgress(y / height);
   }
@@ -117,11 +116,10 @@ function brightnessContrast(
   if (brightness === 0 && contrast === 0) return copyPixels(src, onProgress);
   const bt = brightness / 150;
   const cf = contrast >= 0 ? 1 + contrast / 100 : 1 + contrast / 50;
-  return walkPixels(src, width, height, onProgress, (out, i, r, g, b, a) => {
+  return walkPixels(src, width, height, onProgress, (out, i, r, g, b) => {
     out[i] = applyContrast(applyBrightness(r / 255, bt), cf) * 255;
     out[i + 1] = applyContrast(applyBrightness(g / 255, bt), cf) * 255;
     out[i + 2] = applyContrast(applyBrightness(b / 255, bt), cf) * 255;
-    out[i + 3] = a;
   });
 }
 
@@ -143,7 +141,7 @@ function hueSaturation(
   const lightT = lightness / 100;
   const colorH = ((((hue + 180) % 360) + 360) % 360) / 360;
   const colorS = (saturation + 100) / 200;
-  return walkPixels(src, width, height, onProgress, (out, i, r, g, b, a) => {
+  return walkPixels(src, width, height, onProgress, (out, i, r, g, b) => {
     let nr: number;
     let ng: number;
     let nb: number;
@@ -159,7 +157,6 @@ function hueSaturation(
     out[i] = applyLightness(nr, lightT);
     out[i + 1] = applyLightness(ng, lightT);
     out[i + 2] = applyLightness(nb, lightT);
-    out[i + 3] = a;
   });
 }
 
@@ -169,12 +166,11 @@ function desaturate(
   height: number,
   onProgress?: (value: number) => void,
 ): Uint8ClampedArray {
-  return walkPixels(src, width, height, onProgress, (out, i, r, g, b, a) => {
+  return walkPixels(src, width, height, onProgress, (out, i, r, g, b) => {
     const y = Math.round(luma(r, g, b));
     out[i] = y;
     out[i + 1] = y;
     out[i + 2] = y;
-    out[i + 3] = a;
   });
 }
 
@@ -184,11 +180,10 @@ function invert(
   height: number,
   onProgress?: (value: number) => void,
 ): Uint8ClampedArray {
-  return walkPixels(src, width, height, onProgress, (out, i, r, g, b, a) => {
+  return walkPixels(src, width, height, onProgress, (out, i, r, g, b) => {
     out[i] = 255 - r;
     out[i + 1] = 255 - g;
     out[i + 2] = 255 - b;
-    out[i + 3] = a;
   });
 }
 
@@ -205,6 +200,7 @@ export function colorAdjust(
 ): Uint8ClampedArray {
   const w = Math.max(1, width | 0);
   const h = Math.max(1, height | 0);
+  if (src.length !== w * h * 4) throw new Error('像素缓冲尺寸不匹配');
   if (op.kind === 'brightnessContrast') {
     return brightnessContrast(
       src,

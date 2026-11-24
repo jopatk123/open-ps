@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
@@ -6,6 +7,7 @@ import { __resetClipboardForTests } from '../../src/app/clipboardActions';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { Selection } from '../../src/document/Selection';
 import { readPixels, writePixels } from '../../src/document/surface';
+import * as filterClient from '../../src/filters/client';
 import { TextTool } from '../../src/tools/text/TextTool';
 import { pointer } from './toolContext';
 import { encodeDocument } from '../../src/export/encode';
@@ -60,6 +62,49 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['背景']);
     seed(s);
     expect(s.summaries.map((t) => t.name)).toEqual(['未命名-1', '未命名-2']);
+  });
+
+  it('连续启动即时调整时，旧任务的清理不取消新任务', async () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    const original = filterClient.runColorAdjust;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const worker = vi.spyOn(filterClient, 'runColorAdjust').mockImplementation(async (...args) => {
+      if (args[1].kind === 'invert') await pending;
+      return original(...args);
+    });
+    try {
+      s.applyColorAdjust('desaturate');
+      s.applyColorAdjust('invert');
+      await flushPromises();
+      release();
+      await flushPromises();
+      expect(doc.history.undoLabel).toBe('反相');
+    } finally {
+      worker.mockRestore();
+    }
+  });
+
+  it('即时调整等待结果时，后续填充不会被旧像素覆盖', async () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    useShellStore().setForeground('#ff0000');
+
+    s.applyColorAdjust('invert');
+    s.fillForeground();
+
+    await flushPromises();
+    expect(s.filterSession).toBeNull();
+    const readColor = () => [
+      ...readPixels(doc.activeLayer!.surface, { x: 0, y: 0, width: 1, height: 1 }).data,
+    ];
+    expect(readColor()).toEqual([255, 0, 0, 255]);
+    doc.undo();
+    expect(readColor()).toEqual([255, 255, 255, 255]);
+    expect(doc.history.canUndo).toBe(false);
   });
 
   it('透明背景底层命名为图层 1', () => {
