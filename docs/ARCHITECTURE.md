@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式、Step 23 椭圆选框/羽化、Step 24 基础色彩调整及 Step 25 分层工程 `.ops` / 本地草稿同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与已落地能力同步（Wave 1–2 / Step 1–25：v1.0.0 Toy 发布、PDF 进出、字符面板、workspace 拆解、剪贴板、混合模式、椭圆/羽化、色彩调整、`.ops` 与本地草稿）。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型

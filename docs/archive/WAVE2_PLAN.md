@@ -1,8 +1,8 @@
-# open-ps 下一波（Wave 2 / v1.2）设计方案与实施技术路线
+# open-ps Wave 2 设计方案归档（Step 20–25）
 
-> 状态：**Step 20–25 已落地**。
+> 归档说明：本文档为 Wave 2（剪贴板、混合模式、椭圆/羽化、色彩调整、`.ops` 与草稿，以及 `workspace.ts` 拆解）的拍板设计与技术路线。Step 20–25 已全部落地，现行路线图见 [../ROADMAP.md](../ROADMAP.md)。
 > 原则：在坚持 **CS5 手感、单一像素图层模型、零后端纯静态发布、单文件有效行数可控** 的前提下，优先补齐真实修图工作流中体感最强的核心缺口。
-> 每个 Step 实施前先同步更新 [PRODUCT.md](./PRODUCT.md) 与 [ARCHITECTURE.md](./ARCHITECTURE.md) 对应章节，再落代码。
+> 产品范围与架构以落地后的 [../PRODUCT.md](../PRODUCT.md)、[../ARCHITECTURE.md](../ARCHITECTURE.md) 为准。
 
 ---
 
@@ -21,14 +21,14 @@
 
 ## 2. Wave 2 范围规划与取舍
 
-| Step | 模块 | 核心产出 | 优先级 | 预估复杂度 |
-| --- | --- | --- | --- | --- |
-| **Step 20** | **架构减负：拆解 `workspace.ts`** | 将 `workspace.ts` 拆分为薄 store + 领域动作模块，控制在 ≤ 600 行，无功能回归（已落地） | **P0（前置底座）** | 低 |
-| **Step 21** | **剪贴板与高频快捷键工作流** | `Ctrl+A` 全选、`Ctrl+C` / `Ctrl+X` / `Ctrl+V`（含系统剪贴板图片粘贴）、`Ctrl+J` 选区拷贝图层、`Tab` 隐藏面板（已落地） | **P0（体感最强）** | 中 |
-| **Step 22** | **图层混合模式（Blend Modes）** | 激活图层面板「正常 ▼」下拉框，支持 16 种 CS5 常用混合模式，实时合成、合并、导出全链路一致（已落地） | **P0（低成本高收益）** | 低–中 |
-| **Step 23** | **选区增强：椭圆选框 + 羽化** | 选择工具选项栏增加矩形/椭圆切换、羽化（0–250px）；升级 `Selection` 灰度 mask 运算与蚂蚁线等值轮廓（已落地） | **P1** | 中 |
-| **Step 24** | **基础色彩调整** | `图像 › 调整`（或平铺项）：亮度/对比度、色相/饱和度、反相、去色；复用滤镜 Worker 与可视区实时预览（已落地） | **P1** | 中 |
-| **Step 25** | **分层工程文件（`.ops`）与本地草稿** | 导出/打开 `.ops`（自写无压缩/Deflate ZIP：manifest JSON + PNG 图层，完整保留文字图层与混合模式）；可选 IndexedDB 自动保存（已落地） | **P2（按需拍板）** | 中–高 |
+| Step        | 模块                                 | 核心产出                                                                                                                            | 优先级                 | 预估复杂度 |
+| ----------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ---------- |
+| **Step 20** | **架构减负：拆解 `workspace.ts`**    | 将 `workspace.ts` 拆分为薄 store + 领域动作模块，控制在 ≤ 600 行，无功能回归（已落地）                                              | **P0（前置底座）**     | 低         |
+| **Step 21** | **剪贴板与高频快捷键工作流**         | `Ctrl+A` 全选、`Ctrl+C` / `Ctrl+X` / `Ctrl+V`（含系统剪贴板图片粘贴）、`Ctrl+J` 选区拷贝图层、`Tab` 隐藏面板（已落地）              | **P0（体感最强）**     | 中         |
+| **Step 22** | **图层混合模式（Blend Modes）**      | 激活图层面板「正常 ▼」下拉框，支持 16 种 CS5 常用混合模式，实时合成、合并、导出全链路一致（已落地）                                 | **P0（低成本高收益）** | 低–中      |
+| **Step 23** | **选区增强：椭圆选框 + 羽化**        | 选择工具选项栏增加矩形/椭圆切换、羽化（0–250px）；升级 `Selection` 灰度 mask 运算与蚂蚁线等值轮廓（已落地）                         | **P1**                 | 中         |
+| **Step 24** | **基础色彩调整**                     | `图像 › 调整`（或平铺项）：亮度/对比度、色相/饱和度、反相、去色；复用滤镜 Worker 与可视区实时预览（已落地）                         | **P1**                 | 中         |
+| **Step 25** | **分层工程文件（`.ops`）与本地草稿** | 导出/打开 `.ops`（自写无压缩/Deflate ZIP：manifest JSON + PNG 图层，完整保留文字图层与混合模式）；可选 IndexedDB 自动保存（已落地） | **P2（按需拍板）**     | 中–高      |
 
 ### 本波明确不做（延后至 Wave 3）
 
@@ -57,6 +57,7 @@
 ### Step 21 — 剪贴板与高频快捷键工作流
 
 #### 3.1 功能清单
+
 - **全选（`Ctrl+A`）**：在「选择」菜单增加「全选」，选中整张画布矩形，一步撤销。
 - **通过拷贝的图层（`Ctrl+J` 增强）**：
   - 无选区：保持现行为（复制整层）。
@@ -71,6 +72,7 @@
 - **隐藏面板（`Tab`）**：画布获得焦点且未编辑文字时，按 `Tab` 切换工具栏、选项栏与右侧面板坞的显隐。
 
 #### 3.2 技术要点与边界
+
 - `src/app/clipboard.ts`：封装内部剪贴板（含内存上限保护，超出时仅保留最新一份）、原生 `paste` 事件解析、以及 `PixelBlock ↔ Blob` 转换。
 - 复用 `document/ops/floatPixels.ts` 中的选区像素提取逻辑，避免重复写像素裁剪代码。
 - 严格遵守键盘分发规则：焦点在 `<input>` / `<textarea>` 或文字编辑态时，`Ctrl+A/C/X/V` 与 `Tab` 完全交还浏览器原生编辑，不劫持。
@@ -80,26 +82,29 @@
 ### Step 22 — 图层混合模式（Blend Modes）
 
 #### 3.1 模型与支持列表
+
 在 `src/document/Layer.ts` 新增可选字段 `blendMode?: BlendMode`（缺省为 `'normal'`），并纳入 `SetLayerPropsCommand` 支持一步撤销与图层复制保留。
 
 精选 CS5 最常用的 **16 种**（与 Canvas 2D `GlobalCompositeOperation` 一一对应，按 PS 经典分组加分隔线）：
 
-| 分组 | 模式（中文 / Canvas 2D 值） |
-| --- | --- |
-| 基础 | 正常 (`source-over`) |
-| 变暗组 | 变暗 (`darken`)、正片叠底 (`multiply`)、颜色加深 (`color-burn`) |
-| 变亮组 | 变亮 (`lighten`)、滤色 (`screen`)、颜色减淡 (`color-dodge`) |
-| 对比组 | 叠加 (`overlay`)、柔光 (`soft-light`)、强光 (`hard-light`) |
-| 比较组 | 差值 (`difference`)、排除 (`exclusion`) |
+| 分组   | 模式（中文 / Canvas 2D 值）                                              |
+| ------ | ------------------------------------------------------------------------ |
+| 基础   | 正常 (`source-over`)                                                     |
+| 变暗组 | 变暗 (`darken`)、正片叠底 (`multiply`)、颜色加深 (`color-burn`)          |
+| 变亮组 | 变亮 (`lighten`)、滤色 (`screen`)、颜色减淡 (`color-dodge`)              |
+| 对比组 | 叠加 (`overlay`)、柔光 (`soft-light`)、强光 (`hard-light`)               |
+| 比较组 | 差值 (`difference`)、排除 (`exclusion`)                                  |
 | 颜色组 | 色相 (`hue`)、饱和度 (`saturation`)、颜色 (`color`)、明度 (`luminosity`) |
 
 #### 3.2 双路径渲染一致性（关键技术细节）
+
 - **浏览器路径**（`OffscreenCanvas` / `HTMLCanvasElement`）：`compositeLayers.ts` 中 `drawLayer` / `blendBlock` 在 `ctx.save()` 后设置 `ctx.globalCompositeOperation = toCanvasCompositeOp(layer.blendMode)`。
 - **软件路径**：`src/document/ops/blendModes.ts` 实现 W3C Compositing and Blending Level 1 的分离与非分离混合公式，供 `SoftwareCanvas` 和浏览器回退使用。首次使用颜色加深或颜色减淡时进行半透明像素检测，检测失败时对相交区域分块应用软件公式。
 - **自动覆盖全链路**：由于视口渲染、导出（PNG/JPEG/WebP/PDF）、向下合并、合并所有图层全部复用 `compositeLayers`，实现该模块后全链路天然一致。
 - **边界**：当底层为透明像素时，混合模式按 W3C 标准自动回退为源色（避免透明底上正片叠底变黑）；带 `LivePaint`（画笔/仿制/自由变换预览）时，笔触先合入当前层缓冲，再以当前层的 `blendMode` 与 `opacity` 混合到下层，确保所见即所得。
 
 #### 3.3 UI 交互
+
 - 激活 `LayersPanel.vue` 顶部的混合模式下拉框（移除 `disabled`），按 PS 分组渲染分隔线。
 - 切换混合模式立即生效并入单步 `SetLayerPropsCommand` 历史。下拉框保留焦点时可使用撤销和重做快捷键，切换图层时同步回显。
 
@@ -108,7 +113,9 @@
 ### Step 23 — 选区增强：椭圆选框 + 羽化
 
 #### 3.1 选区模型灰度升级（`src/document/Selection.ts`）
+
 激活 `ARCHITECTURE.md §4.3` 预留的 `0..255` 灰度 mask 语义：
+
 - 新增 `Selection.fromEllipse(docW, docH, rect)`：按像素中心到椭圆方程距离做 4×4 超采样抗锯齿（或解析抗锯齿），生成平滑边缘 mask。
 - 新增 `featherMask(mask, width, height, radiusPx)`：复用 `filters/gaussianBlur.ts` 的单通道三次盒式近似（大图 > 400 万像素走 `filters.worker.ts`），把选区边界柔和化。
 - 升级 `Selection` 运算以正确支持 `0..255` 灰度值：
@@ -120,6 +127,7 @@
 - 蚂蚁线轮廓（`canvas/overlays/marchingAnts.ts`）：按 PS 规则以 `mask[i] >= 128` 提取边界线段；若选区非空但所有像素 `< 128`（极小选区加大羽化），提示「没有任何像素超过 50% 选择，选区边将不可见」但仍保留选区生效。
 
 #### 3.2 下游工具与操作适配（全面核查清单）
+
 - **清除（`Delete`）**：按 `alpha' = alpha * (1 - mask / 255)` 衰减透明度，而非硬清 0。
 - **前景色填充（`Alt+Backspace`）& 油漆桶（`G`）**：覆盖度乘以 `mask / 255`。
 - **画笔（`B`）& 仿制（`S`）**：`CoverageMap` 裁剪时按 `Math.round((cov * mask) / 255)` 叠加。
@@ -128,6 +136,7 @@
 - **智能填充（CAF）**：PatchMatch 内部仍按二值阈值（`>= 128`）判定洞区，回写主线程时按灰度 `mask / 255` 混合，边缘更自然。
 
 #### 3.3 UI 交互
+
 - `OptionsBar.vue`（选择工具 `M`）：在选区模式四按钮右侧增加「形状：矩形 / 椭圆」双图标切换按钮 + 「羽化（0–250 px）」数值输入（复用 `NumberField`）。
 - 「选择」菜单增加「羽化…」（`Shift+F6`），可对已有选区（含魔棒、钢笔创建的选区）事后施加羽化。
 
@@ -136,13 +145,16 @@
 ### Step 24 — 基础色彩调整
 
 #### 3.1 菜单与功能范围
+
 为严格遵循「仅 6 个顶级菜单」原则，在现有 **「图像」** 菜单下加一条分隔线，**平铺**以下 4 项（不引入二级子菜单，保持菜单交互最简）：
+
 1. **亮度/对比度…**：亮度（`-150..150`）、对比度（`-50..100`），实时可视区预览。
 2. **色相/饱和度…**（`Ctrl+U`）：色相（`-180..180°`）、饱和度（`-100..100`）、明度（`-100..100`），支持「着色」复选框，实时可视区预览。
 3. **去色**（`Shift+Ctrl+U`）：无弹窗，一步按 Rec.709 亮度权重转灰度（保持 RGBA 通道），支持选区限制与一步撤销。
 4. **反相**（`Ctrl+I`）：无弹窗，一步对 RGB 取反（`255 - c`，保留 alpha），支持选区限制与一步撤销。
 
 #### 3.2 技术架构（复用现有滤镜管线）
+
 - 在 `src/filters/` 新增纯函数 `colorAdjust.ts`（`applyBrightnessContrast`、`applyHueSaturation`、`applyDesaturate`、`applyInvert`），仅操作 `Uint8ClampedArray`，在 Node 下可做精确像素单测。
 - 接入 `filters.worker.ts` 与 `FilterSession`：自动获得可视区防抖预览、进度条、取消、选区限制（含 Step 23 羽化插值）、文字图层栅格化确认与 `PixelPatchCommand` 一步撤销。
 - 对话框复用 `FilterDialog.vue` 的 CS5 布局与预览开关机制，避免重复造轮子。
@@ -152,7 +164,9 @@
 ### Step 25 — 分层工程文件（`.ops`）与本地草稿（P2）
 
 #### 3.1 `.ops` 格式设计（零重型依赖、长期可演进）
+
 采用标准 ZIP 容器（后缀 `.ops`），内部结构透明可读：
+
 ```
 project.ops (ZIP)
 ├─ manifest.json      # schemaVersion: 1, width, height, activeLayerId, layers 元数据
@@ -160,6 +174,7 @@ project.ops (ZIP)
    ├─ <layerId>.png   # 每层像素表面（无损 PNG）
    └─ ...
 ```
+
 - `manifest.json` 完整保存每个图层的 `id / name / visible / opacity / blendMode / x / y / text (TextSource)`；选区暂不持久化（或可选存为 `selection.png` 单通道）。
 - **零外部大库**：导出端手写极简 Store（无压缩）ZIP 写入器（~120 行，因为 PNG 本身已压缩，ZIP 再压缩几乎无收益，且速度极快、零包体增长）；读取端实现标准 ZIP Central Directory 解析（支持 Store 与浏览器原生 `DecompressionStream('deflate-raw')`，Chrome 80+ / Firefox 113+ / Safari 16.4+ 全覆盖）。
 - **入口统一**：
@@ -167,6 +182,7 @@ project.ops (ZIP)
   - 「文件」菜单或导出对话框增加「保存工程（.ops）」选项。
 
 #### 3.2 本地草稿恢复（可选子项）
+
 - 若用户开启/允许，在文档变更防抖（如 5 秒无操作）后，将当前工程快照写入 `IndexedDB`（受容量上限保护，如最多保留最近 1–3 个未保存草稿；Toy iframe 隐私模式下静默降级禁用）。
 - 页面重新打开时若有未正常关闭的草稿，顶部温和提示「检测到上次未保存的草稿，是否恢复？」。
 
@@ -192,6 +208,7 @@ Step 20（拆解 workspace.ts）
 ## 5. 质量门禁与约束核对
 
 每一步 PR 必须继续遵守既有工程底线：
+
 1. **依赖方向**：`ui → app → tools → canvas → document → lib`，新增 `blendModes.ts`、`colorAdjust.ts` 等核心算法必须是无 DOM/无 Vue 的纯 TS 模块。
 2. **包体与兼容**：零新增运行时 npm 依赖；入口 `index.html` 未压缩 ≤ 1MiB；零外部网络请求；兼容 Chrome / Edge / Firefox / Safari 16.4+。
 3. **代码体量**：所有手写源码控制在 ESLint 1,000 有效行告警线以下。

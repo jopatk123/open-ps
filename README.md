@@ -36,9 +36,9 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 现行路线图：Wave 1（Step 1–19）里程碑总览与 Wave 2（Step 20–25）规划。 |
-| [docs/WAVE2_PLAN.md](docs/WAVE2_PLAN.md) | 下一波（Wave 2 / Step 20–25）已拍板的设计方案与技术路线。 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 现行路线图：已完成 Wave 1–2 里程碑总览与 Wave 3 候选。 |
 | [docs/archive/ROADMAP_V1.md](docs/archive/ROADMAP_V1.md) | Wave 1（Step 1–19）历史分步执行记录归档。 |
+| [docs/archive/WAVE2_PLAN.md](docs/archive/WAVE2_PLAN.md) | Wave 2（Step 20–25）设计方案与拍板记录归档。 |
 
 ## 一览
 

@@ -1,7 +1,7 @@
 # open-ps 产品说明（PRODUCT）
 
 > 状态：Step 1–25 已落地（`v1.0.0` 已发布 Toy；v1.x PDF / 字符面板、剪贴板、混合模式、椭圆/羽化选区、基础色彩调整、分层工程 `.ops` 与本地草稿已落地）。本文件是产品范围的唯一依据；菜单、工具、快捷键的增删都应先改这里。
-> 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [WAVE2_PLAN.md](./WAVE2_PLAN.md)
+> 相关文档：[ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 ## 1. 一句话定位
 
@@ -315,12 +315,12 @@ Step 5 对照 [Toy 发布与审核 FAQ](https://www.bilibili.com/opus/1241171666
 - 取样和运算在 Worker 内完成，基于多尺度 PatchMatch 与泊松融合。选区外像素提供边界颜色，选区内保留补出的纹理与透明度。
 - 当没有足够的可用像素时，提示缩小选区。计算期间改动选区、图层结构或目标图层像素会取消任务。
 
-## 12. 待确认问题（下一波候选，详见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)）
+## 12. 后续待确认（Wave 3 候选）
 
-1. `Ctrl+A` 全选、`Ctrl+C` / `Ctrl+X` / `Ctrl+V`、有选区时的 `Ctrl+J`、`Tab` 隐藏面板：已随 Wave 2 Step 21 落地。图层混合模式：已随 Step 22 落地。椭圆选框与选区羽化：已随 Step 23 落地。亮度/对比度、色相/饱和度、去色、反相：已随 Step 24 落地。
-2. 是否提供 `Ctrl+F` 重复上次特效（列入 Wave 3 候选）。
-3. 关闭标签是否需要键盘方式（如 `Alt+Ctrl+W`）。
-4. 分层工程文件格式（`.ops`）及 IndexedDB 草稿恢复：已随 Wave 2 Step 25 落地。
+未排期能力见 [ROADMAP.md](./ROADMAP.md)「下一波候选」。仍待拍板的交互问题：
+
+1. 是否提供 `Ctrl+F` 重复上次特效。
+2. 关闭标签是否需要键盘方式（如 `Alt+Ctrl+W`）。
 
 ## 13. 其他约定
 
