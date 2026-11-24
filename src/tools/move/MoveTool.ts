@@ -8,7 +8,7 @@ import { SetSelectionCommand } from '../../document/history/commands/SetSelectio
 import type { Layer } from '../../document/Layer';
 import {
   cloneBlock,
-  eraseSprite,
+  fadeBySelection,
   extractSelectionSprite,
   layerRect,
   moveUnionRect,
@@ -141,6 +141,7 @@ function previewDrag(drag: Drag, offset: Point, ctx: ToolContext): void {
       from: floating.rect,
       to,
       pixels: floating.pixels,
+      selection: floating.selection,
     });
   } else {
     const rect = layerRect(layer);
@@ -182,7 +183,7 @@ function commitPixels(
   if (!union) return;
   const before = readPixels(layer.surface, translateRect(union, { x: -layer.x, y: -layer.y }));
   const after = cloneBlock(before);
-  eraseSprite(after, union, pixels, rect);
+  fadeBySelection(after, union, selection);
   stampSprite(after, union, pixels, dest);
   const label = ctx.historyLabel('movePixels');
   ctx.execute(

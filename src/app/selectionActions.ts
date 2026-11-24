@@ -1,10 +1,13 @@
 import { morphSelection } from '../filters/morphology';
+import { featherSelection } from '../filters/feather';
 import type { RGBA } from '../lib/color';
 import type { Document } from '../document/Document';
 import { SetSelectionCommand } from '../document/history/commands/SetSelectionCommand';
 import { clearPaint, createPixelEdit, fillColorPaint } from '../document/ops/pixelEdit';
 import { Selection } from '../document/Selection';
+import { getActivePinia } from 'pinia';
 import { S } from './strings';
+import { useUiStore } from './stores/ui';
 
 export function commitSelection(doc: Document, next: Selection | null, label: string): boolean {
   const after = next && !next.isEmpty() ? next : null;
@@ -12,6 +15,9 @@ export function commitSelection(doc: Document, next: Selection | null, label: st
     return false;
   }
   doc.execute(new SetSelectionCommand({ before: doc.selection, after, label }));
+  if (after && !after.hasVisibleOutline() && getActivePinia()) {
+    useUiStore().showToast(S.errors.selectionOutlineHidden);
+  }
   return true;
 }
 
@@ -36,6 +42,11 @@ export function modifySelection(doc: Document, op: 'expand' | 'contract', px: nu
   if (!doc.selection) return false;
   const next = morphSelection(doc.selection, op, px);
   return commitSelection(doc, next, op === 'expand' ? S.history.expand : S.history.contract);
+}
+
+export function featherCurrentSelection(doc: Document, radiusPx: number): boolean {
+  if (!doc.selection) return false;
+  return commitSelection(doc, featherSelection(doc.selection, radiusPx), S.history.feather);
 }
 
 export function clearSelectedPixels(doc: Document): boolean {

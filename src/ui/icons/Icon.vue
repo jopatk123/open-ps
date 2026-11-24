@@ -146,6 +146,12 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
       <path d="M2.5 2.5h9v4h-3v7h-6z" fill="currentColor" fill-opacity="0.35" />
       <rect x="8.5" y="6.5" width="9" height="11" />
     </template>
+    <template v-else-if="name === 'selRect'">
+      <rect x="3.5" y="4.5" width="13" height="11" stroke-dasharray="2 1.6" stroke-linecap="butt" />
+    </template>
+    <template v-else-if="name === 'selEllipse'">
+      <ellipse cx="10" cy="10" rx="6.5" ry="5" stroke-dasharray="2 1.6" stroke-linecap="butt" />
+    </template>
     <template v-else-if="name === 'selIntersect'">
       <rect x="2.5" y="2.5" width="9" height="11" />
       <rect x="8.5" y="6.5" width="9" height="11" />

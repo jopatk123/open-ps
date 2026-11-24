@@ -2,6 +2,7 @@ import type { RGBA } from '../../lib/color';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
 import type { Layer } from '../Layer';
+import type { Selection } from '../Selection';
 import {
   clearRect,
   createSurface,
@@ -21,7 +22,7 @@ import {
 } from './blendModes';
 import type { TransformBox } from '../../lib/affine';
 import { stampAffine } from './affineSample';
-import { eraseSprite, layerRect, stampSprite } from './floatPixels';
+import { eraseSprite, fadeBySelection, layerRect, stampSprite } from './floatPixels';
 
 const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 
@@ -55,6 +56,7 @@ export type LivePaint =
       from: Rect;
       to: Rect;
       pixels: PixelBlock;
+      selection: Selection;
     }
   | {
       type: 'moveLayer';
@@ -75,6 +77,7 @@ export type LivePaint =
       sourceRect: Rect;
       box: TransformBox;
       erase: boolean;
+      selection: Selection | null;
     };
 
 export function compositeLayers(
@@ -164,7 +167,7 @@ function drawLayerBlock(
       live.opacity,
     );
   } else if (live?.type === 'movePixels') {
-    eraseSprite(block, hit, live.pixels, live.from);
+    fadeBySelection(block, hit, live.selection);
     stampSprite(block, hit, live.pixels, live.to);
   }
   blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
@@ -198,7 +201,8 @@ function drawTransform(
         height: layerHit.height,
       });
       stampSprite(block, hit, orig, layerHit);
-      eraseSprite(block, hit, live.source, live.sourceRect);
+      if (live.selection) fadeBySelection(block, hit, live.selection);
+      else eraseSprite(block, hit, live.source, live.sourceRect);
     }
   }
   stampAffine(block, hit, live.source, live.sourceRect, live.box);

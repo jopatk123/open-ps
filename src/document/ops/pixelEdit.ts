@@ -7,6 +7,7 @@ import { readPixels, type PixelBlock } from '../surface';
 import type { Selection } from '../Selection';
 import { blendCoverage } from './blendCoverage';
 import { layerRect } from './floatPixels';
+import { fadePixelAlpha, srcOverColor } from './pixelMix';
 
 function cloneBlock(block: PixelBlock): PixelBlock {
   return { data: new Uint8ClampedArray(block.data), width: block.width, height: block.height };
@@ -29,7 +30,7 @@ function paintMasked(
   before: PixelBlock,
   selection: Selection | null,
   rect: Rect,
-  paint: (data: Uint8ClampedArray, i: number) => void,
+  paint: (data: Uint8ClampedArray, i: number, t: number) => void,
 ): PixelBlock {
   const after = cloneBlock(before);
   const { data, width } = after;
@@ -37,8 +38,9 @@ function paintMasked(
     const docY = rect.y + y;
     for (let x = 0; x < rect.width; x++) {
       const docX = rect.x + x;
-      if (selection && !selection.contains(docX, docY)) continue;
-      paint(data, (y * width + x) * 4);
+      const t = selection ? selection.valueAt(docX, docY) / 255 : 1;
+      if (t <= 0) continue;
+      paint(data, (y * width + x) * 4, t);
     }
   }
   return after;
@@ -50,7 +52,7 @@ export function createPixelEdit(
   opts: {
     selection: Selection | null;
     label: string;
-    paint: (data: Uint8ClampedArray, i: number) => void;
+    paint: (data: Uint8ClampedArray, i: number, t: number) => void;
   },
 ): PixelPatchCommand | null {
   const layer = doc.activeLayer;
@@ -76,20 +78,14 @@ export function createPixelEdit(
   });
 }
 
-export function fillColorPaint(color: RGBA): (data: Uint8ClampedArray, i: number) => void {
-  return (data, i) => {
-    data[i] = color.r;
-    data[i + 1] = color.g;
-    data[i + 2] = color.b;
-    data[i + 3] = color.a;
-  };
+export function fillColorPaint(
+  color: RGBA,
+): (data: Uint8ClampedArray, i: number, t?: number) => void {
+  return (data, i, t = 1) => srcOverColor(data, i, color, t);
 }
 
-export function clearPaint(data: Uint8ClampedArray, i: number): void {
-  data[i] = 0;
-  data[i + 1] = 0;
-  data[i + 2] = 0;
-  data[i + 3] = 0;
+export function clearPaint(data: Uint8ClampedArray, i: number, t = 1): void {
+  fadePixelAlpha(data, i, 1 - t);
 }
 
 /** 用图层局部 mask（0/255）按不透明度把前景色混入当前图层。 */
@@ -118,27 +114,15 @@ export function createCoverageEdit(
   };
   const before = readPixels(layer.surface, local);
   const after = cloneBlock(before);
+  const coverage = scaleCoverage(opts.coverage, layer, opts.selection);
   blendCoverage(
     after,
     rect,
-    opts.coverage,
+    coverage,
     { x: layer.x, y: layer.y, width: lw, height: lh },
     opts.color,
     opts.opacity,
   );
-  if (opts.selection) {
-    const { data, width } = after;
-    for (let y = 0; y < rect.height; y++) {
-      for (let x = 0; x < rect.width; x++) {
-        if (opts.selection.contains(rect.x + x, rect.y + y)) continue;
-        const i = (y * width + x) * 4;
-        data[i] = before.data[i]!;
-        data[i + 1] = before.data[i + 1]!;
-        data[i + 2] = before.data[i + 2]!;
-        data[i + 3] = before.data[i + 3]!;
-      }
-    }
-  }
   if (samePixels(before, after)) return null;
   return new PixelPatchCommand({
     layerId: layer.id,
@@ -167,7 +151,7 @@ function coverageDirtyRect(
       if (!coverage[row + x]) continue;
       const docX = layer.x + x;
       const docY = layer.y + y;
-      if (selection && !selection.contains(docX, docY)) continue;
+      if (selection && selection.valueAt(docX, docY) === 0) continue;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -181,4 +165,27 @@ function coverageDirtyRect(
     width: maxX - minX + 1,
     height: maxY - minY + 1,
   };
+}
+
+function scaleCoverage(
+  coverage: Uint8Array,
+  layer: Layer,
+  selection: Selection | null,
+): Uint8Array {
+  if (!selection) return coverage;
+  const lw = layer.surface.width;
+  const lh = layer.surface.height;
+  const out = new Uint8Array(coverage.length);
+  for (let y = 0; y < lh; y++) {
+    const row = y * lw;
+    const docY = layer.y + y;
+    for (let x = 0; x < lw; x++) {
+      const cov = coverage[row + x] ?? 0;
+      if (!cov) continue;
+      const m = selection.valueAt(layer.x + x, docY);
+      if (!m) continue;
+      out[row + x] = Math.round((cov * m) / 255);
+    }
+  }
+  return out;
 }

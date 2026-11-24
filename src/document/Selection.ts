@@ -4,9 +4,11 @@ export type SelectionMode = 'replace' | 'add' | 'subtract' | 'intersect';
 
 const EMPTY: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
+const OUTLINE_THRESHOLD = 128;
+
 /**
  * 文档尺寸的不可变选区 mask（ARCHITECTURE §4.3）。
- * 0 = 未选，255 = 选中；v1 无羽化。
+ * 0 = 未选，255 = 完全选中，中间值为羽化权重。
  */
 export class Selection {
   readonly width: number;
@@ -53,6 +55,12 @@ export class Selection {
     return Selection.fromMask(docW, docH, fillPolygonMask(docW, docH, points));
   }
 
+  /** 外接矩形内的椭圆；像素中心 4×4 超采样，边缘为抗锯齿灰度。 */
+  static fromEllipse(docW: number, docH: number, rect: Rect): Selection {
+    if (rect.width === 0 || rect.height === 0) return Selection.empty(docW, docH);
+    return Selection.fromMask(docW, docH, fillEllipseMask(docW, docH, normalizeRect(rect)));
+  }
+
   static fromMask(docW: number, docH: number, mask: Uint8Array): Selection {
     if (mask.length !== docW * docH) {
       throw new Error('选区 mask 尺寸必须等于文档宽高');
@@ -65,11 +73,34 @@ export class Selection {
     return rectIsEmpty(this.bounds);
   }
 
-  contains(x: number, y: number): boolean {
+  /** 文档坐标下的 mask 值（0..255）；越界为 0。 */
+  valueAt(x: number, y: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
-    if (ix < 0 || iy < 0 || ix >= this.width || iy >= this.height) return false;
-    return (this.mask[iy * this.width + ix] ?? 0) !== 0;
+    if (ix < 0 || iy < 0 || ix >= this.width || iy >= this.height) return 0;
+    return this.mask[iy * this.width + ix] ?? 0;
+  }
+
+  contains(x: number, y: number): boolean {
+    return this.valueAt(x, y) !== 0;
+  }
+
+  /** 蚂蚁线等值：PS 以 ≥128 为可见选区边。 */
+  outlineAt(x: number, y: number): boolean {
+    return this.valueAt(x, y) >= OUTLINE_THRESHOLD;
+  }
+
+  hasVisibleOutline(): boolean {
+    if (this.isEmpty()) return false;
+    const { x, y, width, height } = this.bounds;
+    const w = this.width;
+    for (let yy = y; yy < y + height; yy++) {
+      const row = yy * w;
+      for (let xx = x; xx < x + width; xx++) {
+        if ((this.mask[row + xx] ?? 0) >= OUTLINE_THRESHOLD) return true;
+      }
+    }
+    return false;
   }
 
   combine(other: Selection, mode: SelectionMode): Selection {
@@ -84,16 +115,16 @@ export class Selection {
     for (let i = 0; i < n; i++) {
       const av = a[i]!;
       const bv = b[i]!;
-      if (mode === 'add') out[i] = av > bv ? av : bv;
-      else if (mode === 'subtract') out[i] = bv ? 0 : av;
-      else out[i] = av < bv ? av : bv;
+      if (mode === 'add') out[i] = Math.min(255, av + bv);
+      else if (mode === 'subtract') out[i] = Math.max(0, av - bv);
+      else out[i] = Math.round((av * bv) / 255);
     }
     return Selection.fromMask(this.width, this.height, out);
   }
 
   invert(): Selection {
     const out = new Uint8Array(this.mask.length);
-    for (let i = 0; i < out.length; i++) out[i] = this.mask[i] ? 0 : 255;
+    for (let i = 0; i < out.length; i++) out[i] = 255 - (this.mask[i] ?? 0);
     return Selection.fromMask(this.width, this.height, out);
   }
 
@@ -187,6 +218,37 @@ export function normalizeRect(rect: Rect): Rect {
   return { x, y, width: Math.abs(rect.width), height: Math.abs(rect.height) };
 }
 
+function fillEllipseMask(docW: number, docH: number, rect: Rect): Uint8Array {
+  const mask = new Uint8Array(docW * docH);
+  const rx = rect.width / 2;
+  const ry = rect.height / 2;
+  if (rx < 1e-6 || ry < 1e-6) return mask;
+  const cx = rect.x + rx;
+  const cy = rect.y + ry;
+  const x0 = Math.max(0, Math.floor(rect.x));
+  const y0 = Math.max(0, Math.floor(rect.y));
+  const x1 = Math.min(docW, Math.ceil(rect.x + rect.width));
+  const y1 = Math.min(docH, Math.ceil(rect.y + rect.height));
+  const invRx = 1 / rx;
+  const invRy = 1 / ry;
+  for (let y = y0; y < y1; y++) {
+    const row = y * docW;
+    for (let x = x0; x < x1; x++) {
+      let hits = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        const py = (y + (sy + 0.5) / 4 - cy) * invRy;
+        const py2 = py * py;
+        for (let sx = 0; sx < 4; sx++) {
+          const px = (x + (sx + 0.5) / 4 - cx) * invRx;
+          if (px * px + py2 <= 1) hits++;
+        }
+      }
+      if (hits) mask[row + x] = Math.round((hits * 255) / 16);
+    }
+  }
+  return mask;
+}
+
 function fillPolygonMask(docW: number, docH: number, points: readonly Point[]): Uint8Array {
   const mask = new Uint8Array(docW * docH);
   const n = points.length;
@@ -225,11 +287,14 @@ function measureMask(
   let maxX = -1;
   let maxY = -1;
   let count = 0;
+  let solid = 0;
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
-      if (!mask[row + x]) continue;
+      const v = mask[row + x] ?? 0;
+      if (!v) continue;
       count++;
+      if (v === 255) solid++;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -238,5 +303,5 @@ function measureMask(
   }
   if (count === 0) return { bounds: EMPTY, isRectangular: false };
   const bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
-  return { bounds, isRectangular: count === bounds.width * bounds.height };
+  return { bounds, isRectangular: solid === bounds.width * bounds.height };
 }

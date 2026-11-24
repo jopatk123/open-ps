@@ -1,7 +1,8 @@
 import { Selection, type SelectionMode } from '../../document/Selection';
+import { featherSelection } from '../../filters/feather';
 import { intersectRect, type Point, type Rect } from '../../lib/geometry';
 import { combineSelection, optionMode, pointerSelectionMode } from '../selectionMode';
-import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
+import type { MarqueeShape, Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
 const MIN_DRAG = 1;
 
@@ -108,12 +109,12 @@ export class MarqueeTool implements Tool {
         { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
         { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height },
       );
-      if (preview) drawDocRect(g, ctx, preview);
+      if (preview) drawDocShape(g, ctx, preview, 'rect');
       return;
     }
     const rect = createRect(drag.origin, drag.current, drag.square);
     if (Math.abs(rect.width) < MIN_DRAG && Math.abs(rect.height) < MIN_DRAG) return;
-    drawDocRect(g, ctx, rect);
+    drawDocShape(g, ctx, rect, ctx.options.marquee.shape);
   }
 
   #commitCreate(drag: Extract<Drag, { kind: 'create' }>, ctx: ToolContext): void {
@@ -122,7 +123,12 @@ export class MarqueeTool implements Tool {
       if (drag.mode === 'replace') ctx.commitSelection(null, 'deselect');
       return;
     }
-    const next = Selection.fromRect(ctx.doc.width, ctx.doc.height, rect);
+    const shape = ctx.options.marquee.shape;
+    const raw =
+      shape === 'ellipse'
+        ? Selection.fromEllipse(ctx.doc.width, ctx.doc.height, rect)
+        : Selection.fromRect(ctx.doc.width, ctx.doc.height, rect);
+    const next = featherSelection(raw, ctx.options.marquee.feather);
     ctx.commitSelection(combineSelection(ctx.doc.selection, next, drag.mode), drag.mode);
   }
 }
@@ -147,7 +153,12 @@ function updateCreateDrag(
   drag.last = { ...e.doc };
 }
 
-function drawDocRect(g: CanvasRenderingContext2D, ctx: ToolContext, rect: Rect): void {
+function drawDocShape(
+  g: CanvasRenderingContext2D,
+  ctx: ToolContext,
+  rect: Rect,
+  shape: MarqueeShape,
+): void {
   const a = ctx.viewport.toScreen({ x: rect.x, y: rect.y });
   const b = ctx.viewport.toScreen({ x: rect.x + rect.width, y: rect.y + rect.height });
   const x = Math.min(a.x, b.x);
@@ -156,12 +167,20 @@ function drawDocRect(g: CanvasRenderingContext2D, ctx: ToolContext, rect: Rect):
   const h = Math.abs(b.y - a.y);
   g.save();
   g.setTransform(ctx.viewport.dpr, 0, 0, ctx.viewport.dpr, 0, 0);
-  g.strokeStyle = '#ffffff';
   g.lineWidth = 1;
-  g.setLineDash([4, 4]);
-  g.strokeRect(x + 0.5, y + 0.5, w, h);
-  g.strokeStyle = '#000000';
-  g.lineDashOffset = 4;
-  g.strokeRect(x + 0.5, y + 0.5, w, h);
+  const stroke = (color: string, offset: number) => {
+    g.strokeStyle = color;
+    g.lineDashOffset = offset;
+    g.setLineDash([4, 4]);
+    if (shape === 'ellipse') {
+      g.beginPath();
+      g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      g.stroke();
+    } else {
+      g.strokeRect(x + 0.5, y + 0.5, w, h);
+    }
+  };
+  stroke('#ffffff', 0);
+  stroke('#000000', 4);
   g.restore();
 }

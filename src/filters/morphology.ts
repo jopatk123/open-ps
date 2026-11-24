@@ -10,7 +10,7 @@ export function morphSelection(
 ): Selection {
   const r = Math.max(0, Math.round(px));
   if (!Number.isFinite(r) || r === 0 || selection.isEmpty()) return selection;
-  const dist = manhattanDistance(selection, op === 'expand' ? 255 : 0);
+  const dist = manhattanDistance(selection, op === 'expand');
   const { width: w, height: h } = selection;
   const out = new Uint8Array(w * h);
   if (op === 'expand') {
@@ -21,15 +21,16 @@ export function morphSelection(
   return Selection.fromMask(w, h, out);
 }
 
-/** 到目标像素的曼哈顿距离。缩小时，文档外也视为未选中区域。 */
-function manhattanDistance(selection: Selection, target: number): Int32Array {
+/** 到目标像素的曼哈顿距离。缩小时，文档外也视为未选中区域。选中阈值为 ≥128。 */
+function manhattanDistance(selection: Selection, expand: boolean): Int32Array {
   const { width: w, height: h, mask } = selection;
   const inf = w + h + 1;
   const dist = new Int32Array(w * h);
   for (let i = 0; i < mask.length; i++) {
-    if (mask[i] === target) {
+    const selected = (mask[i] ?? 0) >= 128;
+    if (expand ? selected : !selected) {
       dist[i] = 0;
-    } else if (target === 0) {
+    } else if (!expand) {
       const x = i % w;
       const y = Math.floor(i / w);
       dist[i] = Math.min(x + 1, w - x, y + 1, h - y);

@@ -4,13 +4,13 @@
 import { defineStore } from 'pinia';
 import { S } from '../strings';
 import type { ToolId } from '../toolDefs';
-import { defaultTextToolOptions, type TextToolOptions } from '../../tools/Tool';
+import { defaultTextToolOptions, type MarqueeShape, type TextToolOptions } from '../../tools/Tool';
 
 export type SelectionMode = 'new' | 'add' | 'subtract' | 'intersect';
 export type TextAlign = 'left' | 'center' | 'right';
 
 export interface ToolOptions {
-  marquee: { mode: SelectionMode };
+  marquee: { mode: SelectionMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
   brush: { size: number; hardness: number; opacity: number };
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
@@ -23,7 +23,7 @@ export const DEFAULT_FOREGROUND = '#000000';
 
 function defaultToolOptions(): ToolOptions {
   return {
-    marquee: { mode: 'new' },
+    marquee: { mode: 'new', shape: 'rect', feather: 0 },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
     brush: { size: 20, hardness: 100, opacity: 100 },
     eyedropper: { sampleSize: 'point', sample: 'all' },

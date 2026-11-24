@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流及 Step 22 图层混合模式同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式及 Step 23 椭圆选框/羽化同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -203,10 +203,11 @@ export function writePixels(s: Surface, data: PixelBlock, x: number, y: number):
 export class Selection {
   readonly width: number;     // = 文档宽高
   readonly height: number;
-  readonly mask: Uint8Array;  // 0 = 未选，255 = 选中（v1 无羽化，只有 0/255，但类型保留 0..255）
+  readonly mask: Uint8Array;  // 0 = 未选，255 = 完全选中，中间值为羽化权重
   readonly bounds: Rect;      // 非零像素的包围盒，用于加速
 
   static fromRect(docW, docH, rect): Selection;
+  static fromEllipse(docW, docH, rect): Selection;     // 4×4 超采样抗锯齿
   static fromPolygon(docW, docH, points): Selection;   // 钢笔 v1
   combine(other: Selection, mode: 'replace' | 'add' | 'subtract' | 'intersect'): Selection;
   invert(): Selection;
@@ -216,9 +217,10 @@ export class Selection {
 ```
 
 - **不可变值对象**：每次修改产生新的 `Selection`，因此历史记录只需保存前后两个引用。
-- 文档尺寸的 `Uint8Array`（4000×3000 约 12MB）计入历史预算。`filters/morphology.ts` 当前在主线程使用曼哈顿距离变换，缩小时将画布外视为未选中区域。
-- 绘画类工具使用选区时，从 mask 生成一张 alpha 遮罩表面（缓存，选区变化时失效），以 `destination-in` 裁剪笔触。
-- 蚂蚁线：从 mask 提取边界线段（缓存），在 overlay 层以虚线绘制，`lineDashOffset` 约每 120ms 推进一次。
+- 灰度运算：`add` 为 `min(255, a+b)`，`subtract` 为 `max(0, a-b)`，`intersect` 为 `round(a*b/255)`，`invert` 为 `255-v`。`isRectangular` 仅当包围盒内全为 255。
+- 文档尺寸的 `Uint8Array`（4000×3000 约 12MB）计入历史预算。`filters/morphology.ts` 当前在主线程使用曼哈顿距离变换（选中阈值为 ≥128），缩小时将画布外视为未选中区域。`filters/feather.ts` 在包围盒加边距内做单通道高斯/盒式模糊。
+- 绘画、填充、清除、滤镜、移动选区像素、拷贝与智能填充按 `mask/255` 加权，而不是硬切 0/255。
+- 蚂蚁线：按 `mask[i] >= 128` 提取边界线段（缓存），在 overlay 层以虚线绘制，`lineDashOffset` 约每 120ms 推进一次。选区非空但全部 `< 128` 时仍生效，并提示边不可见。
 
 ### 4.4 Document
 
@@ -414,7 +416,7 @@ interface ToolContext {
 | 工具 | 实现要点 |
 | --- | --- |
 | 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。有选区时预览选区像素从原位移到目标位置，松手用一个 `CompositeCommand` 提交像素和选区的平移。拖动时图层/选区边缘靠近画布边缘会按屏幕像素阈值吸附；方向键微移不吸附。 |
-| 选择 M | 拖动生成矩形 → `Selection.fromRect` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框。 |
+| 选择 M | 拖动生成矩形或椭圆 → `fromRect` / `fromEllipse` → 按选项栏羽化 `featherSelection` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框/虚椭圆。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
 | 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。 |

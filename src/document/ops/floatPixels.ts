@@ -2,6 +2,7 @@ import { intersectRect, unionRect, type Rect } from '../../lib/geometry';
 import type { Layer } from '../Layer';
 import type { Selection } from '../Selection';
 import { readPixels, type PixelBlock } from '../surface';
+import { fadePixelAlpha } from './pixelMix';
 
 function layerRect(layer: Layer): Rect {
   return {
@@ -50,12 +51,16 @@ export function extractSelectionSprite(
   for (let y = 0; y < rect.height; y++) {
     for (let x = 0; x < rect.width; x++) {
       const i = (y * rect.width + x) * 4;
-      if (!selection.contains(rect.x + x, rect.y + y)) {
+      const m = selection.valueAt(rect.x + x, rect.y + y);
+      if (m === 0) {
         pixels.data[i] = 0;
         pixels.data[i + 1] = 0;
         pixels.data[i + 2] = 0;
         pixels.data[i + 3] = 0;
         continue;
+      }
+      if (m < 255) {
+        pixels.data[i + 3] = Math.round(((pixels.data[i + 3] ?? 0) * m) / 255);
       }
       if ((pixels.data[i + 3] ?? 0) > 0) any = true;
     }
@@ -105,12 +110,21 @@ export function eraseSprite(
   for (let y = 0; y < hit.height; y++) {
     for (let x = 0; x < hit.width; x++) {
       const si = ((hit.y - spriteRect.y + y) * sprite.width + (hit.x - spriteRect.x + x)) * 4;
-      if ((sprite.data[si + 3] ?? 0) === 0) continue;
+      const sa = (sprite.data[si + 3] ?? 0) / 255;
+      if (sa <= 0) continue;
       const di = ((hit.y - destRect.y + y) * dest.width + (hit.x - destRect.x + x)) * 4;
-      dest.data[di] = 0;
-      dest.data[di + 1] = 0;
-      dest.data[di + 2] = 0;
-      dest.data[di + 3] = 0;
+      fadePixelAlpha(dest.data, di, 1 - sa);
+    }
+  }
+}
+
+export function fadeBySelection(dest: PixelBlock, destRect: Rect, selection: Selection): void {
+  for (let y = 0; y < destRect.height; y++) {
+    const docY = destRect.y + y;
+    for (let x = 0; x < destRect.width; x++) {
+      const t = selection.valueAt(destRect.x + x, docY) / 255;
+      if (t <= 0) continue;
+      fadePixelAlpha(dest.data, (y * dest.width + x) * 4, 1 - t);
     }
   }
 }

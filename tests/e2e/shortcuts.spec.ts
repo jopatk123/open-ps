@@ -72,6 +72,20 @@ test('菜单快捷键打开对应对话框，并阻止浏览器保留键以外�
   await page.keyboard.press('Escape');
 
   await canvas.click();
+  await page.keyboard.press('Shift+F6');
+  await expect(page.getByRole('dialog', { name: '羽化选区' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await canvas.click();
+  await page.keyboard.press('m');
+  await expect(page.locator('[data-marquee-shape="ellipse"]')).toBeVisible();
+  await page.locator('[data-marquee-shape="ellipse"]').click();
+  await expect(page.locator('[data-marquee-shape="ellipse"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await canvas.click();
   await press('c', 'KeyC');
   await page.keyboard.press('ControlOrMeta+v');
   await expect(layers).toHaveText(['图层 1', '背景 副本', '背景']);

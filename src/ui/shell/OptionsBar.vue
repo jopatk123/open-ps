@@ -83,6 +83,39 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
           <Icon :name="m.icon" :size="18" />
         </button>
       </span>
+      <span class="ps-sep-v" />
+      <span class="group" role="radiogroup" :aria-label="S.options.marqueeRect">
+        <button
+          type="button"
+          class="ps-icon-btn"
+          data-marquee-shape="rect"
+          :title="S.options.marqueeRect"
+          :aria-label="S.options.marqueeRect"
+          :aria-pressed="o.marquee.shape === 'rect'"
+          @click="o.marquee.shape = 'rect'"
+        >
+          <Icon name="selRect" :size="18" />
+        </button>
+        <button
+          type="button"
+          class="ps-icon-btn"
+          data-marquee-shape="ellipse"
+          :title="S.options.marqueeEllipse"
+          :aria-label="S.options.marqueeEllipse"
+          :aria-pressed="o.marquee.shape === 'ellipse'"
+          @click="o.marquee.shape = 'ellipse'"
+        >
+          <Icon name="selEllipse" :size="18" />
+        </button>
+      </span>
+      <NumberField
+        v-model="o.marquee.feather"
+        :label="S.options.feather"
+        :min="0"
+        :max="250"
+        suffix=" px"
+        :width="58"
+      />
     </template>
 
     <!-- 魔棒工具 W -->

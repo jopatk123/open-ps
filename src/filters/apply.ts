@@ -3,6 +3,7 @@ import type { Layer } from '../document/Layer';
 import { layerRect } from '../document/ops/floatPixels';
 import type { Selection } from '../document/Selection';
 import type { PixelBlock } from '../document/surface';
+import { mixPremul } from '../document/ops/pixelMix';
 import { blurPadding } from './params';
 
 export function filterTargetRect(layer: Layer, selection: Selection | null): Rect | null {
@@ -56,12 +57,8 @@ export function mixFilterPatch(
       const di = (y * writeRect.width + x) * 4;
       const docX = writeRect.x + x;
       const docY = writeRect.y + y;
-      const useFiltered = !selection || selection.contains(docX, docY);
-      const src = useFiltered ? filtered.data : original.data;
-      after.data[di] = src[si] ?? 0;
-      after.data[di + 1] = src[si + 1] ?? 0;
-      after.data[di + 2] = src[si + 2] ?? 0;
-      after.data[di + 3] = src[si + 3] ?? 0;
+      const t = selection ? selection.valueAt(docX, docY) / 255 : 1;
+      mixPremul(after.data, di, original.data, si, filtered.data, si, t);
     }
   }
   const before: PixelBlock = {

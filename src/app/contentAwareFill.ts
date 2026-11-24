@@ -1,5 +1,6 @@
 import { runContentAwareFill } from '../caf/client';
 import { layerRect } from '../document/ops/floatPixels';
+import { mixPremul } from '../document/ops/pixelMix';
 import type { Layer } from '../document/Layer';
 import type { Selection } from '../document/Selection';
 import { readPixels, type PixelBlock } from '../document/surface';
@@ -30,7 +31,7 @@ export async function prepareContentAwareFill(
     const selectionRow = (target.y + y) * selection.width + target.x;
     const readRow = (offsetY + y) * readRect.width + offsetX;
     for (let x = 0; x < target.width; x++) {
-      if (!selection.mask[selectionRow + x]) continue;
+      if ((selection.mask[selectionRow + x] ?? 0) < 128) continue;
       mask[readRow + x] = 1;
       left = Math.min(left, target.x + x);
       right = Math.max(right, target.x + x);
@@ -64,9 +65,21 @@ export async function prepareContentAwareFill(
   for (let y = 0; y < rect.height; y++) {
     const start = ((rect.y - readRect.y + y) * readRect.width + rect.x - readRect.x) * 4;
     const offset = y * rect.width * 4;
-    const row = result.subarray(start, start + rect.width * 4);
-    data.set(row, offset);
-    if (!changed) changed = row.some((value, index) => value !== before.data[offset + index]);
+    for (let x = 0; x < rect.width; x++) {
+      const di = offset + x * 4;
+      const si = start + x * 4;
+      const t = selection.valueAt(rect.x + x, rect.y + y) / 255;
+      mixPremul(data, di, before.data, di, result, si, t);
+      if (
+        !changed &&
+        (data[di] !== before.data[di] ||
+          data[di + 1] !== before.data[di + 1] ||
+          data[di + 2] !== before.data[di + 2] ||
+          data[di + 3] !== before.data[di + 3])
+      ) {
+        changed = true;
+      }
+    }
   }
   return changed ? { rect, before, after: { width: rect.width, height: rect.height, data } } : null;
 }

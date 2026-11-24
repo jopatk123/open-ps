@@ -62,12 +62,26 @@ export function warpSelection(selection: Selection, srcRect: Rect, box: Transfor
       const ly = -wx * sin + wy * cos;
       const u = lx * sx + srcRect.width / 2;
       const v = ly * sy + srcRect.height / 2;
-      if (selection.contains(Math.floor(srcRect.x + u), Math.floor(srcRect.y + v))) {
-        out[row + x] = 255;
-      }
+      out[row + x] = sampleMask(selection, srcRect.x + u, srcRect.y + v);
     }
   }
   return Selection.fromMask(selection.width, selection.height, out);
+}
+
+function sampleMask(selection: Selection, fx: number, fy: number): number {
+  const u = fx - 0.5;
+  const v = fy - 0.5;
+  const x0 = Math.floor(u);
+  const y0 = Math.floor(v);
+  const tx = u - x0;
+  const ty = v - y0;
+  const c00 = selection.valueAt(x0, y0);
+  const c10 = selection.valueAt(x0 + 1, y0);
+  const c01 = selection.valueAt(x0, y0 + 1);
+  const c11 = selection.valueAt(x0 + 1, y0 + 1);
+  return Math.round(
+    c00 * (1 - tx) * (1 - ty) + c10 * tx * (1 - ty) + c01 * (1 - tx) * ty + c11 * tx * ty,
+  );
 }
 
 function bilinear(src: PixelBlock, u: number, v: number): [number, number, number, number] | null {

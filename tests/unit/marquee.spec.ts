@@ -31,7 +31,7 @@ function ctxOf(d: Document, space = false): ToolContext {
     doc: d,
     viewport,
     options: {
-      marquee: { mode: 'new' },
+      marquee: { mode: 'new', shape: 'rect', feather: 0 },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { size: 20, hardness: 100, opacity: 100 },
       eyedropper: { sampleSize: 'point', sample: 'all' },
@@ -141,6 +141,26 @@ describe('选择工具', () => {
     tool.pointerMove(ev(4, 3), ctx);
     tool.pointerUp(ev(4, 3), ctx);
     expect(d.selection?.bounds).toEqual({ x: 3, y: 2, width: 4, height: 4 });
+  });
+
+  it('椭圆选框中心选中、角点未选中；羽化扩展包围盒', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    ctx.options.marquee.shape = 'ellipse';
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(18, 18), ctx);
+    tool.pointerUp(ev(18, 18), ctx);
+    expect(d.selection?.contains(10, 10)).toBe(true);
+    expect(d.selection?.contains(2, 2)).toBe(false);
+    ctx.options.marquee.shape = 'rect';
+    ctx.options.marquee.feather = 3;
+    tool.pointerDown(ev(6, 6), ctx);
+    tool.pointerMove(ev(10, 10), ctx);
+    tool.pointerUp(ev(10, 10), ctx);
+    expect(d.selection).not.toBeNull();
+    expect(d.selection!.bounds.width).toBeGreaterThan(4);
+    expect(d.selection!.isRectangular).toBe(false);
   });
 
   it('以松手位置提交，拖动中按 Shift 约束选框为正方形', () => {

@@ -37,9 +37,9 @@ function appendBoundaryRuns(sel: Selection, segments: number[], horizontal: bool
       let next = 0;
       if (along < alongEnd) {
         const before = horizontal
-          ? sel.contains(along, across - 1)
-          : sel.contains(across - 1, along);
-        const after = horizontal ? sel.contains(along, across) : sel.contains(across, along);
+          ? sel.outlineAt(along, across - 1)
+          : sel.outlineAt(across - 1, along);
+        const after = horizontal ? sel.outlineAt(along, across) : sel.outlineAt(across, along);
         next = Number(after) - Number(before);
       }
       if (side === next) continue;

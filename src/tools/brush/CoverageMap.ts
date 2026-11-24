@@ -36,9 +36,10 @@ export class CoverageMap {
     let maxY = hit.y - 1;
     for (let y = hit.y; y < hit.y + hit.height; y++) {
       for (let x = hit.x; x < hit.x + hit.width; x++) {
-        if (selection && !selection.contains(x, y)) continue;
+        const m = selection ? selection.valueAt(x, y) : 255;
+        if (m === 0) continue;
         const coverage = Math.round(
-          dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness / 100) * 255,
+          (dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness / 100) * 255 * m) / 255,
         );
         if (coverage === 0) continue;
         const rect = this.#ensure(x, y, hit, bounds);

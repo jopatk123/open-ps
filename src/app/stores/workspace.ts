@@ -86,6 +86,7 @@ import {
 import {
   clearSelectedPixels as runClear,
   deselect as runDeselect,
+  featherCurrentSelection as runFeather,
   fillWithColor,
   invertSelection as runInvert,
   modifySelection as runModify,
@@ -409,6 +410,10 @@ export const useWorkspaceStore = defineStore('workspace', {
     modifySelection(op: 'expand' | 'contract', px: number) {
       const doc = this.activeDocument();
       if (doc) runModify(doc, op, px);
+    },
+    featherSelection(radiusPx: number) {
+      const doc = this.activeDocument();
+      if (doc) runFeather(doc, radiusPx);
     },
     clearSelectedPixels() {
       if (!this.activeDocument()?.selection) return;

@@ -219,6 +219,7 @@ export class FreeTransformMode {
       sourceRect: this.#sourceRect,
       box: this.#box,
       erase: this.#selection !== null,
+      selection: this.#selection,
     });
     ctx.requestRender();
   }

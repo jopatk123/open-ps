@@ -6,6 +6,7 @@ import { SetSelectionCommand } from '../../src/document/history/commands/SetSele
 import { Selection } from '../../src/document/Selection';
 import { clearPaint, createPixelEdit, fillColorPaint } from '../../src/document/ops/pixelEdit';
 import { isSoftwareCanvas } from '../../src/document/surface';
+import { featherSelection } from '../../src/filters/feather';
 import { morphSelection } from '../../src/filters/morphology';
 import { RGBA_WHITE } from '../../src/lib/color';
 
@@ -55,6 +56,43 @@ describe('Selection', () => {
     expect(moved.contains(0, 0)).toBe(false);
     expect(moved.contains(2, 1)).toBe(true);
     expect(moved.contains(5, 4)).toBe(true);
+  });
+
+  it('fromEllipse 内部实心、外部为空、边缘抗锯齿', () => {
+    const sel = Selection.fromEllipse(20, 20, { x: 2, y: 2, width: 16, height: 16 });
+    expect(sel.contains(10, 10)).toBe(true);
+    expect(sel.valueAt(10, 10)).toBe(255);
+    expect(sel.contains(0, 0)).toBe(false);
+    expect(sel.contains(2, 2)).toBe(false);
+    let antiAliased = 0;
+    for (const v of sel.mask) {
+      if (v > 0 && v < 255) antiAliased++;
+    }
+    expect(antiAliased).toBeGreaterThan(0);
+    expect(sel.isRectangular).toBe(false);
+  });
+
+  it('灰度 combine / invert 与羽化软边', () => {
+    const mask = new Uint8Array(4);
+    mask[0] = 200;
+    mask[1] = 80;
+    const a = Selection.fromMask(2, 2, mask);
+    const b = Selection.fromMask(2, 2, Uint8Array.from([100, 100, 0, 0]));
+    expect(a.combine(b, 'add').valueAt(0, 0)).toBe(255);
+    expect(a.combine(b, 'subtract').valueAt(0, 0)).toBe(100);
+    expect(a.combine(b, 'intersect').valueAt(0, 0)).toBe(78);
+    expect(a.invert().valueAt(0, 0)).toBe(55);
+    expect(a.isRectangular).toBe(false);
+    const hard = rectSel(32, 32, 8, 8, 16, 16);
+    const soft = featherSelection(hard, 2);
+    expect(soft.valueAt(16, 16)).toBe(255);
+    expect(soft.valueAt(7, 16)).toBeGreaterThan(0);
+    expect(soft.valueAt(7, 16)).toBeLessThan(255);
+    expect(soft.hasVisibleOutline()).toBe(true);
+    const tiny = featherSelection(rectSel(20, 20, 9, 9, 1, 1), 8);
+    expect(tiny.isEmpty()).toBe(false);
+    expect(tiny.hasVisibleOutline()).toBe(false);
+    expect([...selectionOutline(tiny)]).toEqual([]);
   });
 
   it('选区命令可撤销且不标记未导出修改', () => {
@@ -130,6 +168,29 @@ describe('形态学与像素修补', () => {
     doc.undo();
     if (isSoftwareCanvas(surface)) {
       expect([...surface.data.slice(0, 4)]).toEqual([255, 255, 255, 255]);
+    }
+  });
+
+  it('半选中像素按权重清除', () => {
+    const doc = createDocument({
+      name: 't',
+      width: 2,
+      height: 1,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+      fill: RGBA_WHITE,
+    });
+    const mask = new Uint8Array(2);
+    mask[0] = 128;
+    mask[1] = 0;
+    const sel = Selection.fromMask(2, 1, mask);
+    const clear = createPixelEdit(doc, { selection: sel, label: '清除', paint: clearPaint });
+    doc.execute(clear!);
+    const surface = doc.layers[0]!.surface;
+    expect(isSoftwareCanvas(surface)).toBe(true);
+    if (isSoftwareCanvas(surface)) {
+      expect(surface.data[3]).toBe(127);
+      expect(surface.data[7]).toBe(255);
     }
   });
 });

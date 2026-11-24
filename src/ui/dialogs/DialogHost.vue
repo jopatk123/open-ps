@@ -7,6 +7,7 @@ import DuplicateToDialog from './DuplicateToDialog.vue';
 import ExportDialog from './ExportDialog.vue';
 import FilterDialog from './FilterDialog.vue';
 import ImageSizeDialog from './ImageSizeDialog.vue';
+import FeatherDialog from './FeatherDialog.vue';
 import ModifySelectionDialog from './ModifySelectionDialog.vue';
 import NewDialog from './NewDialog.vue';
 import ImportPdfDialog from './ImportPdfDialog.vue';
@@ -26,6 +27,7 @@ const ui = useUiStore();
       :for-text="ui.dialog === 'textColorPicker'"
       @close="ui.closeDialog()"
     />
+    <FeatherDialog v-else-if="ui.dialog === 'featherSelection'" @close="ui.closeDialog()" />
     <ModifySelectionDialog v-else-if="ui.dialog === 'modifySelection'" @close="ui.closeDialog()" />
     <CanvasSizeDialog v-else-if="ui.dialog === 'canvasSize'" @close="ui.closeDialog()" />
     <ImageSizeDialog v-else-if="ui.dialog === 'imageSize'" @close="ui.closeDialog()" />

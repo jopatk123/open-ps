@@ -197,8 +197,15 @@ export const COMMANDS: readonly AppCommand[] = [
     hasSelection,
   ),
   cmd(
-    'select.modify',
+    'select.feather',
     { menu: 'select', order: 30, separatorBefore: true },
+    [{ code: 'F6', shift: true }],
+    (ctx) => ctx.openDialog('featherSelection'),
+    hasSelection,
+  ),
+  cmd(
+    'select.modify',
+    { menu: 'select', order: 40 },
     [],
     (ctx) => ctx.openDialog('modifySelection'),
     hasSelection,

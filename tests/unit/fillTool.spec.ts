@@ -84,7 +84,7 @@ describe('填充工具', () => {
     const ctx = toolContext(d, {
       foreground: { r: 0, g: 0, b: 0, a: 255 },
       options: {
-        marquee: { mode: 'new' },
+        marquee: { mode: 'new', shape: 'rect', feather: 0 },
         magicWand: { mode: 'new', tolerance: 32, contiguous: true },
         brush: { size: 1, hardness: 100, opacity: 100 },
         eyedropper: { sampleSize: 'point', sample: 'current' },

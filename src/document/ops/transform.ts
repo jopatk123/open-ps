@@ -10,7 +10,7 @@ import type { Selection } from '../Selection';
 import { createSurface, drawOnto, readPixels, writePixels, type PixelBlock } from '../surface';
 import { stampAffine, warpSelection } from './affineSample';
 import { assertLayerSurfaceSize } from './canvasGeometry';
-import { cloneBlock, eraseSprite, layerRect, stampSprite } from './floatPixels';
+import { cloneBlock, fadeBySelection, layerRect, stampSprite } from './floatPixels';
 
 export function liveTransformRect(sourceRect: Rect, box: TransformBox): Rect {
   return unionRect(sourceRect, aabbOf(box));
@@ -40,8 +40,8 @@ export function freeTransformCommand(opts: {
   });
   if (!source) return mask;
   const pixels = shift
-    ? translateSelectionPixels({ ...opts, source }, shift)
-    : resampleSelection({ ...opts, source });
+    ? translateSelectionPixels({ ...opts, source, selection }, shift)
+    : resampleSelection({ ...opts, source, selection });
   return new CompositeCommand(label, [pixels, mask]);
 }
 
@@ -69,6 +69,7 @@ function translateSelectionPixels(
     source: PixelBlock;
     sourceRect: Rect;
     box: TransformBox;
+    selection: Selection;
     label: string;
   },
   offset: { x: number; y: number },
@@ -90,7 +91,7 @@ function translateSelectionPixels(
     y: union.y - bounds.y,
   });
   const after = cloneBlock(before);
-  eraseSprite(after, union, opts.source, opts.sourceRect);
+  fadeBySelection(after, union, opts.selection);
   stampSprite(after, union, opts.source, dest);
   return new PixelPatchCommand({
     layerId: opts.layer.id,
@@ -130,6 +131,7 @@ function resampleSelection(opts: {
   source: PixelBlock;
   sourceRect: Rect;
   box: TransformBox;
+  selection: Selection;
   label: string;
 }): Command {
   const aabb = aabbOf(opts.box);
@@ -140,7 +142,7 @@ function resampleSelection(opts: {
   const surface = createSurface(width, height);
   drawOnto(surface, opts.layer.surface, opts.layer.x - union.x, opts.layer.y - union.y);
   const pixels = readPixels(surface, { x: 0, y: 0, width, height });
-  eraseSprite(pixels, union, opts.source, opts.sourceRect);
+  fadeBySelection(pixels, union, opts.selection);
   stampAffine(pixels, union, opts.source, opts.sourceRect, opts.box);
   writePixels(surface, pixels, 0, 0);
   return new ReplaceSurfaceCommand({

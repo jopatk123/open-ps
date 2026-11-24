@@ -14,6 +14,8 @@ export type IconName =
   | 'selAdd'
   | 'selSubtract'
   | 'selIntersect'
+  | 'selRect'
+  | 'selEllipse'
   | 'alignLeft'
   | 'alignCenter'
   | 'alignRight'
