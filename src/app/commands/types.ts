@@ -23,7 +23,9 @@ export type DialogId =
   | 'imageSize'
   | 'duplicateTo'
   | 'gaussianBlur'
-  | 'sharpen';
+  | 'sharpen'
+  | 'brightnessContrast'
+  | 'hueSaturation';
 
 /** 命令执行与可用性判断所需的上下文。 */
 export interface AppContext {
@@ -63,7 +65,10 @@ export interface AppContext {
   mergeDown(): void;
   mergeVisible(): void;
   rasterizeLayer(): void;
-  openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>): void;
+  openFilter(
+    id: Extract<DialogId, 'gaussianBlur' | 'sharpen' | 'brightnessContrast' | 'hueSaturation'>,
+  ): void;
+  applyColorAdjust(kind: 'desaturate' | 'invert'): void;
   startFreeTransform(): void;
 }
 

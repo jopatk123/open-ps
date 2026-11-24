@@ -1,3 +1,4 @@
+import { colorAdjust } from './colorAdjust';
 import { floodFillMask } from './floodFill';
 import { gaussianBlur } from './gaussianBlur';
 import type { FilterRequest, FilterResponse } from './protocol';
@@ -43,14 +44,16 @@ export function handleFilterRequest(
     const out =
       request.type === 'gaussianBlur'
         ? gaussianBlur(pixels, request.width, request.height, request.radius, onProgress)
-        : unsharpMask(
-            pixels,
-            request.width,
-            request.height,
-            request.amount,
-            request.radius,
-            onProgress,
-          );
+        : request.type === 'unsharpMask'
+          ? unsharpMask(
+              pixels,
+              request.width,
+              request.height,
+              request.amount,
+              request.radius,
+              onProgress,
+            )
+          : colorAdjust(pixels, request.width, request.height, request.op, onProgress);
     return { type: 'done', jobId: request.jobId, pixels: bufferOf(out) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

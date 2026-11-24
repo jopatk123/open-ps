@@ -37,7 +37,7 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     expect(separators).toEqual({
       file: [false, false, true],
       edit: [false, false, true, false, false, false, true],
-      image: [false, false],
+      image: [false, false, true, false, false, false],
       layer: [false, false, false, true, false, true],
       select: [false, false, false, true, false],
       effects: [false, false],

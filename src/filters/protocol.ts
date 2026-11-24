@@ -1,3 +1,5 @@
+import type { ColorAdjustOp } from './colorAdjust';
+
 export type FilterRequest =
   | {
       type: 'floodFill';
@@ -26,6 +28,14 @@ export type FilterRequest =
       pixels: ArrayBuffer;
       amount: number;
       radius: number;
+    }
+  | {
+      type: 'colorAdjust';
+      jobId: number;
+      width: number;
+      height: number;
+      pixels: ArrayBuffer;
+      op: ColorAdjustOp;
     };
 
 export type FilterResponse =

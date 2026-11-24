@@ -14,7 +14,6 @@ import type { Point } from '../../lib/geometry';
 import type { DocumentId, LayerId } from '../../lib/id';
 import type { TextEditorSession, TextToolOptions } from '../../tools/Tool';
 import { ToolManager } from '../../tools/ToolManager';
-import type { DialogId } from '../commands/types';
 import {
   actualPixels as runActualPixels,
   beginFreeTransform as runBeginFreeTransform,
@@ -58,7 +57,12 @@ import {
   type NewDocumentBackground,
 } from '../documentLifecycle';
 import type { DocumentView } from '../documentView';
-import { FilterSession, type FilterParams } from '../filterSession';
+import {
+  FilterSession,
+  filterHistoryLabel,
+  type FilterDialogKind,
+  type FilterParams,
+} from '../filterSession';
 import {
   commitLayerOpacity as runCommitLayerOpacity,
   confirmRasterization as runConfirmRasterization,
@@ -444,10 +448,21 @@ export const useWorkspaceStore = defineStore('workspace', {
       };
       if (this.confirmRasterization(run, false)) run();
     },
-    openFilter(id: Extract<DialogId, 'gaussianBlur' | 'sharpen'>) {
+    openFilter(id: FilterDialogKind) {
       const open = () => useUiStore().openDialog(id);
       if (!this.confirmRasterization(open, false)) return;
       open();
+    },
+    applyColorAdjust(kind: 'desaturate' | 'invert') {
+      const run = () => {
+        void (async () => {
+          if (!this.beginFilter()) return;
+          const ok = await this.commitFilter({ kind });
+          if (!ok) this.cancelFilter();
+        })();
+      };
+      if (!this.confirmRasterization(run, false)) return;
+      run();
     },
 
     updateTextDraft(content: string) {
@@ -516,7 +531,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     async commitFilter(params: FilterParams, onProgress?: (value: number) => void) {
       const session = this.filterSession;
       if (!session) return false;
-      const label = params.kind === 'gaussianBlur' ? S.history.gaussianBlur : S.history.sharpen;
+      const label = filterHistoryLabel(params);
       try {
         const ok = await session.commit(params, label, onProgress);
         if (this.filterSession !== session) return false;

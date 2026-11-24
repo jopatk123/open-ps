@@ -38,6 +38,16 @@ const ui = useUiStore();
       @close="ui.closeDialog()"
     />
     <FilterDialog v-else-if="ui.dialog === 'sharpen'" kind="sharpen" @close="ui.closeDialog()" />
+    <FilterDialog
+      v-else-if="ui.dialog === 'brightnessContrast'"
+      kind="brightnessContrast"
+      @close="ui.closeDialog()"
+    />
+    <FilterDialog
+      v-else-if="ui.dialog === 'hueSaturation'"
+      kind="hueSaturation"
+      @close="ui.closeDialog()"
+    />
     <ConfirmDialog />
   </div>
   <ImportPdfDialog />

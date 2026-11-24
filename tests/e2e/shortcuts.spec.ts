@@ -60,6 +60,11 @@ test('菜单快捷键打开对应对话框，并阻止浏览器保留键以外�
   await page.keyboard.press('Escape');
 
   await canvas.click();
+  await press('u', 'KeyU');
+  await expect(page.getByRole('dialog', { name: '色相/饱和度' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await canvas.click();
   await press('j', 'KeyJ');
   await expect(layers).toHaveText(['背景 副本', '背景']);
 

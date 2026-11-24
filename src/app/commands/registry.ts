@@ -122,6 +122,34 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.openDialog('imageSize'),
     hasDoc,
   ),
+  cmd(
+    'image.brightnessContrast',
+    { menu: 'image', order: 30, separatorBefore: true },
+    [],
+    (ctx) => ctx.openFilter('brightnessContrast'),
+    hasDoc,
+  ),
+  cmd(
+    'image.hueSaturation',
+    { menu: 'image', order: 40 },
+    [{ code: 'KeyU', ctrl: true }],
+    (ctx) => ctx.openFilter('hueSaturation'),
+    hasDoc,
+  ),
+  cmd(
+    'image.desaturate',
+    { menu: 'image', order: 50 },
+    [{ code: 'KeyU', ctrl: true, shift: true }],
+    (ctx) => ctx.applyColorAdjust('desaturate'),
+    hasDoc,
+  ),
+  cmd(
+    'image.invert',
+    { menu: 'image', order: 60 },
+    [{ code: 'KeyI', ctrl: true }],
+    (ctx) => ctx.applyColorAdjust('invert'),
+    hasDoc,
+  ),
 
   // 图层
   cmd(

@@ -11,20 +11,75 @@ import {
 } from '../document/surface';
 import { intersectRect, roundOutRect, type Rect } from '../lib/geometry';
 import { filterReadRect, filterTargetRect, localRect, mixFilterPatch } from '../filters/apply';
-import { runGaussianBlur, runUnsharpMask } from '../filters/client';
+import type { ColorAdjustOp } from '../filters/colorAdjust';
+import { runColorAdjust, runGaussianBlur, runUnsharpMask } from '../filters/client';
 import { clampAmount, clampGaussianRadius, clampSharpenRadius } from '../filters/params';
+import { S } from './strings';
 
 export {
   clampAmount,
+  clampBrightness,
+  clampContrast,
   clampGaussianRadius,
+  clampHue,
+  clampLightness,
+  clampSaturation,
   clampSharpenRadius,
+  BRIGHTNESS,
+  CONTRAST,
   GAUSSIAN_RADIUS,
+  HUE,
+  LIGHTNESS,
+  SATURATION,
   SHARPEN_AMOUNT,
   SHARPEN_RADIUS,
 } from '../filters/params';
 
+export type FilterDialogKind = 'gaussianBlur' | 'sharpen' | 'brightnessContrast' | 'hueSaturation';
+
 export type FilterParams =
-  { kind: 'gaussianBlur'; radius: number } | { kind: 'sharpen'; amount: number; radius: number };
+  | { kind: 'gaussianBlur'; radius: number }
+  | { kind: 'sharpen'; amount: number; radius: number }
+  | ColorAdjustOp;
+
+export function filterHistoryLabel(params: FilterParams): string {
+  switch (params.kind) {
+    case 'gaussianBlur':
+      return S.history.gaussianBlur;
+    case 'sharpen':
+      return S.history.sharpen;
+    case 'brightnessContrast':
+      return S.history.brightnessContrast;
+    case 'hueSaturation':
+      return S.history.hueSaturation;
+    case 'desaturate':
+      return S.history.desaturate;
+    case 'invert':
+      return S.history.invertColors;
+  }
+}
+
+function filterRadius(params: FilterParams): number {
+  if (params.kind === 'gaussianBlur') return clampGaussianRadius(params.radius);
+  if (params.kind === 'sharpen') return clampSharpenRadius(params.radius);
+  return 0;
+}
+
+function runFilter(
+  original: PixelBlock,
+  params: FilterParams,
+  radius: number,
+  signal: AbortSignal,
+  onProgress?: (value: number) => void,
+): Promise<Uint8ClampedArray> {
+  if (params.kind === 'gaussianBlur') {
+    return runGaussianBlur(original, radius, signal, onProgress);
+  }
+  if (params.kind === 'sharpen') {
+    return runUnsharpMask(original, clampAmount(params.amount), radius, signal, onProgress);
+  }
+  return runColorAdjust(original, params, signal, onProgress);
+}
 
 export class FilterSession {
   readonly doc: Document;
@@ -130,19 +185,13 @@ export class FilterSession {
     signal: AbortSignal,
     onProgress?: (value: number) => void,
   ): Promise<PixelBlock | null> {
-    const radius =
-      params.kind === 'gaussianBlur'
-        ? clampGaussianRadius(params.radius)
-        : clampSharpenRadius(params.radius);
+    const radius = filterRadius(params);
     const readRect = filterReadRect(writeRect, this.layer, radius);
     if (!readRect) return null;
     const local = localRect(readRect, this.layer);
     const original = readPixels(this.#backup, local);
     try {
-      const filtered =
-        params.kind === 'gaussianBlur'
-          ? await runGaussianBlur(original, radius, signal, onProgress)
-          : await runUnsharpMask(original, clampAmount(params.amount), radius, signal, onProgress);
+      const filtered = await runFilter(original, params, radius, signal, onProgress);
       if (signal.aborted) return null;
       const block: PixelBlock = {
         data: new Uint8ClampedArray(filtered),

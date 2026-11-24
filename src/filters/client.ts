@@ -1,3 +1,4 @@
+import { colorAdjust, type ColorAdjustOp } from './colorAdjust';
 import { floodFillMask, shouldOffloadFloodFill, type FloodFillInput } from './floodFill';
 import { gaussianBlur } from './gaussianBlur';
 import type { FilterRequest, FilterResponse } from './protocol';
@@ -191,6 +192,29 @@ export function runUnsharpMask(
     pixels,
     amount,
     radius,
+  };
+  return runOnWorker(request, [pixels], signal, onProgress).then(
+    (result) => result.pixels ?? new Uint8ClampedArray(),
+  );
+}
+
+export function runColorAdjust(
+  input: FilterPixelsInput,
+  op: ColorAdjustOp,
+  signal: AbortSignal,
+  onProgress?: (value: number) => void,
+): Promise<Uint8ClampedArray> {
+  if (!inBrowserCanvas()) {
+    return Promise.resolve(colorAdjust(input.data, input.width, input.height, op, onProgress));
+  }
+  const pixels = copyBuffer(input.data);
+  const request: FilterRequest = {
+    type: 'colorAdjust',
+    jobId: nextJob++,
+    width: input.width,
+    height: input.height,
+    pixels,
+    op,
   };
   return runOnWorker(request, [pixels], signal, onProgress).then(
     (result) => result.pixels ?? new Uint8ClampedArray(),

@@ -135,6 +135,15 @@ describe('对话框', () => {
     expect(dialog().exists()).toBe(false);
   });
 
+  it('有文档时 Ctrl+U 打开色相/饱和度对话框', async () => {
+    await createDocumentViaDialog();
+    await key('KeyU', { ctrlKey: true });
+    expect(dialogTitle()).toBe('色相/饱和度');
+    expect(dialog().find('#filter-hue').exists()).toBe(true);
+    await namedKey('Escape');
+    expect(dialog().exists()).toBe(false);
+  });
+
   it('有文档时 Shift+Ctrl+S 打开导出对话框', async () => {
     await createDocumentViaDialog();
     await key('KeyS', { ctrlKey: true, shiftKey: true });

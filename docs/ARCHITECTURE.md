@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式及 Step 23 椭圆选框/羽化同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 状态：与 Step 16（v1.0.0 Toy 发布）、v1.x PDF 打开/扁平导出、Step 19 字符面板、Step 20 workspace 拆解、Step 21 剪贴板快捷工作流、Step 22 图层混合模式、Step 23 椭圆选框/羽化及 Step 24 基础色彩调整同步。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -63,9 +63,10 @@ open-ps/
 │  │  ├─ move/  marquee/  magicWand/  crop/  brush/
 │  │  ├─ eyedropper/  pen/  clone/  fill/  text/
 │  │  └─ transform/           # 自由变换（编辑菜单触发的模式，不是工具栏工具）
-│  ├─ filters/                # 高斯模糊、锐化（USM）、选区形态学
+│  ├─ filters/                # 高斯模糊、锐化（USM）、色彩调整、选区形态学
 │  │  ├─ gaussianBlur.ts      # 纯函数，操作 RGBA 缓冲
 │  │  ├─ unsharpMask.ts
+│  │  ├─ colorAdjust.ts       # 亮度/对比度、色相/饱和度、去色、反相
 │  │  ├─ morphology.ts        # 选区扩展/收缩
 │  │  ├─ filters.worker.ts
 │  │  └─ client.ts            # 主线程侧：任务派发、进度、取消
@@ -303,7 +304,7 @@ export class History {
 
 | 命令 | 保存内容 | 用于 |
 | --- | --- | --- |
-| `PixelPatchCommand` | 图层 id + 脏矩形 + 前后两份像素数据 | 画笔、仿制、填充、删除、Alt+Backspace、滤镜、智能填充 |
+| `PixelPatchCommand` | 图层 id + 脏矩形 + 前后两份像素数据 | 画笔、仿制、填充、删除、Alt+Backspace、滤镜、色彩调整、智能填充 |
 | `ReplaceSurfaceCommand` | 图层 id + 前后 `surface` 与偏移 | 自由变换、图像大小、裁剪（每层一个，组合成 Composite） |
 | `AddLayerCommand` / `RemoveLayerCommand` | 图层对象 + 下标 | 新建、复制、删除、合并 |
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |
@@ -446,6 +447,7 @@ interface ToolContext {
 type FilterRequest =
   | { type: 'gaussianBlur'; jobId: number; width: number; height: number; pixels: ArrayBuffer; radius: number }
   | { type: 'unsharpMask'; jobId: number; width: number; height: number; pixels: ArrayBuffer; amount: number; radius: number }
+  | { type: 'colorAdjust'; jobId: number; width: number; height: number; pixels: ArrayBuffer; op: ColorAdjustOp }
   | { type: 'morphology'; jobId: number; width: number; height: number; mask: ArrayBuffer; op: 'expand' | 'contract'; px: number }
   | { type: 'floodFill'; jobId: number; width: number; height: number; pixels: ArrayBuffer; x: number; y: number; tolerance: number; contiguous: boolean };
 
@@ -457,6 +459,7 @@ type FilterResponse =
 
 - 高斯模糊：三次盒式模糊近似（O(1) 每像素，与半径无关），按预乘 alpha 计算以避免透明边缘发黑；半径小（< 2）时用真实可分离高斯核。
 - 锐化：`result = src + amount × (src − blur(src, radius))`，复用同一模糊函数。
+- 色彩调整：亮度/对比度、色相/饱和度（含着色）、去色（Rec.709）、反相（RGB 取反、保留 alpha）。逐像素、无需模糊边距；去色与反相无对话框，仍走同一 Worker 与 `FilterSession`。
 - 选区限制：Worker 返回整个区域的结果，主线程按选区 mask 混合回图层（未选中区域保持原像素），然后 `PixelPatchCommand`。
 - 预览：对话框打开时以当前视口覆盖的完整像素为写入范围，参数变化时取消旧计算并防抖约 150ms。关闭预览或取消对话框时，取消计算并还原预览像素。确定时处理整个目标区域，无像素改动时直接关闭对话框。
 
@@ -492,9 +495,9 @@ type FilterResponse =
 
 | 层级 | 工具 | 范围 |
 | --- | --- | --- |
-| 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
+| 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差，含色彩调整）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 
