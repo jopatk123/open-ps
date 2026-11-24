@@ -1,7 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  MAX_DRAFTS,
   enableDraftAutosave,
   flushDrafts,
   promptRestoreDrafts,
@@ -28,9 +27,6 @@ function memoryBackend(seed: DraftRecord[] = []): DraftBackend {
     },
     async delete(id) {
       map.delete(id);
-    },
-    async clear() {
-      map.clear();
     },
   };
 }
@@ -80,33 +76,47 @@ describe('本地草稿', () => {
       format: 'ops',
       blob: new Blob(),
     });
-    expect(await backend.list()).toHaveLength(0);
+    await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
   });
 
-  it('超过上限时淘汰最旧草稿', async () => {
-    const old = new ArrayBuffer(4);
-    const seed: DraftRecord[] = [];
-    for (let i = 0; i < MAX_DRAFTS; i++) {
-      seed.push({
-        documentId: `old-${i}`,
-        name: `旧${i}`,
-        updatedAt: i + 1,
-        bytes: old.slice(0),
-      });
-    }
-    const backend = memoryBackend(seed);
+  it('确认旧导出时保留最新修订的草稿', async () => {
+    const backend = memoryBackend();
     setDraftBackend(backend);
-    const { store } = dirtiedStore('新', 2, 2);
+    const { store, doc } = dirtiedStore('草稿');
+    const revision = doc.history.contentRevision;
+    doc.execute({ label: '新修改', byteSize: 1, apply() {}, revert() {} });
     await flushDrafts(store);
-    const names = (await backend.list()).map((r) => r.name).sort();
-    expect(names).toContain('新');
-    expect(names).not.toContain('旧0');
-    expect((await backend.list()).length).toBe(MAX_DRAFTS);
+    store.confirmExport({ documentId: doc.id, revision, format: 'ops', blob: new Blob() });
+    expect(doc.dirty).toBe(true);
+    expect(await backend.list()).toHaveLength(1);
   });
 
-  it('启动时可确认恢复草稿', async () => {
+  it('确认放弃后等待正在写入的草稿完成再删除', async () => {
+    const backend = memoryBackend();
+    const put = backend.put;
+    let releaseWrite!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const write = vi.spyOn(backend, 'put').mockImplementation(async (record) => {
+      await paused;
+      await put(record);
+    });
+    setDraftBackend(backend);
+    const { store, doc } = dirtiedStore('将放弃');
+    const flushing = flushDrafts(store);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    store.requestCloseTab(doc.id);
+    useUiStore().acceptConfirm();
+    expect(store.documents.has(doc.id)).toBe(false);
+    releaseWrite();
+    await flushing;
+    await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
+  });
+
+  it('恢复后保留草稿直到对应修订保存', async () => {
     const doc = createDocument({
-      name: '昨晚',
+      name: '昨晚/草图',
       width: 2,
       height: 2,
       baseLayerName: '背景',
@@ -117,7 +127,7 @@ describe('本地草稿', () => {
     const backend = memoryBackend([
       {
         documentId: 'gone',
-        name: '昨晚',
+        name: '昨晚/草图',
         updatedAt: 1,
         bytes: bytes.slice().buffer,
       },
@@ -129,8 +139,17 @@ describe('本地草稿', () => {
     expect(ui.confirm?.title).toBe('恢复草稿');
     ui.acceptConfirm();
     await vi.waitFor(() => expect(store.summaries).toHaveLength(1));
-    expect(store.summaries.map((t) => t.name)).toEqual(['昨晚']);
+    expect(store.summaries.map((t) => t.name)).toEqual(['昨晚/草图']);
     expect(store.activeSummary?.dirty).toBe(true);
-    expect(await backend.list()).toHaveLength(0);
+    expect(store.activeDocumentId).toBe('gone');
+    expect(await backend.list()).toHaveLength(1);
+    const restored = store.activeDocument()!;
+    store.confirmExport({
+      documentId: restored.id,
+      revision: restored.history.contentRevision,
+      format: 'ops',
+      blob: new Blob(),
+    });
+    await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
   });
 });

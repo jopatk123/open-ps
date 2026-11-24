@@ -1,11 +1,11 @@
 import type { RGBA } from '../lib/color';
 import { isBlendMode, type BlendMode } from '../document/ops/blendModes';
 import type { TextSource } from '../document/Layer';
-import { validateDocumentSize } from '../lib/limits';
+import { MAX_ZIP_ENTRIES } from './zip';
 
 export const OPS_KIND = 'open-ps-project';
 export const OPS_SCHEMA_VERSION = 1;
-export const MAX_OPS_LAYERS = 256;
+export const MAX_OPS_LAYERS = MAX_ZIP_ENTRIES - 1;
 
 export interface OpsLayerManifest {
   id: string;
@@ -50,7 +50,6 @@ export function parseOpsManifest(json: string): OpsManifest {
   const name = asString(raw.name, 'untitled');
   const width = asInt(raw.width);
   const height = asInt(raw.height);
-  if (validateDocumentSize(width, height)) throw new OpsManifestError('size');
   const layersRaw = raw.layers;
   if (!Array.isArray(layersRaw) || layersRaw.length === 0 || layersRaw.length > MAX_OPS_LAYERS) {
     throw new OpsManifestError('layers');

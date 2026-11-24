@@ -22,12 +22,12 @@ export interface DraftBackend {
   list(): Promise<DraftRecord[]>;
   put(record: DraftRecord): Promise<void>;
   delete(id: DocumentId): Promise<void>;
-  clear(): Promise<void>;
 }
 
 const DB_NAME = 'open-ps-drafts';
 const STORE = 'drafts';
-const DB_VERSION = 1;
+const BY_UPDATED_AT = 'updatedAt';
+const DB_VERSION = 2;
 
 let enabled = false;
 let backend: DraftBackend = indexedDbBackend();
@@ -56,10 +56,8 @@ export function resetDraftsForTests(next: DraftBackend = indexedDbBackend()): vo
 export function scheduleDraft(store: WorkspaceHost, doc: Document): void {
   if (!enabled) return;
   const id = doc.id;
-  const existing = timers.get(id);
-  if (existing) clearTimeout(existing);
+  cancelTimer(id);
   if (!doc.dirty) {
-    timers.delete(id);
     void forgetDraft(id);
     return;
   }
@@ -72,48 +70,57 @@ export function scheduleDraft(store: WorkspaceHost, doc: Document): void {
   );
 }
 
+function cancelTimer(id: DocumentId): void {
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+}
+
 export async function flushDrafts(store: WorkspaceHost): Promise<void> {
   if (!enabled) return;
   const ids = [...store.documents.keys()];
-  for (const id of ids) {
-    const timer = timers.get(id);
-    if (timer) {
-      clearTimeout(timer);
-      timers.delete(id);
-    }
-    await saveDraft(store, id);
-  }
+  for (const id of ids) cancelTimer(id);
+  for (const id of ids) await saveDraft(store, id);
 }
 
-export async function onDocumentClosed(doc: Document): Promise<void> {
-  const timer = timers.get(doc.id);
-  if (timer) {
-    clearTimeout(timer);
-    timers.delete(doc.id);
-  }
-  if (!enabled) return;
-  if (doc.dirty) await writeDraft(doc);
-  else await forgetDraft(doc.id);
+export function onDocumentClosed(id: DocumentId): void {
+  if (enabled) void forgetDraft(id);
 }
 
-export async function forgetDraft(id: DocumentId): Promise<void> {
-  try {
-    await backend.delete(id);
-  } catch {
-    // IndexedDB 不可用或隐私模式。
-  }
+function forgetDraft(id: DocumentId): Promise<void> {
+  cancelTimer(id);
+  return enqueueDraftOperation(id, (target) => target.delete(id));
+}
+
+function enqueueDraftOperation(
+  id: DocumentId,
+  run: (target: DraftBackend) => Promise<void>,
+): Promise<void> {
+  const target = backend;
+  const pending = inflight.get(id) ?? Promise.resolve();
+  const task = pending
+    .then(() => run(target))
+    .catch(() => {
+      // 配额或隐私模式失败时不影响编辑。
+    })
+    .finally(() => {
+      if (inflight.get(id) === task) inflight.delete(id);
+    });
+  inflight.set(id, task);
+  return task;
 }
 
 export async function promptRestoreDrafts(store: WorkspaceHost): Promise<void> {
   if (!enabled) return;
-  let records: DraftRecord[] = [];
+  let records: DraftRecord[];
   try {
     records = await backend.list();
   } catch {
     return;
   }
+  records = records
+    .filter((record) => !store.documents.has(record.documentId))
+    .sort((a, b) => a.updatedAt - b.updatedAt);
   if (records.length === 0) return;
-  records.sort((a, b) => a.updatedAt - b.updatedAt);
   const ui = useUiStore();
   ui.askConfirm({
     title: S.drafts.title,
@@ -122,7 +129,7 @@ export async function promptRestoreDrafts(store: WorkspaceHost): Promise<void> {
       void restoreRecords(store, records);
     },
     onCancel: () => {
-      void backend.clear();
+      for (const record of records) void forgetDraft(record.documentId);
     },
   });
 }
@@ -131,101 +138,77 @@ async function restoreRecords(store: WorkspaceHost, records: DraftRecord[]): Pro
   const ui = useUiStore();
   for (const record of records) {
     try {
-      const doc = markRaw(await importOpsBytes(new Uint8Array(record.bytes), `${record.name}.ops`));
+      const doc = markRaw(
+        await importOpsBytes(new Uint8Array(record.bytes), { documentId: record.documentId }),
+      );
+      if (store.documents.has(doc.id)) continue;
       doc.markUnsaved();
       store.attachDocument(doc);
-      await forgetDraft(record.documentId);
     } catch {
       ui.showToast(S.drafts.restoreFailed(record.name));
     }
   }
 }
 
-async function saveDraft(store: WorkspaceHost, id: DocumentId): Promise<void> {
-  const doc = store.documents.get(id);
-  if (!doc) return;
-  if (!doc.dirty) {
-    await forgetDraft(id);
-    return;
-  }
-  await writeDraft(doc);
-}
-
-async function writeDraft(doc: Document): Promise<void> {
-  const pending = inflight.get(doc.id);
-  if (pending) await pending;
-  const task = (async () => {
-    try {
-      const bytes = await encodeOps(doc);
-      await backend.put({
-        documentId: doc.id,
-        name: doc.name,
-        updatedAt: Date.now(),
-        bytes: toArrayBuffer(bytes),
-      });
-      await evictOld();
-    } catch {
-      // 配额或隐私模式失败时不影响编辑。
-    }
-  })();
-  inflight.set(doc.id, task);
-  try {
-    await task;
-  } finally {
-    if (inflight.get(doc.id) === task) inflight.delete(doc.id);
-  }
-}
-
-async function evictOld(): Promise<void> {
-  const all = await backend.list();
-  if (all.length <= MAX_DRAFTS) return;
-  all.sort((a, b) => a.updatedAt - b.updatedAt);
-  const extra = all.length - MAX_DRAFTS;
-  for (let i = 0; i < extra; i++) {
-    const id = all[i]?.documentId;
-    if (id) await backend.delete(id);
-  }
+function saveDraft(store: WorkspaceHost, id: DocumentId): Promise<void> {
+  if (!store.documents.get(id)?.dirty) return Promise.resolve();
+  return enqueueDraftOperation(id, async (target) => {
+    const doc = store.documents.get(id);
+    if (!doc?.dirty) return;
+    const updatedAt = Date.now();
+    const bytes = await encodeOps(doc);
+    if (!doc.dirty || store.documents.get(id) !== doc) return;
+    await target.put({
+      documentId: id,
+      name: doc.name,
+      updatedAt,
+      bytes: toArrayBuffer(bytes),
+    });
+  });
 }
 
 function indexedDbBackend(): DraftBackend {
   return {
     async list() {
-      const db = await openDb();
-      if (!db) return [];
-      return new Promise((resolve, reject) => {
-        const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-        req.onsuccess = () => resolve((req.result as DraftRecord[]) ?? []);
-        req.onerror = () => reject(req.error);
-      });
+      const request = await runTransaction('readonly', (store) => store.getAll());
+      return (request?.result as DraftRecord[] | undefined) ?? [];
     },
     async put(record) {
-      const db = await openDb();
-      if (!db) return;
-      await new Promise<void>((resolve, reject) => {
-        const req = db.transaction(STORE, 'readwrite').objectStore(STORE).put(record);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
+      await runTransaction('readwrite', (store) => {
+        store.put(record);
+        // 使用同一个事务排序并淘汰草稿，避免多标签页并发写入时删除错误的记录。
+        const cursor = store.index(BY_UPDATED_AT).openKeyCursor(null, 'prev');
+        let kept = 0;
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          if (!entry) return;
+          if (++kept > MAX_DRAFTS) store.delete(entry.primaryKey);
+          entry.continue();
+        };
       });
     },
     async delete(id) {
-      const db = await openDb();
-      if (!db) return;
-      await new Promise<void>((resolve, reject) => {
-        const req = db.transaction(STORE, 'readwrite').objectStore(STORE).delete(id);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
-      });
-    },
-    async clear() {
-      const db = await openDb();
-      if (!db) return;
-      await new Promise<void>((resolve, reject) => {
-        const req = db.transaction(STORE, 'readwrite').objectStore(STORE).clear();
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
-      });
+      await runTransaction('readwrite', (store) => store.delete(id));
     },
   };
+}
+
+async function runTransaction<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => T,
+): Promise<T | undefined> {
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(STORE, mode);
+    return await new Promise<T>((resolve, reject) => {
+      tx.onabort = () => reject(tx.error);
+      const result = run(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(result);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -235,9 +218,10 @@ function openDb(): Promise<IDBDatabase | null> {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          db.createObjectStore(STORE, { keyPath: 'documentId' });
-        }
+        const store = db.objectStoreNames.contains(STORE)
+          ? req.transaction!.objectStore(STORE)
+          : db.createObjectStore(STORE, { keyPath: 'documentId' });
+        store.createIndex(BY_UPDATED_AT, 'updatedAt');
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);

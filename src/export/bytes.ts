@@ -42,21 +42,38 @@ export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 export async function transformBytes(
   stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<BufferSource> },
   input: Uint8Array,
+  maxOutputBytes = Infinity,
 ): Promise<Uint8Array> {
-  const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
-  const chunks: Uint8Array[] = [];
   const reading = (async () => {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) chunks.push(value);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return concatBytes(chunks);
+        size += value.length;
+        if (size > maxOutputBytes) {
+          await reader.cancel();
+          throw new RangeError('stream-output-too-large');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
     }
   })();
-  await writer.write(toArrayBuffer(input));
-  await writer.close();
-  await reading;
-  return concatBytes(chunks);
+  const writing = (async () => {
+    const writer = stream.writable.getWriter();
+    try {
+      await writer.write(toArrayBuffer(input));
+      await writer.close();
+    } finally {
+      writer.releaseLock();
+    }
+  })();
+  const [output] = await Promise.all([reading, writing]);
+  return output;
 }
 
 export function writeU32le(out: Uint8Array, offset: number, value: number): void {

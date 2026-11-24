@@ -80,7 +80,7 @@ describe('分层工程 .ops', () => {
     doc.nextLayerNumber = 3;
 
     const bytes = await encodeOps(doc);
-    const opened = await importOpsBytes(bytes, '海报.ops');
+    const opened = await importOpsBytes(bytes, { fileName: '海报.ops' });
     expect(opened.name).toBe('海报');
     expect(opened.dirty).toBe(false);
     expect(opened.width).toBe(8);
@@ -99,6 +99,59 @@ describe('分层工程 .ops', () => {
     expect([
       ...readPixels(opened.layers[0]!.surface, { x: 0, y: 0, width: 1, height: 1 }).data,
     ]).toEqual([12, 34, 56, 255]);
+  });
+
+  it('异步保存期间的更新不会混入已开始编码的工程', async () => {
+    const doc = createDocument({
+      name: '保存前',
+      width: 2,
+      height: 2,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const top = new Layer({ name: '原图层', width: 1, height: 1 });
+    doc.layers.push(top);
+    doc.setActiveLayer(top.id);
+    const saving = encodeOps(doc);
+
+    doc.name = '保存后';
+    doc.layers[0]!.name = '新背景';
+    top.name = '新图层';
+    writePixels(
+      top.surface,
+      { data: new Uint8ClampedArray([1, 2, 3, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    doc.setActiveLayer(doc.layers[0]!.id);
+
+    const opened = await importOpsBytes(await saving);
+    expect(opened.name).toBe('保存前');
+    expect(opened.layers.map((layer) => layer.name)).toEqual(['背景', '原图层']);
+    expect(opened.activeLayerId).toBe(top.id);
+    expect([
+      ...readPixels(opened.layers[1]!.surface, { x: 0, y: 0, width: 1, height: 1 }).data,
+    ]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('可往返 256 个图层以及独立的 manifest 条目', async () => {
+    const base = new Layer({ name: '背景', width: 1, height: 1 });
+    const doc = createDocument({
+      name: '多图层',
+      width: 1,
+      height: 1,
+      baseLayerName: base.name,
+      nextLayerNumber: 1,
+    });
+    for (let i = 1; i < 256; i++) doc.layers.push(base.clone(`图层 ${i}`));
+    const opened = await importOpsBytes(await encodeOps(doc));
+    expect(opened.layers).toHaveLength(256);
+    expect(opened.layers.at(-1)?.name).toBe('图层 255');
+  });
+
+  it('拒绝缺失结束块的 PNG', async () => {
+    const png = await encodePng({ width: 1, height: 1, data: new Uint8ClampedArray(4) });
+    await expect(decodePng(png.subarray(0, -12))).rejects.toThrow('truncated');
   });
 
   it('拒绝错误的 manifest', () => {

@@ -485,9 +485,9 @@ type FilterResponse =
 - 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。PDF Worker 从发布包按需加载，CMap、标准字体和 Wasm 从包内 `pdfjs/binaries.json` 读取。对话框按已完成页数显示进度，取消时销毁 PDF.js 加载任务，整份文件渲染完成后才打开文档标签。
 - 导出栅格：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
 - 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为画布像素点。不嵌入 ICC、字体或多页。
-- 导出 `.ops`：各图层 `readPixels` → 无损 PNG → Store ZIP（`manifest.json` + `layers/<id>.png`）。不引入第三方压缩库。
+- 导出 `.ops`：同步读取文档元数据与各图层像素快照 → 无损 PNG → Store ZIP（`manifest.json` + `layers/<id>.png`）。不引入第三方压缩库。
 - 下载：`URL.createObjectURL` + `<a download>`；栅格在 iframe sandbox 禁止下载时，导出对话框显示结果图并提示「右键另存为」。PDF 与 `.ops` 无法当 `<img>` 预览，降级为对象 URL + 中文说明，用户点击「已保存」后清 dirty。
-- 本地草稿：`src/app/drafts.ts` 在文档变脏后防抖约 5 秒写入 IndexedDB（最多 3 份 `.ops` 快照）。页面加载时若有草稿则确认恢复；隐私模式或写入失败时静默忽略。保存工程或导出 `.ops` / 扁平格式并确认后删除对应草稿。
+- 本地草稿：`src/app/drafts.ts` 在文档变脏后防抖约 5 秒写入 IndexedDB（最多 3 份 `.ops` 快照）。IndexedDB 在写入事务中按更新时间淘汰旧草稿。恢复时沿用草稿的文档 ID 并保留记录。只有文档回到已保存修订、明确放弃修改或取消恢复时才删除对应草稿。隐私模式或写入失败时静默忽略。
 - 文档名：打开时取文件名（去扩展名）；多页 PDF 第 2 页起为 `文件名-pN`。导出默认文件名 = 文档名 + 扩展名。
 - 扁平导出与 `.ops` 都记录来源文档的已编码修订。下载请求发出后更新保存状态，预览降级路径等待用户点击「已保存」。
 

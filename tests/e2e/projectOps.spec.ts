@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { createDocument, embedFrame } from './helpers';
 import { test } from './releaseServer';
 
@@ -44,24 +44,68 @@ test('保存并打开分层工程，保留图层名称', async ({ page, releaseU
   await expect(layers.getByRole('option')).toHaveText(['图层 1', '背景']);
 });
 
-test('刷新后可恢复未保存草稿', async ({ page, releaseUrl }) => {
-  await page.goto(releaseUrl.href);
-  await createDocument(page, { width: 24, height: 16 });
-  await page.getByRole('button', { name: '创建新图层' }).click();
-  await expect(page.getByRole('tab')).toHaveText(/\*$/);
-  await page.evaluate(async () => {
+async function flushDrafts(page: Page): Promise<void> {
+  await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       get: () => 'hidden',
     });
     document.dispatchEvent(new Event('visibilitychange'));
-    await new Promise((resolve) => setTimeout(resolve, 800));
   });
-  await page.reload();
-  const confirm = page.getByRole('dialog', { name: '恢复草稿' });
-  await expect(confirm).toBeVisible({ timeout: 8000 });
-  await confirm.getByRole('button', { name: '确定' }).click();
-  await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ .+% \(图层 1, RGB\/8\)\*/);
+}
+
+function draftNames(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('open-ps-drafts');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<string[]>((resolve, reject) => {
+        const request = db.transaction('drafts').objectStore('drafts').getAll();
+        request.onsuccess = () => resolve(request.result.map((record) => record.name).sort());
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+}
+
+test('连续刷新可恢复同一草稿，放弃后删除', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 24, height: 16 });
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  await expect(page.getByRole('tab')).toHaveText(/\*$/);
+  await flushDrafts(page);
+  await expect.poll(() => draftNames(page)).toEqual(['未命名-1']);
+
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    const confirm = page.getByRole('dialog', { name: '恢复草稿' });
+    await confirm.getByRole('button', { name: '确定' }).click();
+    await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ .+% \(图层 1, RGB\/8\)\*/);
+    await expect.poll(() => draftNames(page)).toEqual(['未命名-1']);
+  }
+
+  await page.getByRole('tab').getByRole('button', { name: '关闭' }).click();
+  await page
+    .getByRole('dialog', { name: '关闭', exact: true })
+    .getByRole('button', { name: '确定' })
+    .click();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect.poll(() => draftNames(page)).toEqual([]);
+});
+
+test('IndexedDB 只保留最近三份草稿', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  for (let i = 1; i <= 4; i++) {
+    await createDocument(page, { width: 8, height: 8 });
+    await page.getByRole('button', { name: '创建新图层' }).click();
+  }
+  await flushDrafts(page);
+  await expect.poll(() => draftNames(page)).toEqual(['未命名-2', '未命名-3', '未命名-4']);
 });
 
 test('受限 iframe 保存工程可右键另存为', async ({ page, releaseUrl }) => {

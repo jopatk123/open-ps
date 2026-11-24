@@ -2,6 +2,7 @@ import { Document } from '../document/Document';
 import { Layer } from '../document/Layer';
 import { createSurface, writePixels } from '../document/surface';
 import { validateDocumentSize } from '../lib/limits';
+import type { DocumentId } from '../lib/id';
 import { utf8Decode } from './bytes';
 import { documentNameFromFileName } from './formats';
 import { ImportImageError } from './importImage';
@@ -9,7 +10,10 @@ import { parseOpsManifest } from './opsManifest';
 import { decodePng, PngError } from './png';
 import { unpackZip, ZipError } from './zip';
 
-export async function importOpsBytes(bytes: Uint8Array, fileName?: string): Promise<Document> {
+export async function importOpsBytes(
+  bytes: Uint8Array,
+  { fileName, documentId }: { fileName?: string; documentId?: DocumentId } = {},
+): Promise<Document> {
   let entries;
   try {
     entries = await unpackZip(bytes);
@@ -45,13 +49,6 @@ export async function importOpsBytes(bytes: Uint8Array, fileName?: string): Prom
       if (err instanceof PngError) throw new ImportImageError('decode');
       throw err;
     }
-    const surfaceErr = validateDocumentSize(pixels.width, pixels.height);
-    if (surfaceErr === 'invalid-size') {
-      throw new ImportImageError('invalid-size', pixels.width, pixels.height);
-    }
-    if (surfaceErr === 'too-many-pixels') {
-      throw new ImportImageError('too-many-pixels', pixels.width, pixels.height);
-    }
     const surface = createSurface(pixels.width, pixels.height);
     writePixels(surface, pixels, 0, 0);
     layers.push(
@@ -73,6 +70,7 @@ export async function importOpsBytes(bytes: Uint8Array, fileName?: string): Prom
 
   const name = fileName ? documentNameFromFileName(fileName) : manifest.name;
   return new Document({
+    id: documentId,
     name,
     width: manifest.width,
     height: manifest.height,
@@ -84,5 +82,5 @@ export async function importOpsBytes(bytes: Uint8Array, fileName?: string): Prom
 
 export async function importOpsFile(file: File): Promise<Document> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return importOpsBytes(bytes, file.name);
+  return importOpsBytes(bytes, { fileName: file.name });
 }

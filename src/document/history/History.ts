@@ -19,7 +19,7 @@ export class History {
   #nextRevision = 1;
   #revision = 0;
   #contentRevision = 0;
-  #cleanContentRevision = 0;
+  #cleanContentRevision: number | null = 0;
 
   constructor(opts: { budgetBytes?: number } = {}) {
     this.#budgetBytes = opts.budgetBytes ?? DEFAULT_HISTORY_BUDGET;
@@ -76,7 +76,7 @@ export class History {
 
   /** 恢复草稿等外部载入：内容已存在但尚未保存。 */
   markUnsaved(): void {
-    this.#cleanContentRevision = this.#contentRevision - 1;
+    this.#cleanContentRevision = null;
   }
 
   execute(doc: Document, cmd: Command): void {

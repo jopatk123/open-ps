@@ -19,7 +19,7 @@ import {
   shouldOpenAsOps,
   shouldOpenAsPdf,
 } from './importDocuments';
-import { forgetDraft, onDocumentClosed, scheduleDraft } from './drafts';
+import { onDocumentClosed, scheduleDraft } from './drafts';
 import { S } from './strings';
 import { useContentAwareFillStore } from './stores/contentAwareFill';
 import { useUiStore } from './stores/ui';
@@ -82,8 +82,6 @@ export function requestCloseTab(store: WorkspaceHost, id: DocumentId): void {
 }
 
 export function closeDocument(store: WorkspaceHost, id: DocumentId): void {
-  const closing = store.documents.get(id);
-  if (closing) void onDocumentClosed(closing);
   if (store.activeDocumentId === id) useContentAwareFillStore().cancel();
   if (store.filterSession?.doc.id === id) {
     store.cancelFilter();
@@ -102,6 +100,7 @@ export function closeDocument(store: WorkspaceHost, id: DocumentId): void {
   store.views.get(id)?.dispose();
   store.views.delete(id);
   store.documents.delete(id);
+  onDocumentClosed(id);
   store.summaries.splice(i, 1);
   if (store.activeDocumentId === id) {
     const next = store.summaries[Math.min(i, store.summaries.length - 1)];
@@ -203,7 +202,6 @@ export function downloadExport(
 
 export function confirmExport(store: WorkspaceHost, file: EncodedExport): void {
   store.documents.get(file.documentId)?.markClean(file.revision);
-  void forgetDraft(file.documentId);
 }
 
 export function attachDocument(store: WorkspaceHost, doc: Document): void {

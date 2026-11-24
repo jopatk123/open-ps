@@ -8,6 +8,7 @@ import {
   writeU32le,
 } from './bytes';
 import { crc32 } from './crc32';
+import { MAX_PIXELS, MAX_SIDE } from '../lib/limits';
 
 export interface ZipEntry {
   name: string;
@@ -20,8 +21,10 @@ const EOCD_SIG = 0x06054b50;
 const STORE = 0;
 const DEFLATE = 8;
 const UTF8_FLAG = 0x0800;
-const MAX_ENTRIES = 256;
-const MAX_ENTRY_BYTES = 64_000_000 * 4 + 4096;
+export const MAX_ZIP_ENTRIES = 0xfffe;
+const MAX_ZIP_BYTES = 0xfffffffe;
+// 最大 RGBA 图层加 PNG 行过滤字节、头部和 Deflate 开销。
+const MAX_ENTRY_BYTES = MAX_PIXELS * 4 + MAX_SIDE + 128 * 1024;
 
 export class ZipError extends Error {
   constructor(message = 'zip') {
@@ -32,12 +35,13 @@ export class ZipError extends Error {
 
 /** 写入无压缩（Store）ZIP。PNG 本身已压缩，再 Deflate 几乎无收益。 */
 export function packZipStore(entries: readonly ZipEntry[]): Uint8Array {
-  if (entries.length > MAX_ENTRIES) throw new ZipError('too-many-entries');
+  if (entries.length > MAX_ZIP_ENTRIES) throw new ZipError('too-many-entries');
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
   for (const entry of entries) {
     const name = utf8Encode(safeName(entry.name));
+    if (name.length > 0xffff) throw new ZipError('name-too-long');
     if (entry.data.byteLength > MAX_ENTRY_BYTES) throw new ZipError('entry-too-large');
     const crc = crc32(entry.data);
     const local = new Uint8Array(30 + name.length + entry.data.length);
@@ -76,6 +80,7 @@ export function packZipStore(entries: readonly ZipEntry[]): Uint8Array {
   writeU16le(eocd, 10, entries.length);
   writeU32le(eocd, 12, cd.length);
   writeU32le(eocd, 16, offset);
+  if (offset + cd.length + eocd.length > MAX_ZIP_BYTES) throw new ZipError('too-large');
   return concatBytes([...locals, cd, eocd]);
 }
 
@@ -85,13 +90,15 @@ export async function unpackZip(bytes: Uint8Array): Promise<ZipEntry[]> {
   const count = u16le(view, eocd + 10);
   const cdSize = u32le(view, eocd + 12);
   const cdOffset = u32le(view, eocd + 16);
-  if (count > MAX_ENTRIES) throw new ZipError('too-many-entries');
-  if (cdOffset + cdSize > bytes.length) throw new ZipError('truncated');
+  if (count > MAX_ZIP_ENTRIES) throw new ZipError('too-many-entries');
+  const cdEnd = cdOffset + cdSize;
+  if (cdEnd !== eocd) throw new ZipError('central');
 
   const entries: ZipEntry[] = [];
+  const names = new Set<string>();
   let cursor = cdOffset;
   for (let i = 0; i < count; i++) {
-    if (cursor + 46 > bytes.length || u32le(view, cursor) !== CENTRAL_SIG) {
+    if (cursor + 46 > cdEnd || u32le(view, cursor) !== CENTRAL_SIG) {
       throw new ZipError('central');
     }
     const method = u16le(view, cursor + 10);
@@ -102,20 +109,34 @@ export async function unpackZip(bytes: Uint8Array): Promise<ZipEntry[]> {
     const extraLen = u16le(view, cursor + 30);
     const commentLen = u16le(view, cursor + 32);
     const localOffset = u32le(view, cursor + 42);
-    const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLen);
-    const name = new TextDecoder('utf-8').decode(nameBytes);
-    cursor += 46 + nameLen + extraLen + commentLen;
+    const nameStart = cursor + 46;
+    cursor = nameStart + nameLen + extraLen + commentLen;
+    if (cursor > cdEnd) throw new ZipError('truncated');
+    const name = safeName(
+      new TextDecoder('utf-8').decode(bytes.subarray(nameStart, nameStart + nameLen)),
+    );
+    if (names.has(name)) throw new ZipError('duplicate');
+    names.add(name);
 
-    const data = await readLocal(bytes, view, localOffset, method, compressed, uncompressed, crc);
-    entries.push({ name: safeName(name), data });
+    const data = await readLocal(
+      bytes.subarray(0, cdOffset),
+      view,
+      localOffset,
+      method,
+      compressed,
+      uncompressed,
+      crc,
+    );
+    entries.push({ name, data });
   }
+  if (cursor !== cdEnd) throw new ZipError('central');
   return entries;
 }
 
 function findEocd(bytes: Uint8Array, view: DataView): number {
   const start = Math.max(0, bytes.length - 22 - 65535);
   for (let i = bytes.length - 22; i >= start; i--) {
-    if (u32le(view, i) === EOCD_SIG) return i;
+    if (u32le(view, i) === EOCD_SIG && i + 22 + u16le(view, i + 20) === bytes.length) return i;
   }
   throw new ZipError('eocd');
 }
@@ -143,12 +164,15 @@ async function readLocal(
   if (method === STORE) {
     raw = packed;
   } else if (method === DEFLATE) {
-    raw = await inflateRaw(packed);
+    try {
+      raw = await transformBytes(new DecompressionStream('deflate-raw'), packed, uncompressed);
+    } catch {
+      throw new ZipError('inflate');
+    }
   } else {
     throw new ZipError('method');
   }
-  if (uncompressed !== 0 && raw.length !== uncompressed) throw new ZipError('size');
-  if (raw.length > MAX_ENTRY_BYTES) throw new ZipError('entry-too-large');
+  if (raw.length !== uncompressed) throw new ZipError('size');
   if (crc32(raw) !== crc) throw new ZipError('crc');
   return raw;
 }
@@ -159,9 +183,4 @@ function safeName(name: string): string {
     throw new ZipError('path');
   }
   return normalized;
-}
-
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream !== 'function') throw new ZipError('inflate');
-  return transformBytes(new DecompressionStream('deflate-raw'), data);
 }

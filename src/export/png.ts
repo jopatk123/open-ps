@@ -1,5 +1,6 @@
 import { concatBytes, transformBytes, utf8Encode } from './bytes';
 import { crc32 } from './crc32';
+import { validateDocumentSize } from '../lib/limits';
 import type { PixelBlock } from '../document/surface';
 
 const SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -13,7 +14,7 @@ export class PngError extends Error {
 
 export async function encodePng(pixels: PixelBlock): Promise<Uint8Array> {
   const { width, height, data } = pixels;
-  if (width < 1 || height < 1) throw new PngError('size');
+  if (validateDocumentSize(width, height)) throw new PngError('size');
   const stride = width * 4;
   const raw = new Uint8Array(height * (1 + stride));
   for (let y = 0; y < height; y++) {
@@ -44,6 +45,7 @@ export async function decodePng(bytes: Uint8Array): Promise<PixelBlock> {
   let bitDepth = 0;
   let interlace = 0;
   const idat: Uint8Array[] = [];
+  let ended = false;
   while (offset + 12 <= bytes.length) {
     const length = readU32be(bytes, offset);
     const type = String.fromCharCode(
@@ -52,13 +54,14 @@ export async function decodePng(bytes: Uint8Array): Promise<PixelBlock> {
       bytes[offset + 6]!,
       bytes[offset + 7]!,
     );
+    if (offset + 12 + length > bytes.length) throw new PngError('truncated');
     const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (data.length !== length) throw new PngError('truncated');
     const crc = readU32be(bytes, offset + 8 + length);
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== crc) throw new PngError('crc');
-    offset += 12 + length;
+    if (offset === 8 && type !== 'IHDR') throw new PngError('ihdr');
     if (type === 'IHDR') {
-      if (length !== 13) throw new PngError('ihdr');
+      if (offset !== 8 || length !== 13 || data[10] !== 0 || data[11] !== 0)
+        throw new PngError('ihdr');
       width = readU32be(data, 0);
       height = readU32be(data, 4);
       bitDepth = data[8]!;
@@ -67,18 +70,31 @@ export async function decodePng(bytes: Uint8Array): Promise<PixelBlock> {
     } else if (type === 'IDAT') {
       idat.push(data);
     } else if (type === 'IEND') {
+      if (length !== 0) throw new PngError('iend');
+      ended = true;
       break;
     }
+    offset += 12 + length;
   }
+  if (!ended || idat.length === 0) throw new PngError('truncated');
   if (bitDepth !== 8 || interlace !== 0 || (colorType !== 2 && colorType !== 6)) {
     throw new PngError('unsupported');
   }
-  if (width < 1 || height < 1) throw new PngError('size');
+  if (validateDocumentSize(width, height)) throw new PngError('size');
   const bpp = colorType === 6 ? 4 : 3;
-  const inflated = await zlibInflate(concatBytes(idat));
   const stride = width * bpp;
   const expected = height * (1 + stride);
-  if (inflated.length < expected) throw new PngError('size');
+  let inflated: Uint8Array;
+  try {
+    inflated = await transformBytes(
+      new DecompressionStream('deflate'),
+      concatBytes(idat),
+      expected,
+    );
+  } catch {
+    throw new PngError('inflate');
+  }
+  if (inflated.length !== expected) throw new PngError('size');
   const rgba = new Uint8ClampedArray(width * height * 4);
   let prev: Uint8Array = new Uint8Array(stride);
   let src = 0;
@@ -143,10 +159,6 @@ function paeth(a: number, b: number, c: number): number {
 
 async function zlibDeflate(data: Uint8Array): Promise<Uint8Array> {
   return transformBytes(new CompressionStream('deflate'), data);
-}
-
-async function zlibInflate(data: Uint8Array): Promise<Uint8Array> {
-  return transformBytes(new DecompressionStream('deflate'), data);
 }
 
 function startsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
