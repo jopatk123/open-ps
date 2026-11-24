@@ -51,7 +51,7 @@ export async function importImageFile(file: File, baseLayerName: string): Promis
     if (err === 'invalid-size') throw new ImportImageError('invalid-size', width, height);
     if (err === 'too-many-pixels') throw new ImportImageError('too-many-pixels', width, height);
     const surface = createSurface(width, height);
-    blitSource(surface, source);
+    drawOnto(surface, source.bitmap);
     return createOpenedDocument(name, width, height, surface, baseLayerName);
   } finally {
     source.close?.();
@@ -78,11 +78,11 @@ function createOpenedDocument(
 type DecodedImage = {
   width: number;
   height: number;
-  bitmap?: CanvasImageSource;
+  bitmap: CanvasImageSource;
   close?: () => void;
 };
 
-async function decodeImage(blob: Blob): Promise<DecodedImage> {
+export async function decodeImage(blob: Blob): Promise<DecodedImage> {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
@@ -116,9 +116,4 @@ function loadHtmlImage(blob: Blob): Promise<DecodedImage> {
     };
     img.src = url;
   });
-}
-
-function blitSource(surface: Surface, source: DecodedImage): void {
-  if (!source.bitmap) throw new ImportImageError('decode');
-  drawOnto(surface, source.bitmap);
 }

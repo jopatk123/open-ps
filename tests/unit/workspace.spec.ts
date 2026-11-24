@@ -642,6 +642,10 @@ describe('workspace store', () => {
     doc.selection = Selection.fromRect(8, 6, { x: 2, y: 1, width: 1, height: 1 });
     s.replaceSummary(doc.id);
     s.duplicateLayer(doc.activeLayerId);
+    expect(doc.activeLayer?.surface.width).toBe(8);
+    expect(doc.activeLayer?.surface.height).toBe(6);
+    s.undo();
+    s.duplicateActiveLayer();
     expect(names(s)).toEqual(['背景', '背景 副本']);
     const copy = s.activeDocument()!.activeLayer!;
     expect(copy.x).toBe(2);
@@ -654,6 +658,27 @@ describe('workspace store', () => {
     expect([
       ...readPixels(copy.surface, { x: 0, y: 0, width: 1, height: 1 }).data.slice(3, 4),
     ]).toEqual([0]);
+  });
+
+  it('文字图层剪切确认后可一步撤销并恢复可编辑文字', () => {
+    seed(s);
+    useShellStore().setTool('text');
+    s.syncTool();
+    const tool = new TextTool();
+    const ctx = s.makeToolContext()!;
+    tool.pointerDown(pointer(40, 40), ctx);
+    tool.setContent('剪切测试', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const doc = s.activeDocument()!;
+    const layer = doc.activeLayer!;
+    const undoCount = doc.history.undoCount;
+    s.cut();
+    expect(layer.text?.content).toBe('剪切测试');
+    useUiStore().confirm?.onOk();
+    expect(layer.text).toBeUndefined();
+    expect(doc.history.undoCount).toBe(undoCount + 1);
+    s.undo();
+    expect(layer.text?.content).toBe('剪切测试');
   });
 
   it('无打开文档时粘贴内部剪贴板会按图片尺寸新建', async () => {
@@ -673,6 +698,37 @@ describe('workspace store', () => {
     expect(s.summaries).toHaveLength(1);
     expect(s.activeDocument()?.width).toBe(4);
     expect(s.activeDocument()?.height).toBe(4);
+  });
+
+  it('等待读取系统剪贴板时切换文档，不向新标签粘贴', async () => {
+    let finishRead!: (items: ClipboardItem[]) => void;
+    const promise = new Promise<ClipboardItem[]>((resolve) => {
+      finishRead = resolve;
+    });
+    vi.stubGlobal('navigator', {
+      userAgent: navigator.userAgent,
+      clipboard: { read: () => promise },
+    });
+    try {
+      const options = {
+        name: '',
+        width: 4,
+        height: 4,
+        background: 'white' as const,
+        foregroundHex: '#000000',
+      };
+      s.createNewDocument(options);
+      const source = s.activeDocument()!;
+      s.copy();
+      const pending = s.paste();
+      s.createNewDocument(options);
+      finishRead([]);
+      await pending;
+      expect(source.layers).toHaveLength(1);
+      expect(s.activeDocument()?.layers).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('选区内无像素时拷贝提示且不写入剪贴板', async () => {

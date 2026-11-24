@@ -362,6 +362,7 @@ export const S = {
     cafNoSource: '附近没有足够的可用像素，请缩小选区后重试。',
     noPixelsInSelection: '选区内没有可拷贝的像素。',
     clipboardEmpty: '剪贴板中没有图像。',
+    clipboardDecodeFailed: '无法读取剪贴板中的图片。',
     layerSurfaceTooLarge: (w: number, h: number) =>
       `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },

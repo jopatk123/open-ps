@@ -296,13 +296,21 @@ describe('全局键盘分发', () => {
     ]);
   });
 
-  it('Tab 切换面板；输入框中不劫持', () => {
-    const tab = press('Tab');
+  it('Tab 在画布上切换一次面板，其他位置保留焦点导航', () => {
+    const canvas = document.createElement('section');
+    canvas.className = 'canvas-host';
+    document.body.append(canvas);
+    const tab = press('Tab', {}, canvas);
     expect(tab.defaultPrevented).toBe(true);
     expect(runCommand.mock.calls[0]?.[0].id).toBe('view.togglePanels');
     runCommand.mockReset();
+    expect(press('Tab', { repeat: true }, canvas).defaultPrevented).toBe(true);
+    expect(press('Tab', { shiftKey: true }, canvas).defaultPrevented).toBe(false);
+    expect(press('Tab').defaultPrevented).toBe(false);
     const input = document.createElement('input');
-    document.body.append(input);
+    const button = document.createElement('button');
+    document.body.append(input, button);
+    expect(press('Tab', {}, button).defaultPrevented).toBe(false);
     expect(press('Tab', {}, input).defaultPrevented).toBe(false);
     expect(press('KeyA', { ctrlKey: true }, input).defaultPrevented).toBe(false);
     expect(runCommand).not.toHaveBeenCalled();

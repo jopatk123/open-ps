@@ -77,6 +77,7 @@ import {
 import {
   copyActiveLayer as runCopy,
   cutActiveLayer as runCut,
+  duplicateSelectedPixels as runDuplicateSelectedPixels,
   paste as runPaste,
   pasteFromEvent as runPasteFromEvent,
 } from '../clipboardActions';
@@ -240,6 +241,12 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     duplicateLayer(layerId: LayerId) {
       runDuplicateLayer(this, layerId);
+    },
+    duplicateActiveLayer() {
+      const doc = this.activeDocument();
+      if (!doc) return;
+      if (doc.selection) runDuplicateSelectedPixels(this);
+      else this.duplicateLayer(doc.activeLayerId);
     },
     deleteLayer(layerId: LayerId) {
       runDeleteLayer(this, layerId);

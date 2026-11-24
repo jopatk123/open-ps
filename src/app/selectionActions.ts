@@ -39,7 +39,8 @@ export function modifySelection(doc: Document, op: 'expand' | 'contract', px: nu
 }
 
 export function clearSelectedPixels(doc: Document): boolean {
-  return erasePixels(doc, doc.selection, S.history.clear);
+  const selection = doc.selection;
+  return selection ? erasePixels(doc, selection, S.history.clear) : false;
 }
 
 export function erasePixels(doc: Document, selection: Selection | null, label: string): boolean {

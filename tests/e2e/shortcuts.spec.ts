@@ -111,3 +111,90 @@ test('受限 iframe 失去焦点后，点击画布可恢复快捷键', async ({ 
   await page.keyboard.press('ControlOrMeta+s');
   await expect(dialog).toBeVisible();
 });
+
+test('系统剪贴板中的站内剪切保留原位，外部图片居中粘贴', async ({ page, releaseUrl }) => {
+  await page.addInitScript(() => {
+    let contents: ClipboardItem[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        write: async (items: ClipboardItem[]) => {
+          await items[0]!.getType('image/png');
+          contents = items;
+        },
+        read: async () => contents,
+      },
+    });
+  });
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 120, height: 80 });
+  await setZoom(page, 100);
+  const canvas = page.getByLabel('画布');
+  const box = (await canvas.boundingBox())!;
+  const x = Math.floor(box.width / 2);
+  const y = Math.floor(box.height / 2);
+  const sample = (offset: number, sampleY = y) =>
+    canvas
+      .locator('canvas.screen')
+      .evaluate(
+        (screen: HTMLCanvasElement, point) =>
+          Array.from(
+            screen
+              .getContext('2d')!
+              .getImageData(point.x * devicePixelRatio, point.y * devicePixelRatio, 1, 1).data,
+          ),
+        { x: x + offset, y: sampleY },
+      );
+  await canvas.focus();
+  await page.keyboard.press('m');
+  await page.mouse.move(box.x + x - 44, box.y + y - 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + x - 36, box.y + y + 4);
+  await page.mouse.up();
+  const black = [0, 0, 0, 255];
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sample(-40)).toEqual(black);
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect.poll(() => sample(-40)).not.toEqual(black);
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.clipboard.read()).length))
+    .toBe(1);
+
+  // 键盘粘贴走浏览器提供的图片事件。
+  await canvas.evaluate(async (host) => {
+    const [item] = await navigator.clipboard.read();
+    const png = await item!.getType('image/png');
+    const data = new DataTransfer();
+    data.items.add(new File([png], 'clipboard.png', { type: 'image/png' }));
+    host.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+    );
+  });
+  await expect.poll(() => sample(-40)).toEqual(black);
+
+  const documentCenterY = await canvas
+    .locator('canvas.screen')
+    .evaluate((screen: HTMLCanvasElement, columnX) => {
+      const stripe = screen
+        .getContext('2d')!
+        .getImageData(columnX * devicePixelRatio, 0, 1, screen.height);
+      const whiteRows = [];
+      for (let row = 0; row < screen.height; row++) {
+        if (stripe.data[row * 4] === 255) whiteRows.push(row);
+      }
+      return (whiteRows[0]! + whiteRows.at(-1)!) / 2 / devicePixelRatio;
+    }, x);
+  await page.evaluate(async () => {
+    const image = document.createElement('canvas');
+    image.width = image.height = 8;
+    const ctx = image.getContext('2d')!;
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 0, 8, 8);
+    const png = await new Promise<Blob>((resolve) => image.toBlob((blob) => resolve(blob!)));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  });
+  const menu = page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true });
+  await menu.click();
+  await page.getByRole('menu', { name: '编辑' }).getByRole('menuitem', { name: /^粘贴/ }).click();
+  await expect.poll(() => sample(0, documentCenterY)).toEqual([255, 0, 0, 255]);
+  await expect.poll(() => sample(-40)).toEqual(black);
+});

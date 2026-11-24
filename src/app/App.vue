@@ -40,6 +40,7 @@ const keyDeps = {
 };
 const dispatchKeydown = createKeyDownHandler(keyDeps);
 function onKeydown(e: KeyboardEvent) {
+  if (e.code === 'Tab' && workspace.textEditor) return;
   if (e.code === 'Escape' && !e.isComposing && !keyDeps.isBlocked() && caf.job) {
     if (keyDeps.handleToolKey(e)) {
       e.preventDefault();
@@ -192,8 +193,8 @@ onBeforeUnmount(() => {
 
 .app-shell.panels-hidden {
   grid-template-areas:
-    'menu menu menu'
-    'doc doc doc';
+    'menu'
+    'doc';
   grid-template-rows: var(--ps-menubar-h) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }

@@ -4,64 +4,68 @@ import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { Layer } from '../document/Layer';
 import { extractLayerSprite } from '../document/ops/floatPixels';
 import { createSurface, writePixels, type PixelBlock } from '../document/surface';
+import { ImportImageError } from '../export/importImage';
 import type { Rect } from '../lib/geometry';
 import { validateDocumentSize } from '../lib/limits';
 import {
   clearClipboard,
   clipboardSnapshot,
   imageFileFromClipboard,
+  isPublishedClipboardImage,
   pasteOrigin,
   pixelBlockFromBlob,
   readImageFromSystemClipboard,
   setClipboardSnapshot,
-  spriteFromSnapshot,
   writePngToSystemClipboard,
+  type ClipboardSnapshot,
 } from './clipboard';
 import { erasePixels } from './selectionActions';
 import { S } from './strings';
 import { useUiStore } from './stores/ui';
 import type { WorkspaceHost } from './workspaceHost';
 
-export function copyActiveLayer(store: WorkspaceHost): boolean {
+export function copyActiveLayer(store: WorkspaceHost): void {
+  store.commitTextStyleGesture();
+  copyOrCut(store, false);
+}
+
+export function cutActiveLayer(store: WorkspaceHost): void {
+  store.commitLayerOpacity();
+  const cut = () => copyOrCut(store, true);
+  // 像素命令同时移除文字源，撤销剪切时一起恢复。
+  if (store.confirmRasterization(cut, false)) cut();
+}
+
+function copyOrCut(store: WorkspaceHost, cut: boolean): void {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
-  if (!doc || !layer) return false;
+  if (!doc || !layer) return;
   const sprite = extractLayerSprite(layer, doc.selection);
   if (!sprite) {
     useUiStore().showToast(S.errors.noPixelsInSelection);
-    return false;
+    return;
   }
-  setClipboardSnapshot({
+  const snap = setClipboardSnapshot({
     pixels: sprite.pixels,
     x: sprite.rect.x,
     y: sprite.rect.y,
     sourceDocumentId: doc.id,
   });
-  void writePngToSystemClipboard(sprite.pixels);
-  return true;
+  if (cut) erasePixels(doc, doc.selection, S.history.cut);
+  void writePngToSystemClipboard(snap);
 }
 
-export function cutActiveLayer(store: WorkspaceHost): void {
-  const run = () => {
-    if (!copyActiveLayer(store)) return;
-    const doc = store.activeDocument();
-    if (!doc) return;
-    erasePixels(doc, doc.selection, S.history.cut);
-  };
-  if (!store.ensureRasterized(run)) return;
-  run();
-}
-
-export function duplicateLayerViaCopy(store: WorkspaceHost): boolean {
+export function duplicateSelectedPixels(store: WorkspaceHost): void {
+  store.commitLayerOpacity();
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
-  if (!doc || !layer || !doc.selection) return false;
+  if (!doc || !layer || !doc.selection) return;
   const sprite = extractLayerSprite(layer, doc.selection);
   if (!sprite) {
     useUiStore().showToast(S.errors.noPixelsInSelection);
-    return true;
+    return;
   }
-  return addSpriteLayer(
+  addSpriteLayer(
     store,
     sprite.pixels,
     sprite.rect.x,
@@ -72,48 +76,45 @@ export function duplicateLayerViaCopy(store: WorkspaceHost): boolean {
   );
 }
 
-export async function pasteFromEvent(store: WorkspaceHost, event: ClipboardEvent): Promise<void> {
-  const file = imageFileFromClipboard(event.clipboardData);
-  if (file) {
-    const pixels = await pixelBlockFromBlob(file);
-    if (pixels) {
-      pastePixels(store, pixels);
-      return;
-    }
-  }
-  pasteInternal(store);
+export function pasteFromEvent(store: WorkspaceHost, event: ClipboardEvent): Promise<void> {
+  return pasteImage(store, imageFileFromClipboard(event.clipboardData));
 }
 
-export async function paste(store: WorkspaceHost): Promise<void> {
-  const blob = await readImageFromSystemClipboard();
-  if (blob) {
-    const pixels = await pixelBlockFromBlob(blob);
-    if (pixels) {
-      pastePixels(store, pixels);
-      return;
-    }
-  }
-  pasteInternal(store);
+export function paste(store: WorkspaceHost): Promise<void> {
+  return pasteImage(store, readImageFromSystemClipboard());
 }
 
-export function pasteInternal(store: WorkspaceHost): void {
+async function pasteImage(
+  store: WorkspaceHost,
+  source: Blob | null | Promise<Blob | null>,
+): Promise<void> {
+  const target = store.activeDocumentId;
+  const view = visibleView(store);
   const snap = clipboardSnapshot();
+  let pixels: PixelBlock | null = null;
+  try {
+    const blob = await source;
+    if (target !== store.activeDocumentId) return;
+    if (blob) pixels = await pixelBlockFromBlob(blob);
+  } catch (error) {
+    if (target !== store.activeDocumentId) return;
+    const message =
+      error instanceof ImportImageError && error.width !== undefined && error.height !== undefined
+        ? S.errors.layerSurfaceTooLarge(error.width, error.height)
+        : S.errors.clipboardDecodeFailed;
+    useUiStore().showToast(message);
+    return;
+  }
+  if (target !== store.activeDocumentId) return;
+  if (pixels && !isPublishedClipboardImage(pixels)) {
+    pastePixels(store, pixels, view);
+    return;
+  }
   if (!snap) {
     useUiStore().showToast(S.errors.clipboardEmpty);
     return;
   }
-  const sprite = spriteFromSnapshot(snap);
-  const doc = store.activeDocument();
-  const view = visibleView(store) ?? fallbackView(doc, sprite.pixels);
-  const origin = pasteOrigin({
-    sameDocument: !!doc && snap.sourceDocumentId === doc.id,
-    sourceX: sprite.rect.x,
-    sourceY: sprite.rect.y,
-    spriteW: sprite.pixels.width,
-    spriteH: sprite.pixels.height,
-    view,
-  });
-  pastePixels(store, sprite.pixels, { x: origin.x, y: origin.y });
+  pastePixels(store, snap.pixels, view, snap);
 }
 
 export function __resetClipboardForTests(): void {
@@ -123,7 +124,8 @@ export function __resetClipboardForTests(): void {
 function pastePixels(
   store: WorkspaceHost,
   pixels: PixelBlock,
-  opts: { x?: number; y?: number } = {},
+  view: Rect | null,
+  source?: ClipboardSnapshot,
 ): void {
   const err = validateDocumentSize(pixels.width, pixels.height);
   if (err) {
@@ -135,17 +137,14 @@ function pastePixels(
     openDocumentFromPixels(store, pixels);
     return;
   }
-  const origin =
-    opts.x !== undefined && opts.y !== undefined
-      ? { x: opts.x, y: opts.y }
-      : pasteOrigin({
-          sameDocument: false,
-          sourceX: 0,
-          sourceY: 0,
-          spriteW: pixels.width,
-          spriteH: pixels.height,
-          view: visibleView(store) ?? fallbackView(doc, pixels),
-        });
+  const origin = pasteOrigin({
+    sameDocument: source?.sourceDocumentId === doc.id,
+    sourceX: source?.x ?? 0,
+    sourceY: source?.y ?? 0,
+    spriteW: pixels.width,
+    spriteH: pixels.height,
+    view: view ?? { x: 0, y: 0, width: doc.width, height: doc.height },
+  });
   addSpriteLayer(
     store,
     pixels,
@@ -165,9 +164,9 @@ function addSpriteLayer(
   name: string,
   label: string,
   numberDelta: number,
-): boolean {
+): void {
   const doc = store.activeDocument();
-  if (!doc) return false;
+  if (!doc) return;
   store.commitLayerOpacity();
   const layer = new Layer({
     name,
@@ -187,7 +186,6 @@ function addSpriteLayer(
       label,
     }),
   );
-  return true;
 }
 
 function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock): void {
@@ -209,16 +207,4 @@ function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock): void 
 
 function visibleView(store: WorkspaceHost): Rect | null {
   return store.activeView()?.viewport.visibleDocRect() ?? null;
-}
-
-function fallbackView(
-  doc: { width: number; height: number } | undefined,
-  pixels: PixelBlock,
-): Rect {
-  return {
-    x: 0,
-    y: 0,
-    width: doc?.width ?? pixels.width,
-    height: doc?.height ?? pixels.height,
-  };
 }

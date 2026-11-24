@@ -319,9 +319,10 @@ describe('文档标签与图层面板', () => {
     expect(wrapper.find('[data-command="select.deselect"]').classes()).not.toContain('disabled');
     await namedKey('Escape', window);
     expect(wrapper.find('.toolbar').exists()).toBe(true);
-    await key('Tab');
+    const canvas = wrapper.get('.canvas-host').element;
+    await key('Tab', {}, canvas);
     expect(wrapper.find('.app-shell').classes()).toContain('panels-hidden');
-    await key('Tab');
+    await key('Tab', {}, canvas);
     expect(wrapper.find('.app-shell').classes()).not.toContain('panels-hidden');
   });
 

@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   imageFileFromClipboard,
+  pixelBlockFromBlob,
   pasteOrigin,
   setClipboardSnapshot,
   clipboardSnapshot,
@@ -110,5 +111,20 @@ describe('内部剪贴板', () => {
     } as unknown as DataTransfer;
     expect(imageFileFromClipboard(data)?.name).toBe('a.png');
     expect(imageFileFromClipboard(null)).toBeNull();
+  });
+
+  it('超限图片在创建像素缓冲前拒绝并释放位图', async () => {
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 8193, height: 1, close }));
+    try {
+      await expect(pixelBlockFromBlob(new Blob())).rejects.toMatchObject({
+        code: 'invalid-size',
+        width: 8193,
+        height: 1,
+      });
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

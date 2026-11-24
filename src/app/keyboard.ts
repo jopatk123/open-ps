@@ -95,6 +95,13 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
     for (const c of deps.commands) {
       if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
       if (c.deferToNative) return;
+      if (c.id === 'view.togglePanels') {
+        if (!(e.target instanceof Element) || !e.target.matches('.canvas-host')) return;
+        if (e.repeat) {
+          e.preventDefault();
+          return;
+        }
+      }
       e.preventDefault();
       if (isEnabled(c, deps.getContext())) deps.runCommand(c);
       return;

@@ -35,10 +35,7 @@ export function useAppContext() {
       undo: () => workspace.undo(),
       redo: () => workspace.redo(),
       newLayer: () => workspace.createLayer(),
-      duplicateLayer: () => {
-        const id = workspace.activeLayer?.id;
-        if (id) workspace.duplicateLayer(id);
-      },
+      duplicateLayer: () => workspace.duplicateActiveLayer(),
       copy: () => workspace.copy(),
       cut: () => workspace.cut(),
       paste: () => void workspace.paste(),

@@ -360,9 +360,9 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
   1. 输入法组字时跳过全局快捷键。有模态对话框或菜单打开时，按键交给对应控件。
   2. 焦点在可编辑控件时，仅将 `Esc` 与 `Ctrl+Enter` / `⌘+Enter` 交给当前工具判断。焦点在按钮等可激活控件时，`Enter` 交给该控件。
   3. 裁剪、自由变换、钢笔和文字编辑模式优先处理各自的提交、取消快捷键。钢笔支持以 `Shift` / `Alt` 修饰 `Enter` 来合并选区。钢笔接管 `Backspace` 后，同一次长按始终跳过清除像素命令。
-  4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`：不拦截 keydown，由窗口 `paste` 事件优先读取 `clipboardData` 中的 `image/*`，否则粘贴内部剪贴板。
+  4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`，由窗口 `paste` 事件读取 `clipboardData` 中的 `image/*`。系统图片与应用最近写入系统剪贴板的图片像素一致时，使用内部快照恢复源坐标。无系统图片时也使用内部快照。
   5. 当前工具的按键（`[`、`]`、方向键…）。
-  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。`Tab` 在命令注册表中切换面板显隐。
+  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。画布获得焦点且未编辑文字时，`Tab` 切换面板显隐。
 - 临时工具由 `ToolManager` 处理：`空格` 按下 → 抓手，松开恢复；画笔/填充下 `Alt` → 吸管；仿制工具下 `Alt+点击` 为设定取样点（工具自身逻辑）。
 - 匹配成功的组合一律 `preventDefault()`（`deferToNative` 除外），用于压掉浏览器的 `Ctrl+O`（打开文件）、`Ctrl+S`（保存网页）、`Ctrl+D`（书签）、`Ctrl+=`（页面缩放）等默认行为。浏览器保留键（PRODUCT §8.3）不注册。
 - 完整快捷键表以 PRODUCT §6、§8.2 为准；实现时在 `commands/` 中一处定义，并有单元测试校验"无重复绑定"和"每个菜单项都存在"。
