@@ -43,7 +43,7 @@ open-ps/
 │  │  ├─ canvasSession.ts     # 视口、指针、工具上下文、自由变换会话
 │  │  ├─ selectionActions.ts
 │  │  ├─ clipboard.ts         # 内部剪贴板快照、paste 解析、PixelBlock ↔ PNG
-│  │  ├─ clipboardActions.ts  # 拷贝/剪切/粘贴/通过拷贝的图层
+│  │  ├─ clipboardActions.ts  # 拷贝/剪切/粘贴/从剪贴板新建/通过拷贝的图层
 │  │  ├─ drafts.ts            # IndexedDB 未保存草稿（防抖写入、启动恢复）
 │  │  ├─ textStyleActions.ts
 │  │  ├─ commands/            # 命令注册表：菜单项 + 快捷键 + 可用性 + 执行（§7）
@@ -386,7 +386,7 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
   1. 输入法组字时跳过全局快捷键。有模态对话框或菜单打开时，按键交给对应控件。
   2. 焦点在可编辑控件时，仅将 `Esc` 与 `Ctrl+Enter` / `⌘+Enter` 交给当前工具判断。焦点在按钮等可激活控件时，`Enter` 交给该控件。
   3. 裁剪、自由变换、钢笔和文字编辑模式优先处理各自的提交、取消快捷键。钢笔支持以 `Shift` / `Alt` 修饰 `Enter` 来合并选区。钢笔接管 `Backspace` 后，同一次长按始终跳过清除像素命令。
-  4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`，由窗口 `paste` 事件读取 `clipboardData` 中的 `image/*`。系统图片与应用最近写入系统剪贴板的图片像素一致时，使用内部快照恢复源坐标。无系统图片时也使用内部快照。
+  4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`，由窗口 `paste` 事件读取 `clipboardData` 中的 `image/*`。系统图片与应用最近写入系统剪贴板的图片像素一致时，使用内部快照恢复源坐标。无系统图片时也使用内部快照。`file.newFromClipboard` 用同一套解析，但始终新开文档，不向当前画布贴层。
   5. 当前工具的按键（`[`、`]`、方向键…）。
   6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。画布获得焦点且未编辑文字时，`Tab` 切换面板显隐。
 - 临时工具由 `ToolManager` 处理：`空格` 按下 → 抓手，松开恢复；画笔/填充下 `Alt` → 吸管；仿制工具下 `Alt+点击` 为设定取样点（工具自身逻辑）。

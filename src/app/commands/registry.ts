@@ -25,6 +25,7 @@ export const COMMANDS: readonly AppCommand[] = [
   cmd('file.new', { menu: 'file', order: 10 }, [{ code: 'KeyN', ctrl: true, alt: true }], (ctx) =>
     ctx.openDialog('new'),
   ),
+  cmd('file.newFromClipboard', { menu: 'file', order: 15 }, [], (ctx) => ctx.newFromClipboard()),
   cmd('file.open', { menu: 'file', order: 20 }, [{ code: 'KeyO', ctrl: true }], (ctx) =>
     ctx.openDialog('open'),
   ),

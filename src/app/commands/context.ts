@@ -53,6 +53,7 @@ export function useAppContext() {
       copy: () => workspace.copy(),
       cut: () => workspace.cut(),
       paste: () => void workspace.paste(),
+      newFromClipboard: () => void workspace.createDocumentFromClipboard(),
       selectAll: () => workspace.selectAll(),
       togglePanels: () => ui.togglePanels(),
       zoomIn: () => workspace.zoomIn(),

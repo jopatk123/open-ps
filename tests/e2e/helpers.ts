@@ -7,7 +7,7 @@ export async function createDocument(
   size?: { width: number; height: number },
 ): Promise<void> {
   await shell.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await shell.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await shell.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = shell.getByRole('dialog', { name: '新建' });
   if (size) {
     await dialog.locator('#new-width').fill(String(size.width));

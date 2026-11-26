@@ -18,7 +18,7 @@ test('工具快捷键和新建对话框可用', async ({ page, releaseUrl }) => 
   );
 
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('#new-name')).toBeFocused();
@@ -29,7 +29,7 @@ test('工具快捷键和新建对话框可用', async ({ page, releaseUrl }) => 
 test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await expect(page.getByRole('tab')).toHaveText(/未命名-1 @ .+% \(背景, RGB\/8\)/);
   await expect(page.getByText('1920 × 1080 像素')).toBeVisible();
@@ -55,7 +55,7 @@ test('新建文档、图层面板与撤销', async ({ page, releaseUrl }) => {
 test('钢笔折线可用选项栏和快捷键建立及合并选区', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('p');
   await expect(page.getByRole('button', { name: '钢笔工具 (P)' })).toHaveAttribute(
@@ -115,7 +115,7 @@ test('钢笔折线可用选项栏和快捷键建立及合并选区', async ({ pa
 test('长按 Backspace 删完钢笔锚点后保留选区内的像素', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('p');
   const host = page.getByLabel('画布');
@@ -157,7 +157,7 @@ test('长按 Backspace 删完钢笔锚点后保留选区内的像素', async ({ 
 test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('t');
   const canvas = page.getByLabel('画布');
@@ -193,7 +193,7 @@ test('文字工具可提交图层并栅格化', async ({ page, releaseUrl }) => 
 test('文字自由变换可取消，提交后一步撤销可恢复文字图层', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
@@ -246,7 +246,7 @@ test('文字自由变换可取消，提交后一步撤销可恢复文字图层',
 test('文字栅格化确认后，画笔和选区拖动可以继续操作', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
@@ -290,7 +290,7 @@ test('文字栅格化确认后，画笔和选区拖动可以继续操作', async
 test('窗口失焦后仍可修正超限的文字草稿', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   const host = page.getByRole('region', { name: '画布' });
   await page.keyboard.press('t');
@@ -312,7 +312,7 @@ test('键盘调整滑杆可撤销，切换图层前提交旧图层的文本输�
   await page.goto(releaseUrl.href);
   const menubar = page.getByRole('menubar');
   await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.getByRole('button', { name: '创建新图层' }).click();
 
@@ -339,7 +339,7 @@ test('图层面板可切换混合模式并通过快捷键撤销和重做', async
   await page.goto(releaseUrl.href);
   const menubar = page.getByRole('menubar');
   await menubar.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.getByRole('button', { name: '创建新图层' }).click();
 
@@ -372,7 +372,7 @@ test('图层面板可切换混合模式并通过快捷键撤销和重做', async
 test('滚轮一次即可缩放，按档缩放跳过相同的显示百分比', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
 
   const zoom = page.getByRole('textbox', { name: '缩放比例' });
@@ -401,7 +401,7 @@ test('滚轮一次即可缩放，按档缩放跳过相同的显示百分比', as
 test('矩形选区、反选与取消选择', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('m');
   const host = page.getByRole('region', { name: '画布' });
@@ -428,7 +428,7 @@ test('矩形选区、反选与取消选择', async ({ page, releaseUrl }) => {
 test('图像大小切换单位保留精确尺寸，画布相对尺寸不可留空', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   const image = page.getByRole('menuitem', { name: '图像', exact: true });
   await image.click();
@@ -460,7 +460,7 @@ test('复制图层到已有标签，合并隐藏层需确认且可一步撤销',
   await page.goto(releaseUrl.href);
   async function createDocument() {
     await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-    await page.getByRole('menuitem', { name: /新建/ }).click();
+    await page.getByRole('menuitem', { name: '新建…' }).click();
     const dialog = page.getByRole('dialog', { name: '新建' });
     await dialog.locator('#new-width').fill('24');
     await dialog.locator('#new-height').fill('24');
@@ -504,7 +504,7 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('m');
   const host = page.getByRole('region', { name: '画布' });
@@ -548,7 +548,7 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
 test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
@@ -589,7 +589,7 @@ test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async
 test('发布包在大图上通过 Worker 建立选区和填充', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('2100');
   await dialog.locator('#new-height').fill('2000');
@@ -625,7 +625,7 @@ test('发布包在大图上通过 Worker 建立选区和填充', async ({ page, 
 test('发布包的高斯模糊可在小数缩放比例下预览、关闭预览和撤销提交', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   const zoom = page.getByRole('textbox', { name: '缩放比例' });
   await zoom.fill('133.33');
@@ -659,7 +659,7 @@ test('发布包的高斯模糊可在小数缩放比例下预览、关闭预览�
 test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
@@ -687,7 +687,7 @@ test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
 test('仿制工具把取样像素复制到落点并可撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
@@ -745,7 +745,7 @@ test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', 
   await expect(fg).toHaveCSS('background-color', 'rgb(18, 58, 188)');
 
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.keyboard.press('b');
   const host = page.getByRole('region', { name: '画布' });
@@ -764,7 +764,7 @@ test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', 
 test('抓手移动画布，松开空格立即结束拖动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');

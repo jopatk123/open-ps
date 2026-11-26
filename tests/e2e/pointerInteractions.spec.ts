@@ -5,7 +5,7 @@ import { test } from './releaseServer';
 test('对话框拖动忽略其他指针，失焦后保留位置', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   const title = dialog.locator('.titlebar');
   const start = (await title.boundingBox())!;
@@ -126,7 +126,7 @@ test('框选丢失指针捕获时提交预览，下一次拖动仍可使用', as
 test('裁剪选项栏支持键盘取消，画布获得焦点时 Enter 提交', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
   await page.getByRole('button', { name: '裁剪工具 (C)' }).click();
   const host = page.getByRole('region', { name: '画布' });
@@ -168,7 +168,7 @@ for (const { name, interrupt } of [
   test(`拖动图层时可预览，${name}`, async ({ page, releaseUrl }) => {
     await page.goto(releaseUrl.href);
     await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-    await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+    await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
     const dialog = page.getByRole('dialog', { name: '新建' });
     await dialog.locator('#new-width').fill('80');
     await dialog.locator('#new-height').fill('80');

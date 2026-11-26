@@ -87,37 +87,75 @@ export function paste(store: WorkspaceHost): Promise<void> {
   return pasteImage(store, readImageFromSystemClipboard());
 }
 
+export async function newFromClipboard(store: WorkspaceHost, name?: string): Promise<boolean> {
+  const resolved = await readClipboardImage();
+  if (!resolved) return false;
+  createDocumentFromPixels(store, resolved.pixels, name);
+  return true;
+}
+
+function createDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?: string): void {
+  const err = validateDocumentSize(pixels.width, pixels.height);
+  if (err) {
+    useUiStore().showToast(S.errors.layerSurfaceTooLarge(pixels.width, pixels.height));
+    return;
+  }
+  openDocumentFromPixels(store, pixels, name);
+}
+
 async function pasteImage(
   store: WorkspaceHost,
   source: Blob | null | Promise<Blob | null>,
 ): Promise<void> {
   const target = store.activeDocumentId;
   const view = visibleView(store);
-  const snap = clipboardSnapshot();
-  let pixels: PixelBlock | null = null;
   try {
-    const blob = await source;
+    const resolved = await resolveClipboardImage(source);
     if (target !== store.activeDocumentId) return;
-    if (blob) pixels = await pixelBlockFromBlob(blob);
+    if (!resolved) {
+      useUiStore().showToast(S.errors.clipboardEmpty);
+      return;
+    }
+    pastePixels(store, resolved.pixels, view, resolved.source);
   } catch (error) {
     if (target !== store.activeDocumentId) return;
-    const message =
-      error instanceof ImportImageError && error.width !== undefined && error.height !== undefined
-        ? S.errors.layerSurfaceTooLarge(error.width, error.height)
-        : S.errors.clipboardDecodeFailed;
-    useUiStore().showToast(message);
-    return;
+    useUiStore().showToast(clipboardErrorMessage(error));
   }
-  if (target !== store.activeDocumentId) return;
-  if (pixels && !isPublishedClipboardImage(pixels)) {
-    pastePixels(store, pixels, view);
-    return;
+}
+
+type ResolvedClipboard = { pixels: PixelBlock; source?: ClipboardSnapshot };
+
+async function readClipboardImage(): Promise<ResolvedClipboard | null> {
+  try {
+    const resolved = await resolveClipboardImage(readImageFromSystemClipboard());
+    if (!resolved) {
+      useUiStore().showToast(S.errors.clipboardEmpty);
+      return null;
+    }
+    return resolved;
+  } catch (error) {
+    useUiStore().showToast(clipboardErrorMessage(error));
+    return null;
   }
-  if (!snap) {
-    useUiStore().showToast(S.errors.clipboardEmpty);
-    return;
-  }
-  pastePixels(store, snap.pixels, view, snap);
+}
+
+async function resolveClipboardImage(
+  source: Blob | null | Promise<Blob | null>,
+): Promise<ResolvedClipboard | null> {
+  const blob = await source;
+  let pixels: PixelBlock | null = null;
+  if (blob) pixels = await pixelBlockFromBlob(blob);
+  if (pixels && !isPublishedClipboardImage(pixels)) return { pixels };
+  const snap = clipboardSnapshot();
+  return snap ? { pixels: snap.pixels, source: snap } : null;
+}
+
+function clipboardErrorMessage(error: unknown): string {
+  return error instanceof ImportImageError &&
+    error.width !== undefined &&
+    error.height !== undefined
+    ? S.errors.layerSurfaceTooLarge(error.width, error.height)
+    : S.errors.clipboardDecodeFailed;
 }
 
 export function __resetClipboardForTests(): void {
@@ -182,12 +220,18 @@ function addSpriteLayer(
   doc.execute(insertLayerAboveCommand(doc, { layer, numberDelta, label }));
 }
 
-function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock): void {
+export async function peekClipboardSize(): Promise<{ width: number; height: number } | null> {
+  const resolved = await readClipboardImage();
+  return resolved ? { width: resolved.pixels.width, height: resolved.pixels.height } : null;
+}
+
+function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?: string): void {
+  const trimmed = name?.trim() || store.suggestedUntitledName;
   const surface = createSurface(pixels.width, pixels.height);
   writePixels(surface, pixels, 0, 0);
   const doc = markRaw(
     createDocument({
-      name: store.suggestedUntitledName,
+      name: trimmed,
       width: pixels.width,
       height: pixels.height,
       baseLayerName: S.layers.background,
@@ -196,7 +240,9 @@ function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock): void 
     }),
   );
   store.attachDocument(doc);
-  store.nextUntitled += 1;
+  if (trimmed === S.tabs.untitled(store.nextUntitled) || !name?.trim()) {
+    store.nextUntitled += 1;
+  }
 }
 
 function visibleView(store: WorkspaceHost): Rect | null {

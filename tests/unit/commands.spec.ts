@@ -35,7 +35,7 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
       menus.map((m) => [m.id, m.items.map((i) => i.separatorBefore)]),
     );
     expect(separators).toEqual({
-      file: [false, false, true, false],
+      file: [false, false, false, true, false],
       edit: [false, false, true, false, false, false, true],
       image: [false, false, true, false, false, false],
       layer: [false, false, false, false, false, true, false, false, true],

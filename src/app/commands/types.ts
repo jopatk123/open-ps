@@ -60,6 +60,7 @@ export interface AppContext {
   copy(): void;
   cut(): void;
   paste(): void;
+  newFromClipboard(): void;
   selectAll(): void;
   togglePanels(): void;
   zoomIn(): void;

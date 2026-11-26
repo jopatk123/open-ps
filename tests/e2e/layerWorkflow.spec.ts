@@ -140,7 +140,7 @@ test('图层面板显示真实缩略图，撤销和切换文档不串图', async
   await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
 
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('32');
   await dialog.locator('#new-height').fill('32');

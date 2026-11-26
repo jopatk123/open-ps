@@ -1,4 +1,4 @@
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
@@ -49,6 +49,7 @@ describe('菜单栏', () => {
 
     await pointer(titles[0]!.element, 'pointerdown');
     expect(wrapper.find('.dropdown').text()).toContain('新建…');
+    expect(wrapper.find('.dropdown').text()).toContain('从剪贴板新建');
     expect(wrapper.find('[data-command="file.new"] .shortcut').text()).toBe('Alt+Ctrl+N');
 
     await pointer(titles[1]!.element, 'pointerenter');
@@ -103,6 +104,47 @@ describe('菜单栏', () => {
     await wrapper.find('[data-command="file.new"]').trigger('click');
     expect(dialogTitle()).toBe('新建');
     expect((dialog().find('#new-name').element as HTMLInputElement).value).toBe('未命名-1');
+  });
+
+  it('新建对话框可选剪贴板并按图像创建文档', async () => {
+    const workspace = useWorkspaceStore();
+    workspace.createNewDocument({
+      name: '',
+      width: 4,
+      height: 6,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    workspace.copy();
+    await pointer(wrapper.findAll('.menu-title')[0]!.element, 'pointerdown');
+    await wrapper.find('[data-command="file.new"]').trigger('click');
+    await dialog().find('#new-preset').setValue('clipboard');
+    await flushPromises();
+    expect((dialog().find('#new-width').element as HTMLInputElement).value).toBe('4');
+    expect((dialog().find('#new-height').element as HTMLInputElement).value).toBe('6');
+    await namedKey('Enter');
+    await flushPromises();
+    expect(workspace.summaries).toHaveLength(2);
+    expect(workspace.activeDocument()?.width).toBe(4);
+    expect(workspace.activeDocument()?.height).toBe(6);
+  });
+
+  it('文件 › 从剪贴板新建 直接开新标签', async () => {
+    const workspace = useWorkspaceStore();
+    workspace.createNewDocument({
+      name: '',
+      width: 4,
+      height: 6,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    workspace.copy();
+    await pointer(wrapper.findAll('.menu-title')[0]!.element, 'pointerdown');
+    await wrapper.find('[data-command="file.newFromClipboard"]').trigger('click');
+    await flushPromises();
+    expect(workspace.summaries).toHaveLength(2);
+    expect(workspace.activeDocument()?.width).toBe(4);
+    expect(workspace.activeDocument()?.height).toBe(6);
   });
 });
 

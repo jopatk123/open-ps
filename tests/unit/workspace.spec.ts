@@ -967,6 +967,33 @@ describe('workspace store', () => {
     expect(layer.text?.content).toBe('剪切测试');
   });
 
+  it('有打开文档时从剪贴板新建仍新开标签，不向当前文档粘贴', async () => {
+    s.createNewDocument({
+      name: '',
+      width: 4,
+      height: 6,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    s.copy();
+    const sourceId = s.activeDocumentId;
+    expect(s.activeDocument()?.layers).toHaveLength(1);
+    const created = await s.createDocumentFromClipboard();
+    expect(created).toBe(true);
+    expect(s.summaries).toHaveLength(2);
+    expect(s.activeDocumentId).not.toBe(sourceId);
+    expect(s.activeDocument()?.width).toBe(4);
+    expect(s.activeDocument()?.height).toBe(6);
+    expect(s.documentOf(sourceId)?.layers).toHaveLength(1);
+  });
+
+  it('剪贴板为空时从剪贴板新建会提示且不建档', async () => {
+    const created = await s.createDocumentFromClipboard();
+    expect(created).toBe(false);
+    expect(useUiStore().toast?.message).toContain('剪贴板中没有图像');
+    expect(s.summaries).toHaveLength(0);
+  });
+
   it('无打开文档时粘贴内部剪贴板会按图片尺寸新建', async () => {
     s.createNewDocument({
       name: '',

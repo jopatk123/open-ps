@@ -4,7 +4,7 @@ import { test } from './releaseServer';
 test('发布包的智能填充可取消、成功后一步撤销和重做', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menuitem', { name: /新建/ }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
   const dialog = page.getByRole('dialog', { name: '新建' });
   await dialog.locator('#new-width').fill('120');
   await dialog.locator('#new-height').fill('100');

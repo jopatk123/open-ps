@@ -34,6 +34,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     copy: () => {},
     cut: () => {},
     paste: () => {},
+    newFromClipboard: () => {},
     selectAll: () => {},
     togglePanels: () => {},
     zoomIn: () => {},

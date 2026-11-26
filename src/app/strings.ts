@@ -70,6 +70,7 @@ export const S = {
 
   commands: {
     'file.new': '新建…',
+    'file.newFromClipboard': '从剪贴板新建',
     'file.open': '打开…',
     'file.saveProject': '保存工程…',
     'file.export': '导出（另存为）…',
@@ -296,6 +297,8 @@ export const S = {
       name: '名称(N):',
       preset: '预设(P):',
       presetCustom: '自定义',
+      presetClipboard: '剪贴板',
+      clipboardHint: '将用剪贴板中的图像作为新文档。',
       width: '宽度(W):',
       height: '高度(H):',
       pixels: '像素',

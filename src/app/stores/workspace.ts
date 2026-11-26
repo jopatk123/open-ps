@@ -107,8 +107,10 @@ import {
   copyActiveLayer as runCopy,
   cutActiveLayer as runCut,
   duplicateSelectedPixels as runDuplicateSelectedPixels,
+  newFromClipboard as runNewFromClipboard,
   paste as runPaste,
   pasteFromEvent as runPasteFromEvent,
+  peekClipboardSize as runPeekClipboardSize,
 } from '../clipboardActions';
 import {
   clearSelectedPixels as runClear,
@@ -229,6 +231,12 @@ export const useWorkspaceStore = defineStore('workspace', {
       foregroundHex: string;
     }) {
       runCreateNewDocument(this, opts);
+    },
+    createDocumentFromClipboard(name?: string) {
+      return runNewFromClipboard(this, name);
+    },
+    peekClipboardSize() {
+      return runPeekClipboardSize();
     },
     openFiles(files: readonly File[]) {
       return runOpenFiles(this, files);
