@@ -8,12 +8,10 @@ import {
   snapshotLayerProps,
 } from '../document/history/commands/SetLayerPropsCommand';
 import { Layer } from '../document/Layer';
-import { LayerSurfaceSizeError } from '../document/ops/canvasGeometry';
 import {
   canMergeDown,
   canStampVisible,
   mergeDownCommand,
-  mergeDownPreservesAppearance,
   mergeVisibleCommand,
   stampVisibleCommand,
 } from '../document/ops/merge';
@@ -228,15 +226,9 @@ export function mergeDown(store: WorkspaceHost): void {
   if (!doc || !canMergeDown(doc)) return;
   const topId = doc.activeLayerId;
   const revision = doc.history.revision;
-  let preserves: boolean;
-  try {
-    preserves = mergeDownPreservesAppearance(doc);
-  } catch (error) {
-    if (!(error instanceof LayerSurfaceSizeError)) throw error;
-    useUiStore().showToast(S.errors.layerSurfaceTooLarge(error.width, error.height));
-    return;
-  }
-  if (!preserves) {
+  runGeometryEdit(doc, () => {
+    const command = mergeDownCommand(doc, S.history.mergeDown);
+    if (command) return command;
     useUiStore().askConfirm({
       title: S.dialogs.mergeDownUnsafe.title,
       message: S.dialogs.mergeDownUnsafe.message,
@@ -252,9 +244,8 @@ export function mergeDown(store: WorkspaceHost): void {
         stampVisible(store);
       },
     });
-    return;
-  }
-  runGeometryEdit(doc, () => mergeDownCommand(doc, S.history.mergeDown));
+    return null;
+  });
 }
 
 export function stampVisible(store: WorkspaceHost): void {

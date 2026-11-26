@@ -14,7 +14,6 @@ import { imageSizeCommand } from '../../src/document/ops/imageSize';
 import { compositeLayers } from '../../src/document/ops/compositeLayers';
 import {
   mergeDownCommand,
-  mergeDownPreservesAppearance,
   mergeVisibleCommand,
   stampVisibleCommand,
 } from '../../src/document/ops/merge';
@@ -380,7 +379,6 @@ describe('合并图层', () => {
     d.insertLayer(top, 1);
     d.selectLayer(top.id);
     expect(canvasPixel(d, 0, 0)[0]).toBe(78);
-    expect(mergeDownPreservesAppearance(d)).toBe(true);
     d.execute(mergeDownCommand(d, '向下合并')!);
     expect(d.layers).toHaveLength(1);
     expect(canvasPixel(d, 0, 0)[0]).toBe(78);
@@ -398,10 +396,9 @@ describe('合并图层', () => {
     d.insertLayer(top, 2);
     d.selectLayer(top.id);
     expect(canvasPixel(d, 0, 0)[0]).toBe(78);
-    expect(mergeDownPreservesAppearance(d)).toBe(false);
-    d.execute(mergeDownCommand(d, '向下合并')!);
-    expect(canvasPixel(d, 0, 0)[0]).toBe(200);
-    d.undo();
+    expect(mergeDownCommand(d, '向下合并')).toBeNull();
+    expect(d.layers).toHaveLength(3);
+    expect(d.history.canUndo).toBe(false);
     expect(canvasPixel(d, 0, 0)[0]).toBe(78);
   });
 
@@ -413,15 +410,31 @@ describe('合并图层', () => {
     d.insertLayer(mid, 1);
     d.insertLayer(top, 2);
     d.selectLayer(top.id);
-    expect(mergeDownPreservesAppearance(d)).toBe(true);
     const before = canvasPixel(d, 0, 0);
     d.execute(mergeDownCommand(d, '向下合并')!);
     expect(canvasPixel(d, 0, 0)).toEqual(before);
   });
 
+  it('正常混合的半透明像素在最后一行发生取整差异时拒绝合并', () => {
+    const d = doc(512, 513);
+    const mid = new Layer({ name: '中间', width: 512, height: 513, opacity: 0.5 });
+    const top = new Layer({ name: '顶部', width: 512, height: 513, opacity: 0.5 });
+    paint(mid, 511, 512, [0, 0, 0, 255]);
+    paint(top, 511, 512, [255, 255, 255, 255]);
+    d.insertLayer(mid, 1);
+    d.insertLayer(top, 2);
+    d.selectLayer(top.id);
+
+    expect(canvasPixel(d, 511, 512)).toEqual([192, 192, 192, 255]);
+    expect(mergeDownCommand(d, '向下合并')).toBeNull();
+    expect(d.activeLayer).toBe(top);
+  });
+
   it('盖印可见图层匹配画布合成并保留源层', () => {
     const d = doc(2, 2);
     paint(d.layers[0]!, 0, 0, [100, 100, 100, 255]);
+    paint(d.layers[0]!, 0, 1, [24, 48, 72, 128]);
+    paint(d.layers[0]!, 1, 1, [0, 0, 0, 0]);
     const hidden = grayLayer('隐藏', 0);
     hidden.visible = false;
     const top = new Layer({
@@ -455,15 +468,18 @@ describe('合并图层', () => {
     expect(stamp.surface.width).toBe(2);
     expect(pixel(d, 0, 0, 3)[0]).toBe(78);
     expect(pixel(d, 0, 0, 3)[3]).toBe(255);
-    d.layers.slice(0, 3).forEach((layer) => {
-      layer.visible = false;
-    });
-    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    expect(pixel(d, 0, 1, 3)).toEqual([24, 48, 72, 128]);
+    expect(pixel(d, 1, 1, 3)).toEqual([0, 0, 0, 0]);
+    expect(d.layers.map((layer) => layer.visible)).toEqual([true, false, true, true]);
     d.undo();
     expect(d.layers.map((l) => l.name)).toEqual(['背景', '隐藏', '图层 1']);
     expect(d.activeLayer).toBe(top);
     expect(top.text).toEqual(text);
     expect(top.x).toBe(-1);
+    expect(d.layers.map((layer) => layer.visible)).toEqual([true, false, true]);
+    d.redo();
+    expect(d.activeLayer).toBe(stamp);
+    expect(pixel(d, 0, 1, 3)).toEqual([24, 48, 72, 128]);
   });
 
   it('合并只含零不透明度的可见图层时得到透明结果', () => {
