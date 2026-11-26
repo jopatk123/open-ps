@@ -25,6 +25,7 @@ export type SampleSize = 'point' | 'average3';
 export type SampleSource = 'all' | 'current';
 
 export interface ToolOptionsSnapshot {
+  move: { autoSelect: boolean };
   marquee: { mode: MarqueeMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
   brush: { size: number; hardness: number; opacity: number };

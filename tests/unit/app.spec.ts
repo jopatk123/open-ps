@@ -211,6 +211,10 @@ describe('对话框', () => {
 describe('工具栏与选项栏', () => {
   it('字母键切换工具并高亮，选项栏随之变化', async () => {
     expect(activeTool()).toBe('move');
+    expect(wrapper.find('.options-bar').text()).toContain('自动选择');
+    const autoSelect = wrapper.find('.options-bar input[type="checkbox"]')
+      .element as HTMLInputElement;
+    expect(autoSelect.checked).toBe(false);
     await key('KeyW');
     expect(activeTool()).toBe('magicWand');
     expect(wrapper.find('.options-bar').text()).toContain('容差:');

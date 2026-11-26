@@ -1,0 +1,44 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { createDocument } from '../../src/document/createDocument';
+import { Layer } from '../../src/document/Layer';
+import { writePixels } from '../../src/document/surface';
+import { RGBA_WHITE } from '../../src/lib/color';
+import { hitTestLayer } from '../../src/tools/move/hitTestLayer';
+
+function pixel(r: number, g: number, b: number, a: number) {
+  return { data: new Uint8ClampedArray([r, g, b, a]), width: 1, height: 1 };
+}
+
+describe('移动工具命中测试', () => {
+  it('从上到下命中有内容的可见层，透明、隐藏和零不透明度可点穿', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+      fill: RGBA_WHITE,
+    });
+    const overlay = new Layer({ name: '上', width: 8, height: 8, x: 0, y: 0 });
+    writePixels(overlay.surface, pixel(255, 0, 0, 255), 1, 1);
+    d.insertLayer(overlay, 1);
+    const offset = new Layer({ name: '偏', width: 2, height: 2, x: 4, y: 5 });
+    writePixels(offset.surface, pixel(0, 255, 0, 255), 0, 0);
+    d.insertLayer(offset, 2);
+
+    expect(hitTestLayer(d, { x: 1.2, y: 1.8 })?.name).toBe('上');
+    expect(hitTestLayer(d, { x: 2, y: 2 })?.name).toBe('背景');
+    expect(hitTestLayer(d, { x: 4.4, y: 5.1 })?.name).toBe('偏');
+
+    overlay.visible = false;
+    expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
+    overlay.visible = true;
+    overlay.opacity = 0;
+    expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
+    overlay.opacity = 1;
+    writePixels(overlay.surface, pixel(255, 0, 0, 0), 1, 1);
+    expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
+    expect(hitTestLayer(d, { x: -1, y: 0 })).toBeNull();
+  });
+});

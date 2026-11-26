@@ -137,6 +137,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     doc,
     viewport: view.viewport,
     options: {
+      move: { ...shell.toolOptions.move },
       marquee: { ...shell.toolOptions.marquee },
       magicWand: { ...shell.toolOptions.magicWand },
       brush: { ...shell.toolOptions.brush },

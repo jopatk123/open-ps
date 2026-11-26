@@ -223,6 +223,45 @@ test('菜单支持空格激活和 Tab 离开', async ({ page, releaseUrl }) => {
   await expect(panel.getByRole('listbox').getByRole('option')).toHaveText(['背景 副本', '背景']);
 });
 
+test('移动工具自动选择命中上层、点穿隐藏层，点空白不换层', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await setZoom(page, 100);
+
+  const autoSelect = page.getByRole('checkbox', { name: '自动选择' });
+  await expect(autoSelect).not.toBeChecked();
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  await layers.nth(1).click();
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.getByLabel('画布').click();
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+
+  await autoSelect.check();
+  await page.getByLabel('画布').click();
+  await expect(layers.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(layers.nth(0)).toHaveAttribute('data-layer', '图层 1');
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '撤销 填充' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await layers.nth(0).locator('.eye').click();
+  await page.getByLabel('画布').click();
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(layers.nth(1)).toHaveAttribute('data-layer', '背景');
+
+  await layers.nth(0).locator('.eye').click();
+  await layers.nth(0).click();
+  const host = page.getByRole('region', { name: '画布' });
+  await host.click({ position: { x: 4, y: 4 } });
+  await expect(layers.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '撤销 图层可见性' })).toBeVisible();
+});
+
 test('右键菜单作用于目标层并复制整层，面板菜单可重命名', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 64, height: 64 });

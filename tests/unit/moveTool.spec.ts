@@ -172,4 +172,99 @@ describe('移动工具', () => {
     tool.pointerUp(pointer(15, 22), ctx);
     expect(d.selection?.bounds).toEqual({ x: 0, y: 20, width: 16, height: 12 });
   });
+
+  it('开启自动选择时点到上层内容则选中并拖动该层，点击不入历史', () => {
+    const d = createDocument({
+      name: 't',
+      width: 64,
+      height: 64,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+      fill: RGBA_WHITE,
+    });
+    const overlay = new Layer({ name: '上', width: 4, height: 4, x: 20, y: 20 });
+    writePixels(
+      overlay.surface,
+      { data: new Uint8ClampedArray([255, 0, 0, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    d.insertLayer(overlay, 1);
+    expect(d.activeLayer?.name).toBe('背景');
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    ctx.options.move.autoSelect = true;
+    tool.pointerDown(pointer(20, 20), ctx);
+    expect(d.activeLayer).toBe(overlay);
+    expect(d.history.canUndo).toBe(false);
+    tool.pointerUp(pointer(26, 24), ctx);
+    expect(overlay.x).toBe(26);
+    expect(overlay.y).toBe(24);
+    expect(d.layers[0]!.x).toBe(0);
+    expect(d.history.undoLabel).toBe('移动');
+  });
+
+  it('开启自动选择时点空白不改变当前层也不启动拖动', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+    });
+    const overlay = new Layer({ name: '上', width: 2, height: 2, x: 0, y: 0 });
+    writePixels(
+      overlay.surface,
+      { data: new Uint8ClampedArray([0, 0, 255, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    d.insertLayer(overlay, 1);
+    d.setActiveLayer(overlay.id);
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    ctx.options.move.autoSelect = true;
+    tool.pointerDown(pointer(5, 5), ctx);
+    tool.pointerUp(pointer(7, 6), ctx);
+    expect(d.activeLayer).toBe(overlay);
+    expect({ x: overlay.x, y: overlay.y }).toEqual({ x: 0, y: 0 });
+    expect(d.history.canUndo).toBe(false);
+  });
+
+  it('有像素选区时自动选择不换层，仍移动当前层选区内像素', () => {
+    const d = createDocument({
+      name: 't',
+      width: 64,
+      height: 64,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+    });
+    const base = d.activeLayer!;
+    writePixels(
+      base.surface,
+      { data: new Uint8ClampedArray([0, 255, 0, 255]), width: 1, height: 1 },
+      20,
+      20,
+    );
+    const overlay = new Layer({ name: '上', width: 4, height: 4, x: 40, y: 40 });
+    writePixels(
+      overlay.surface,
+      { data: new Uint8ClampedArray([255, 0, 0, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    d.insertLayer(overlay, 1);
+    d.setActiveLayer(base.id);
+    d.setSelection(Selection.fromRect(64, 64, { x: 20, y: 20, width: 1, height: 1 }));
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    ctx.options.move.autoSelect = true;
+    tool.pointerDown(pointer(40, 40), ctx);
+    tool.pointerUp(pointer(46, 44), ctx);
+    expect(d.activeLayer).toBe(base);
+    expect(overlay.x).toBe(40);
+    expect([
+      ...readPixels(base.surface, { x: 26, y: 24, width: 1, height: 1 }).data.slice(0, 4),
+    ]).toEqual([0, 255, 0, 255]);
+  });
 });

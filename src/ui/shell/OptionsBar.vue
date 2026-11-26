@@ -67,6 +67,13 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
       </button>
     </template>
 
+    <!-- 移动工具 V -->
+    <template v-else-if="tool.id === 'move'">
+      <label class="ps-check"
+        ><input v-model="o.move.autoSelect" type="checkbox" />{{ S.options.autoSelect }}</label
+      >
+    </template>
+
     <!-- 选择工具 M -->
     <template v-else-if="tool.id === 'marquee'">
       <span class="group" role="radiogroup">

@@ -18,6 +18,7 @@ import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import { unionRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
+import { hitTestLayer } from './hitTestLayer';
 import { snapOffsetToCanvas, snapThreshold } from './snapToCanvas';
 
 type Drag = {
@@ -47,6 +48,11 @@ export class MoveTool implements Tool {
   }
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
+    if (ctx.options.move.autoSelect && !ctx.doc.selection) {
+      const hit = hitTestLayer(ctx.doc, e.doc);
+      if (!hit) return;
+      ctx.doc.selectLayer(hit.id);
+    }
     const drag = beginDrag(e.doc, ctx);
     if (drag?.floating && !ctx.ensureRasterized(() => {})) return;
     this.#drag = drag;

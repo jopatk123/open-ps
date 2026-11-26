@@ -140,6 +140,7 @@ export const S = {
     sampleAllLayers: '所有图层',
     sampleCurrentLayer: '当前图层',
     aligned: '对齐',
+    autoSelect: '自动选择',
     penHint: '单击添加锚点，单击起点闭合路径；Enter 建立选区，Esc 放弃，Backspace 删除上一个锚点',
     makeSelection: '建立选区',
     commit: '提交当前操作',
