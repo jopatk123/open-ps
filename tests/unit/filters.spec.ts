@@ -245,6 +245,27 @@ describe('选区混合与一步撤销', () => {
     workspace.cancelFilter();
   });
 
+  it('锁定滤镜目标时恢复已有预览，并丢弃待写回结果', async () => {
+    const { doc, layer } = impulseDocument();
+    const workspace = useWorkspaceStore(createPinia());
+    workspace.attachDocument(doc);
+    const bounds = { x: 0, y: 0, width: 6, height: 6 };
+    const before = readPixels(layer.surface, bounds).data;
+    const params = { kind: 'gaussianBlur', radius: 1 } as const;
+    expect(workspace.beginFilter()).toBe(true);
+    await workspace.previewFilter(params);
+    expect(readPixels(layer.surface, bounds).data).not.toEqual(before);
+
+    const pending = workspace.previewFilter({ ...params, radius: 2 });
+    workspace.toggleLayerLock(layer.id);
+    expect(workspace.filterSession).toBeNull();
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
+    await pending;
+    expect(readPixels(layer.surface, bounds).data).toEqual(before);
+    expect(doc.history.undoCount).toBe(1);
+    expect(workspace.beginFilter()).toBe(false);
+  });
+
   it('文字图层的滤镜预览可取消，应用后一步撤销恢复文字和像素', async () => {
     const { doc, layer } = impulseDocument();
     layer.text = {

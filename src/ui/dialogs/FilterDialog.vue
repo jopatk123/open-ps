@@ -197,6 +197,16 @@ onBeforeUnmount(() => {
   if (workspace.filterSession) workspace.cancelFilter();
 });
 
+watch(
+  () => workspace.filterSession,
+  (session) => {
+    if (!session && !closed) {
+      closed = true;
+      emit('close');
+    }
+  },
+);
+
 watch([radius, amount, brightness, contrast, hue, saturation, lightness, colorize, preview], () => {
   if (closed || submitting.value) return;
   if (!preview.value) {

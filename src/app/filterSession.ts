@@ -118,7 +118,7 @@ export class FilterSession {
     onProgress?: (value: number) => void,
   ): Promise<void> {
     this.cancelPending();
-    const writeRect = this.#writeRect(viewport);
+    const writeRect = this.layer.locked ? null : this.#writeRect(viewport);
     if (!writeRect) {
       this.#restore();
       return;
@@ -127,7 +127,7 @@ export class FilterSession {
     const patch = await this.#compute(params, writeRect, signal, onProgress);
     if (signal.aborted) return;
     this.#restore();
-    if (!patch) return;
+    if (!patch || this.layer.locked) return;
     const local = localRect(writeRect, this.layer);
     writePixels(this.layer.surface, patch, local.x, local.y);
     this.#dirty = writeRect;
@@ -139,6 +139,10 @@ export class FilterSession {
     label: string,
     onProgress?: (value: number) => void,
   ): Promise<boolean> {
+    if (this.layer.locked) {
+      this.dispose();
+      return false;
+    }
     const writeRect = this.#writeRect();
     if (!writeRect) {
       this.dispose();
@@ -162,12 +166,11 @@ export class FilterSession {
     } finally {
       for (const stop of stopListening) stop();
     }
-    if (
-      signal.aborted ||
-      this.doc.selection !== selection ||
-      this.doc.activeLayer !== this.layer ||
-      this.layer.locked
-    ) {
+    if (this.layer.locked) {
+      this.dispose();
+      return false;
+    }
+    if (signal.aborted || this.doc.selection !== selection || this.doc.activeLayer !== this.layer) {
       return false;
     }
     this.#restore();

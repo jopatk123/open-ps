@@ -568,6 +568,45 @@ test('锁定图层后不能填充或删除，显隐可切换，撤销后解锁',
   await expect.poll(() => sampleCenterRgb(page)).toEqual([255, 0, 0]);
 });
 
+test('拖排可跨过锁定层，包含锁定层时不显示插入线', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  const list = panel.getByRole('listbox');
+  const layers = list.getByRole('option');
+  const lock = (name: string) =>
+    layers.filter({ hasText: name }).getByRole('button', { name: '锁定/解锁图层' });
+  await lock('背景').click();
+
+  async function dragToBottom() {
+    const source = (await layers.first().locator('.name').boundingBox())!;
+    const bottom = (await layers.last().boundingBox())!;
+    await page.mouse.move(source.x + 4, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 4, bottom.y + bottom.height - 2, { steps: 6 });
+  }
+
+  await dragToBottom();
+  await expect(list.locator('.drop-after')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(layers).toHaveText(['图层 1', '背景', '图层 2']);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
+
+  await layers
+    .last()
+    .locator('.name')
+    .click({ modifiers: ['ControlOrMeta'] });
+  await expect(list.locator('[aria-selected="true"]')).toHaveCount(2);
+  await dragToBottom();
+  await expect(list.locator('.drop-before, .drop-after')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
+});
+
 test('移动吸附同步预览坐标并显示参考线，关掉后按实际位移移动', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 64, height: 64 });

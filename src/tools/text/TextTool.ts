@@ -42,6 +42,10 @@ export class TextTool implements Tool {
     return this.#session !== null;
   }
 
+  get editingLayerId(): LayerId | undefined {
+    return this.#session?.kind === 'edit' ? this.#session.layerId : undefined;
+  }
+
   deactivate(ctx: ToolContext): void {
     this.commit(ctx);
     this.cancel(ctx);
@@ -99,7 +103,7 @@ export class TextTool implements Tool {
     if (session.kind === 'edit') {
       const before = session.before;
       source.color.a = before.color.a;
-      if (!layer || textSourcesEqual(source, before)) {
+      if (!layer || layer.locked || textSourcesEqual(source, before)) {
         this.cancel(ctx);
         return false;
       }

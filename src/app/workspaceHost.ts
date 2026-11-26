@@ -41,7 +41,7 @@ export interface WorkspaceHost {
   penCanSelect: boolean;
   transformSession: boolean;
   textEditor: TextEditorSession | null;
-  filterSession: { doc: { id: DocumentId } } | null;
+  filterSession: { doc: { id: DocumentId }; layer: { locked: boolean } } | null;
   textStyleGesture: TextStyleGesture | null;
   suggestedUntitledName: string;
 

@@ -79,6 +79,29 @@ describe('文字工具', () => {
     expect(layer.text?.content).toBe('T');
   });
 
+  it('文字图层在编辑期间被锁定时，提交会释放编辑器并保留原文', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const tool = new TextTool();
+    const start = pointer(8, 6);
+    tool.pointerDown(start, ctx);
+    tool.setContent('原文', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const layer = d.activeLayer!;
+    const hit = pointer(layer.x + 4, layer.y + 4);
+    tool.pointerDown(hit, ctx);
+    tool.setContent('改过', ctx);
+    const revision = d.history.revision;
+    layer.locked = true;
+
+    expect(tool.commit(ctx)).toBe(false);
+    expect(tool.editing()).toBe(false);
+    expect(layer.text?.content).toBe('原文');
+    expect(d.history.revision).toBe(revision);
+    tool.pointerDown(hit, ctx);
+    expect(tool.editing()).toBe(false);
+  });
+
   it('超限时保留文字草稿和原图层，可缩短后再提交', () => {
     const d = doc();
     const reportLayerSurfaceTooLarge = vi.fn();

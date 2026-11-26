@@ -9,7 +9,11 @@ import {
   type LayerSummary,
 } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import { insertSelectedAtDisplayIndex, sameLayerOrder } from '../../app/layerOrder';
+import {
+  canReorderLayerIds,
+  insertSelectedAtDisplayIndex,
+  sameLayerOrder,
+} from '../../app/layerOrder';
 import type { LayerId } from '../../lib/id';
 import NumberField from '../controls/NumberField.vue';
 import PopupMenu from '../controls/PopupMenu.vue';
@@ -28,6 +32,9 @@ const active = computed(() => workspace.activeLayer);
 const rows = computed(() => (tab.value ? [...tab.value.layers].reverse() : []));
 const selectedIds = computed(() => new Set(tab.value?.selectedLayerIds));
 const stack = computed(() => tab.value?.layers.map((layer) => layer.id) ?? []);
+const canReorderSelected = computed(() =>
+  canReorderLayerIds(tab.value?.layers ?? [], tab.value?.selectedLayerIds ?? []),
+);
 
 const opacity = computed({
   get: () => active.value?.opacity ?? 100,
@@ -96,7 +103,7 @@ let scrollRaf = 0;
 
 const dropIndex = computed(() => {
   const d = drag.value;
-  if (!d?.active || !d.overList) return -1;
+  if (!d?.active || !d.overList || !canReorderSelected.value) return -1;
   const next = insertSelectedAtDisplayIndex(stack.value, [...selectedIds.value], d.insertAt);
   return sameLayerOrder(stack.value, next) ? -1 : d.insertAt;
 });
@@ -218,7 +225,7 @@ function updateDropTarget(d: DragState, e: PointerEvent): number {
   d.overNew = containsPointer(newButton.value?.getBoundingClientRect(), e);
   const box = list.value?.getBoundingClientRect();
   d.overList = containsPointer(box, e);
-  if (!box || !d.overList) return 0;
+  if (!box || !d.overList || !canReorderSelected.value) return 0;
   d.insertAt = pointerInsertAt(e.clientY);
   if (e.clientY < box.top + EDGE_SCROLL_PX) return -1;
   if (e.clientY > box.bottom - EDGE_SCROLL_PX) return 1;
@@ -267,7 +274,7 @@ function finishDrag() {
     workspace.duplicateLayer(d.layerId);
     return;
   }
-  if (d.overList) workspace.dropSelectedLayers(d.insertAt);
+  if (d.overList && canReorderSelected.value) workspace.dropSelectedLayers(d.insertAt);
 }
 
 function onListKeydown(e: KeyboardEvent) {

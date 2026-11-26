@@ -228,6 +228,13 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
   };
   let activeLayerId = doc.activeLayerId;
   const off1 = doc.events.on('structure', () => {
+    if (store.filterSession?.doc.id === doc.id && store.filterSession.layer.locked) {
+      store.cancelFilter();
+    }
+    if (store.activeDocumentId === doc.id && store.textEditor) {
+      const editingLayerId = store.toolManager.textTool()?.editingLayerId;
+      if (editingLayerId && doc.layerById(editingLayerId)?.locked) store.cancelToolSession();
+    }
     if (doc.activeLayerId !== activeLayerId) {
       activeLayerId = doc.activeLayerId;
       if (store.activeDocumentId === doc.id) store.syncTextStyleFromActiveLayer();

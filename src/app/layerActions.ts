@@ -277,19 +277,16 @@ export function moveLayer(store: WorkspaceHost, from: number, to: number): void 
   doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
 }
 
-export function reorderLayers(store: WorkspaceHost, order: readonly LayerId[]): void {
+function reorderLayers(
+  store: WorkspaceHost,
+  acting: readonly LayerId[],
+  order: readonly LayerId[],
+): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
-  if (!doc) return;
+  if (!doc || !canReorderLayerIds(doc.layers, acting)) return;
   const before = doc.layers.map((layer) => layer.id);
   if (!shouldReorderLayers(before, order)) return;
-  if (
-    doc.layers.some(
-      (layer) => layerLocked(layer) && before.indexOf(layer.id) !== order.indexOf(layer.id),
-    )
-  ) {
-    return;
-  }
   doc.execute(new ReorderLayersCommand({ before, after: order, label: S.history.reorderLayer }));
 }
 
@@ -297,7 +294,8 @@ export function dropSelectedLayers(store: WorkspaceHost, displayInsertAt: number
   const doc = store.activeDocument();
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
-  reorderLayers(store, insertSelectedAtDisplayIndex(stack, selectedLayerIds(doc), displayInsertAt));
+  const acting = selectedLayerIds(doc);
+  reorderLayers(store, acting, insertSelectedAtDisplayIndex(stack, acting, displayInsertAt));
 }
 
 export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void {
@@ -305,14 +303,7 @@ export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void 
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
   const acting = actingLayerIds(doc, layerId);
-  if (!canReorderLayerIds(doc.layers, acting)) return;
-  if (acting.length === 1) {
-    const from = doc.layerIndex(layerId);
-    if (from < 0) return;
-    moveLayer(store, from, doc.layers.length - 1);
-    return;
-  }
-  reorderLayers(store, moveSelectedToEdge(stack, acting, 'front'));
+  reorderLayers(store, acting, moveSelectedToEdge(stack, acting, 'front'));
 }
 
 export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
@@ -320,14 +311,7 @@ export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
   const acting = actingLayerIds(doc, layerId);
-  if (!canReorderLayerIds(doc.layers, acting)) return;
-  if (acting.length === 1) {
-    const from = doc.layerIndex(layerId);
-    if (from < 0) return;
-    moveLayer(store, from, 0);
-    return;
-  }
-  reorderLayers(store, moveSelectedToEdge(stack, acting, 'back'));
+  reorderLayers(store, acting, moveSelectedToEdge(stack, acting, 'back'));
 }
 
 export function createLayer(store: WorkspaceHost): void {

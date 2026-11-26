@@ -37,6 +37,20 @@ describe.each([
 
   beforeEach(() => vi.resetAllMocks());
 
+  it('锁定图层时，魔棒仍可读取像素建立选区，填充不发起计算', async () => {
+    const pending = pendingMask();
+    vi.mocked(runFloodFill).mockReturnValue(pending.promise);
+    const { doc, tool, ctx } = setup();
+    doc.activeLayer!.locked = true;
+    tool.pointerDown(pointer(0, 0), ctx);
+    expect(tool.busy()).toBe(tool.id === 'magicWand');
+    pending.resolve(new Uint8Array(4).fill(255));
+    await pending.promise;
+    expect(tool.busy()).toBe(false);
+    expect(doc.selection?.contains(0, 0) ?? false).toBe(tool.id === 'magicWand');
+    expect(doc.history.undoCount).toBe(tool.id === 'magicWand' ? 1 : 0);
+  });
+
   it.each([
     [
       '目标图层像素变更',
