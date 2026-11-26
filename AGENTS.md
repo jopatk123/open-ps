@@ -9,6 +9,7 @@
 - 优先修复问题根本成因，杜绝仅屏蔽告警、治标不治本的临时规避方案。
 - 开发过程中遇显性错误、异常缺陷，应同步联动修复，而非临时绕过搁置。
 - 每项开发任务完成后，必须执行对应模块测试，杜绝新增隐性问题与功能退化。
+- 开发路线以 [ROADMAP](docs/ROADMAP.md) 为准。调整功能范围或实现边界时，同步更新 [PRODUCT](docs/PRODUCT.md)、[ARCHITECTURE](docs/ARCHITECTURE.md) 和 README 中受影响的说明。
 - 若修改脚本、路由规则、环境变量、默认端口、接口契约等核心配置，需同步联动更新 `README`、`.env.example`、相关文档、配套说明及相关测试用例。
 - 项目如果缺少常见的代码质量 & 规范工具 & 配置（如 ESLint、Prettier、GitHub Actions CI、Dockerfile 优化等），Agent 需要主动补齐并且完善，提升项目质量与可维护性。
 - 生成 git commit message 时，全部使用中文，遵循约定式提交规范（type (scope): 描述），简洁准确。

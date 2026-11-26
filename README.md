@@ -4,6 +4,8 @@ open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面
 
 > 当前状态：**Step 1–25 已落地，版本 `v1.0.0`**。可以打开图片、建立选区（矩形/椭圆、羽化、钢笔折线转选区）、绘画、仿制、加字（含字符面板）、自由变换（移动/缩放/旋转）、调整画布/图像大小、裁剪，以及在当前图层上做高斯模糊、锐化和基础色彩调整（亮度/对比度、色相/饱和度、去色、反相；Worker + 预览）。图层面板支持 16 种混合模式；剪贴板支持全选/拷贝/剪切/粘贴与 `Ctrl+J`。选择当前图层上的待修补区域后，可用「编辑 → 智能填充」（`Shift+F5` 或 `Shift+Backspace`）自动补出纹理并融合边缘，支持取消和一步撤销。正式包发布于 [B 站 Toy](https://www.bilibili.com/toy/open-ps/index.html)。**Step 17–18 已支持 PDF 栅格化打开，以及把合成结果导出为内嵌 JPEG 的单页扁平 PDF。Step 19 已支持文字字符面板。Step 25 已支持分层工程 `.ops` 读写，以及刷新后从 IndexedDB 恢复未保存草稿。**
 
+**下一阶段聚焦图层工作流（Wave 3，Step 26–31）**。先处理混合模式下的合并外观，再做真实缩略图、图层菜单和画布点选，随后补齐长列表、多选、精确移动和锁定。 [查看开发路线与验收标准](docs/ROADMAP.md#wave-3-图层工作流step-2631)
+
 ## 开发
 
 项目以 Node 24.22.2 为开发和 CI 基准。使用 nvm 时，运行 `nvm install` 和 `nvm use` 读取 `.nvmrc`。
@@ -36,7 +38,7 @@ CI 上传覆盖率报告和通过验收的 ZIP。浏览器测试失败时，可�
 | --- | --- |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 产品目标与非目标、菜单与工具清单、快捷键、UX 约束、分阶段 MVP、Toy 打包 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型（Vue 3 + Vite + TypeScript + Pinia，Canvas 2D + Web Workers）、目录结构、文档/图层/选区/历史模型、渲染、Worker 边界、测试与构建 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 现行路线图：已完成 Wave 1–2 里程碑总览与 Wave 3 候选。 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 已完成的 Wave 1–2、Wave 3 图层工作流开发顺序与验收标准、后续候选。 |
 | [docs/archive/ROADMAP_V1.md](docs/archive/ROADMAP_V1.md) | Wave 1（Step 1–19）历史分步执行记录归档。 |
 | [docs/archive/WAVE2_PLAN.md](docs/archive/WAVE2_PLAN.md) | Wave 2（Step 20–25）设计方案与拍板记录归档。 |
 
