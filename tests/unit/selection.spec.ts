@@ -26,15 +26,40 @@ describe('Selection', () => {
     expect(rectSel(8, 6, 2.5, 2, 0, 3).isEmpty()).toBe(true);
   });
 
-  it('矩形的蚂蚁线每条边连续，反选后仍保留内部边界', () => {
+  it('矩形的蚂蚁线是连续闭合环，反选后外框与内孔为两环', () => {
     const sel = rectSel(20, 12, 1, 1, 10, 6);
-    const edges = [1, 1, 11, 1, 1, 7, 11, 7, 1, 1, 1, 7, 11, 1, 11, 7];
-    expect([...selectionOutline(sel)]).toEqual(edges);
-    expect([...selectionOutline(Selection.fromMask(20, 12, sel.mask))]).toEqual(edges);
-    expect([...selectionOutline(sel.invert())]).toEqual([
-      0, 0, 20, 0, 1, 1, 11, 1, 1, 7, 11, 7, 0, 12, 20, 12, 0, 0, 0, 12, 1, 1, 1, 7, 11, 1, 11, 7,
-      20, 0, 20, 12,
+    const outer = [1, 1, 11, 1, 11, 7, 1, 7];
+    expect(selectionOutline(sel).map((ring) => [...ring])).toEqual([outer]);
+    expect(selectionOutline(Selection.fromMask(20, 12, sel.mask)).map((ring) => [...ring])).toEqual(
+      [outer],
+    );
+    expect(selectionOutline(sel.invert()).map((ring) => [...ring])).toEqual([
+      [0, 0, 20, 0, 20, 12, 0, 12],
+      [1, 1, 1, 7, 11, 7, 11, 1],
     ]);
+  });
+
+  it('多边形选区蚂蚁线沿阶梯轮廓连成一环，而不是逐像素断开', () => {
+    const sel = Selection.fromPolygon(10, 10, [
+      { x: 1, y: 1 },
+      { x: 8, y: 1 },
+      { x: 1, y: 8 },
+    ]);
+    const rings = selectionOutline(sel);
+    expect(rings).toHaveLength(1);
+    const ring = rings[0]!;
+    expect(ring.length).toBeGreaterThanOrEqual(8);
+    expect(ring.length % 2).toBe(0);
+    const n = ring.length / 2;
+    for (let i = 0; i < n; i++) {
+      const x0 = ring[i * 2]!;
+      const y0 = ring[i * 2 + 1]!;
+      const x1 = ring[((i + 1) % n) * 2]!;
+      const y1 = ring[((i + 1) % n) * 2 + 1]!;
+      const axis = x0 === x1 || y0 === y1;
+      expect(axis).toBe(true);
+      expect(Math.abs(x1 - x0) + Math.abs(y1 - y0)).toBeGreaterThan(0);
+    }
   });
 
   it('combine 四种模式与反选、平移', () => {
@@ -92,7 +117,7 @@ describe('Selection', () => {
     const tiny = featherSelection(rectSel(20, 20, 9, 9, 1, 1), 8);
     expect(tiny.isEmpty()).toBe(false);
     expect(tiny.hasVisibleOutline()).toBe(false);
-    expect([...selectionOutline(tiny)]).toEqual([]);
+    expect(selectionOutline(tiny)).toEqual([]);
   });
 
   it('选区命令可撤销且不标记未导出修改', () => {
