@@ -1,6 +1,6 @@
 # open-ps v1.0 / v1.1 路线图归档（Step 1–19）
 
-> 归档说明：本文档为 `open-ps` 从零启动至 `v1.0.0`（Toy 正式上线）及 `v1.1`（PDF 进出、文字字符面板）阶段的历史执行记录。Step 1–19 已全部落地并验收，Wave 2 设计归档见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)，下一阶段见 [Wave 3 图层工作流](../ROADMAP.md#wave-3-图层工作流step-2631)。
+> 归档说明：本文档为 `open-ps` 从零启动至 `v1.0.0`（Toy 正式上线）及 `v1.1`（PDF 进出、文字字符面板）阶段的历史执行记录。Step 1–19 已全部落地并验收，Wave 2 设计归档见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)，后续的图层工作流见 [Wave 3 归档](./WAVE3_LAYER_WORKFLOW.md)。
 
 ## 总览
 
@@ -38,6 +38,8 @@
 
 - **目标**：搭出项目脚手架（Vite + Vue 3 + TypeScript strict + Pinia + ESLint + Prettier + Vitest + Playwright + `scripts/pack.mjs`）和贴近 Photoshop CS5 的静态外壳（菜单栏、选项栏、单列 10 工具栏、标签页、灰色粘贴板、图层面板、状态栏、CS5 风格对话框）。
 - **验收**：布局与 CS5 接近；6 个菜单逐字与 `PRODUCT.md` 一致；`lint` / `typecheck` / `test` / `build` / `pack` 全绿。
+
+![Step 2 外壳截图](./screenshots/step2-shell.png)
 
 ## Step 3 — 文档模型 + 历史记录（已落地）
 
