@@ -1,13 +1,30 @@
 import { markRaw } from 'vue';
 import { Document } from '../document/Document';
+import { CompositeCommand } from '../document/history/Command';
 import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../document/history/commands/ReorderLayerCommand';
 import {
+  ReorderLayersCommand,
+  shouldReorderLayers,
+} from '../document/history/commands/ReorderLayersCommand';
+import {
   SetLayerPropsCommand,
   snapshotLayerProps,
 } from '../document/history/commands/SetLayerPropsCommand';
+import {
+  actingLayerIds,
+  layerSelectAnchor,
+  selectedLayerIds,
+  setLayerSelection,
+} from '../document/layerSelection';
 import { Layer } from '../document/Layer';
+import {
+  insertSelectedAtDisplayIndex,
+  moveSelectedToEdge,
+  nearestLayerId,
+  rangeLayerIds,
+} from '../document/ops/layerOrder';
 import {
   canMergeDown,
   canStampVisible,
@@ -23,11 +40,51 @@ import { S } from './strings';
 import { useUiStore } from './stores/ui';
 import type { WorkspaceHost } from './workspaceHost';
 
-export function selectLayer(store: WorkspaceHost, layerId: LayerId): void {
+export type LayerSelectMode = 'exclusive' | 'toggle' | 'range';
+
+export function selectLayer(
+  store: WorkspaceHost,
+  layerId: LayerId,
+  mode: LayerSelectMode = 'exclusive',
+): void {
   const doc = store.activeDocument();
-  if (!doc || doc.activeLayerId === layerId || !doc.layerById(layerId)) return;
+  if (!doc || !doc.layerById(layerId)) return;
   store.commitLayerOpacity();
+  const stack = doc.layers.map((layer) => layer.id);
+  if (mode === 'toggle') {
+    const selected = [...selectedLayerIds(doc)];
+    const at = selected.indexOf(layerId);
+    if (at >= 0) {
+      if (selected.length === 1) {
+        setLayerSelection(doc, selected, layerId);
+        doc.selectLayer(layerId);
+        store.replaceSummary(doc.id);
+        return;
+      }
+      selected.splice(at, 1);
+      if (doc.activeLayerId === layerId) {
+        const next = nearestLayerId(stack, selected, layerId);
+        if (next) doc.selectLayer(next);
+      }
+      setLayerSelection(doc, selected, layerId);
+      store.replaceSummary(doc.id);
+      return;
+    }
+    setLayerSelection(doc, [...selected, layerId], layerId);
+    doc.selectLayer(layerId);
+    store.replaceSummary(doc.id);
+    return;
+  }
+  if (mode === 'range') {
+    const anchor = layerSelectAnchor(doc);
+    setLayerSelection(doc, rangeLayerIds(stack, anchor, layerId), anchor);
+    doc.selectLayer(layerId);
+    store.replaceSummary(doc.id);
+    return;
+  }
+  setLayerSelection(doc, [layerId], layerId);
   doc.selectLayer(layerId);
+  store.replaceSummary(doc.id);
 }
 
 export function toggleVisibility(store: WorkspaceHost, layerId: LayerId): void {
@@ -35,15 +92,24 @@ export function toggleVisibility(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   const layer = doc?.layerById(layerId);
   if (!doc || !layer) return;
-  const before = snapshotLayerProps(layer);
-  const after = { ...before, visible: !before.visible };
+  const visible = !layer.visible;
+  const ids = actingLayerIds(doc, layerId);
+  const parts = ids.flatMap((id) => {
+    const item = doc.layerById(id);
+    if (!item || item.visible === visible) return [];
+    const before = snapshotLayerProps(item);
+    return [
+      new SetLayerPropsCommand({
+        layerId: id,
+        before,
+        after: { ...before, visible },
+        label: S.history.layerVisibility,
+      }),
+    ];
+  });
+  if (parts.length === 0) return;
   doc.execute(
-    new SetLayerPropsCommand({
-      layerId,
-      before,
-      after,
-      label: S.history.layerVisibility,
-    }),
+    parts.length === 1 ? parts[0]! : new CompositeCommand(S.history.layerVisibility, parts),
   );
 }
 
@@ -128,20 +194,48 @@ export function moveLayer(store: WorkspaceHost, from: number, to: number): void 
   doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
 }
 
+export function reorderLayers(store: WorkspaceHost, order: readonly LayerId[]): void {
+  store.commitLayerOpacity();
+  const doc = store.activeDocument();
+  if (!doc) return;
+  const before = doc.layers.map((layer) => layer.id);
+  if (!shouldReorderLayers(before, order)) return;
+  doc.execute(new ReorderLayersCommand({ before, after: order, label: S.history.reorderLayer }));
+}
+
+export function dropSelectedLayers(store: WorkspaceHost, displayInsertAt: number): void {
+  const doc = store.activeDocument();
+  if (!doc) return;
+  const stack = doc.layers.map((layer) => layer.id);
+  reorderLayers(store, insertSelectedAtDisplayIndex(stack, selectedLayerIds(doc), displayInsertAt));
+}
+
 export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   if (!doc) return;
-  const from = doc.layerIndex(layerId);
-  if (from < 0) return;
-  moveLayer(store, from, doc.layers.length - 1);
+  const stack = doc.layers.map((layer) => layer.id);
+  const acting = actingLayerIds(doc, layerId);
+  if (acting.length === 1) {
+    const from = doc.layerIndex(layerId);
+    if (from < 0) return;
+    moveLayer(store, from, doc.layers.length - 1);
+    return;
+  }
+  reorderLayers(store, moveSelectedToEdge(stack, acting, 'front'));
 }
 
 export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   if (!doc) return;
-  const from = doc.layerIndex(layerId);
-  if (from < 0) return;
-  moveLayer(store, from, 0);
+  const stack = doc.layers.map((layer) => layer.id);
+  const acting = actingLayerIds(doc, layerId);
+  if (acting.length === 1) {
+    const from = doc.layerIndex(layerId);
+    if (from < 0) return;
+    moveLayer(store, from, 0);
+    return;
+  }
+  reorderLayers(store, moveSelectedToEdge(stack, acting, 'back'));
 }
 
 export function createLayer(store: WorkspaceHost): void {
@@ -187,17 +281,33 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc || doc.layers.length <= 1) return;
-  const at = doc.layerIndex(layerId);
-  if (at < 0) return;
-  const fallback = doc.layers[at === 0 ? 1 : at - 1];
-  if (!fallback) return;
-  doc.execute(
-    new RemoveLayerCommand({
-      layerId,
-      nextActiveId: fallback.id,
-      label: S.history.deleteLayer,
-    }),
-  );
+  const acting = actingLayerIds(doc, layerId).filter((id) => doc.layerById(id));
+  if (acting.length === 0) return;
+  const deleteSet = new Set(acting);
+  if (deleteSet.size >= doc.layers.length) deleteSet.delete(doc.layers[0]!.id);
+  if (deleteSet.size === 0) return;
+  let nextActive = doc.activeLayerId;
+  if (deleteSet.has(nextActive)) {
+    const minIdx = Math.min(
+      ...[...deleteSet].map((id) => doc.layerIndex(id)).filter((index) => index >= 0),
+    );
+    nextActive =
+      [...doc.layers.slice(0, minIdx)].reverse().find((layer) => !deleteSet.has(layer.id))?.id ??
+      doc.layers.find((layer) => !deleteSet.has(layer.id))?.id ??
+      nextActive;
+  }
+  const parts = [...deleteSet]
+    .sort((a, b) => doc.layerIndex(b) - doc.layerIndex(a))
+    .map(
+      (id) =>
+        new RemoveLayerCommand({
+          layerId: id,
+          nextActiveId: nextActive,
+          label: S.history.deleteLayer,
+        }),
+    );
+  if (parts.length === 0) return;
+  doc.execute(parts.length === 1 ? parts[0]! : new CompositeCommand(S.history.deleteLayer, parts));
 }
 
 export function rasterizeActiveLayer(store: WorkspaceHost): void {

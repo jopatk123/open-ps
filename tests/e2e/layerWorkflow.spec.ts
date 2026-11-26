@@ -353,3 +353,52 @@ test('右键菜单作用于目标层并复制整层，面板菜单可重命名',
   await rename.press('Enter');
   await expect(layers.first()).toHaveAttribute('data-layer', '顶层');
 });
+
+test('图层面板多选可批量显隐、键盘选层，Esc 取消拖排', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  const layers = panel.getByRole('listbox', { name: '图层' }).getByRole('option');
+  await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
+
+  await layers.nth(0).locator('.name').click();
+  await layers.nth(0).press('Shift+ArrowDown');
+  await layers.nth(1).press('Shift+ArrowDown');
+  await expect(layers.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(layers.nth(2)).toHaveAttribute('aria-selected', 'true');
+
+  await layers.nth(0).locator('.eye').click();
+  await expect(layers.nth(0).locator('.eye')).toHaveAttribute('aria-pressed', 'false');
+  await expect(layers.nth(1).locator('.eye')).toHaveAttribute('aria-pressed', 'false');
+  await expect(layers.nth(2).locator('.eye')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers.nth(0).locator('.eye')).toHaveAttribute('aria-pressed', 'true');
+
+  await layers.nth(0).click();
+  await layers.nth(0).press('ArrowDown');
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(layers.nth(0)).toHaveAttribute('aria-selected', 'false');
+
+  await layers.nth(0).dblclick();
+  const rename = panel.getByRole('listbox').getByRole('textbox');
+  await rename.fill('这是一个非常非常长的图层名称用于提示');
+  await rename.press('Enter');
+  await expect(layers.nth(0).locator('.name')).toHaveAttribute(
+    'title',
+    '这是一个非常非常长的图层名称用于提示',
+  );
+
+  const top = await layers.nth(0).boundingBox();
+  const mid = await layers.nth(1).boundingBox();
+  expect(top && mid).toBeTruthy();
+  await page.mouse.move(top!.x + 40, top!.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(mid!.x + 40, mid!.y + 8, { steps: 6 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(layers).toHaveText(['这是一个非常非常长的图层名称用于提示', '图层 1', '背景']);
+});

@@ -6,6 +6,7 @@ import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
 import { Selection } from '../../src/document/Selection';
 import { fillSurface, readPixels, writePixels } from '../../src/document/surface';
+import { setLayerSelection } from '../../src/document/layerSelection';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { MoveTool } from '../../src/tools/move/MoveTool';
 import type { Document } from '../../src/document/Document';
@@ -266,5 +267,32 @@ describe('移动工具', () => {
     expect([
       ...readPixels(base.surface, { x: 26, y: 24, width: 1, height: 1 }).data.slice(0, 4),
     ]).toEqual([0, 255, 0, 255]);
+  });
+
+  it('无选区时多选图层共用同一位移并一步撤销', () => {
+    const d = createDocument({
+      name: 't',
+      width: 64,
+      height: 64,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+      fill: RGBA_WHITE,
+    });
+    const a = new Layer({ name: 'A', width: 4, height: 4, x: 20, y: 18 });
+    const b = new Layer({ name: 'B', width: 4, height: 4, x: 14, y: 12 });
+    d.insertLayer(a, 1);
+    d.insertLayer(b, 2);
+    d.setActiveLayer(b.id);
+    setLayerSelection(d, [a.id, b.id], b.id);
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    tool.pointerDown(pointer(14, 12), ctx);
+    tool.pointerUp(pointer(19, 16), ctx);
+    expect({ x: b.x, y: b.y }).toEqual({ x: 19, y: 16 });
+    expect({ x: a.x, y: a.y }).toEqual({ x: 25, y: 22 });
+    expect(d.history.undoCount).toBe(1);
+    d.undo();
+    expect({ x: b.x, y: b.y }).toEqual({ x: 14, y: 12 });
+    expect({ x: a.x, y: a.y }).toEqual({ x: 20, y: 18 });
   });
 });

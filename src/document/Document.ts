@@ -150,6 +150,20 @@ export class Document {
     if (moved) this.layers.splice(to, 0, moved);
   }
 
+  setLayerOrder(order: readonly LayerId[]): void {
+    if (order.length !== this.layers.length) return;
+    const map = new Map(this.layers.map((layer) => [layer.id, layer]));
+    const next = [];
+    for (const id of order) {
+      const layer = map.get(id);
+      if (!layer) return;
+      map.delete(id);
+      next.push(layer);
+    }
+    if (map.size > 0) return;
+    this.layers.splice(0, this.layers.length, ...next);
+  }
+
   applyLayerProps(id: LayerId, props: LayerProps): void {
     const layer = this.layerById(id);
     if (!layer) return;

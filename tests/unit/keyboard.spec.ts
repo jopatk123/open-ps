@@ -208,6 +208,19 @@ describe('全局键盘分发', () => {
     expect(press('ArrowLeft', { shiftKey: true }).defaultPrevented).toBe(true);
   });
 
+  it('图层列表上的方向键不交给移动工具', () => {
+    handleToolKey.mockReturnValue(true);
+    const list = document.createElement('ul');
+    list.setAttribute('role', 'listbox');
+    const row = document.createElement('li');
+    row.setAttribute('role', 'option');
+    list.append(row);
+    document.body.append(list);
+    const e = press('ArrowDown', { shiftKey: true }, row);
+    expect(handleToolKey).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false);
+  });
+
   it('滑杆上的方向键不交给移动工具', () => {
     handleToolKey.mockReturnValue(true);
     const slider = document.createElement('input');

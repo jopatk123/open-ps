@@ -69,6 +69,7 @@ import {
   bringLayerToFront as runBringLayerToFront,
   createLayer as runCreateLayer,
   deleteLayer as runDeleteLayer,
+  dropSelectedLayers as runDropSelectedLayers,
   duplicateLayer as runDuplicateLayer,
   duplicateLayerTo as runDuplicateLayerTo,
   mergeDown as runMergeDown,
@@ -82,6 +83,7 @@ import {
   selectLayer as runSelectLayer,
   setLayerBlendMode as runSetLayerBlendMode,
   toggleVisibility as runToggleVisibility,
+  type LayerSelectMode,
 } from '../layerActions';
 import {
   copyActiveLayer as runCopy,
@@ -229,8 +231,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       runReplaceSummary(this, id);
     },
 
-    selectLayer(layerId: LayerId) {
-      runSelectLayer(this, layerId);
+    selectLayer(layerId: LayerId, mode: LayerSelectMode = 'exclusive') {
+      runSelectLayer(this, layerId, mode);
     },
     toggleVisibility(layerId: LayerId) {
       runToggleVisibility(this, layerId);
@@ -249,6 +251,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     moveLayer(from: number, to: number) {
       runMoveLayer(this, from, to);
+    },
+    dropSelectedLayers(displayInsertAt: number) {
+      runDropSelectedLayers(this, displayInsertAt);
     },
     bringLayerToFront(layerId: LayerId) {
       runBringLayerToFront(this, layerId);

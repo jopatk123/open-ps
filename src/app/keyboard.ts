@@ -35,7 +35,8 @@ export function usesArrowKeys(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement && (target.type === 'range' || target.type === 'number')) {
     return true;
   }
-  return target.getAttribute('role') === 'slider';
+  if (target.getAttribute('role') === 'slider') return true;
+  return !!target.closest('[role="listbox"]');
 }
 
 /** 焦点是否在可输入文字的控件上（此时不触发快捷键）。 */

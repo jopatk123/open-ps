@@ -61,6 +61,7 @@ export type LivePaint =
   | {
       type: 'moveLayer';
       layerId: LayerId;
+      extraLayerIds?: readonly LayerId[];
       rect: Rect;
       offset: Point;
     }
@@ -98,9 +99,15 @@ export function compositeLayers(
   });
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
-    const live = opts.live?.layerId === layer.id ? opts.live : undefined;
-    drawLayer(dest, layer, clip, destBounds, live);
+    drawLayer(dest, layer, clip, destBounds, liveForLayer(layer.id, opts.live));
   }
+}
+
+function liveForLayer(layerId: LayerId, live?: LivePaint): LivePaint | undefined {
+  if (!live) return undefined;
+  if (live.layerId === layerId) return live;
+  if (live.type === 'moveLayer' && live.extraLayerIds?.includes(layerId)) return live;
+  return undefined;
 }
 
 function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?: LivePaint): void {

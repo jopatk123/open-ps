@@ -284,6 +284,58 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['背景', '图层 1']);
   });
 
+  it('多选按文档隔离，批量显隐、删除和重排一步撤销', () => {
+    seed(s);
+    s.createLayer();
+    s.createLayer();
+    const first = s.activeDocument()!;
+    const [bg, mid, top] = first.layers;
+    s.selectLayer(top!.id);
+    s.selectLayer(bg!.id, 'range');
+    expect(s.activeSummary!.selectedLayerIds).toEqual([bg!.id, mid!.id, top!.id]);
+
+    seed(s);
+    expect(s.activeSummary!.selectedLayerIds).toEqual([s.activeDocument()!.activeLayerId]);
+    s.activateTab(first.id);
+    expect(s.activeSummary!.selectedLayerIds).toEqual([bg!.id, mid!.id, top!.id]);
+
+    s.toggleVisibility(top!.id);
+    expect(first.layers.every((layer) => !layer.visible)).toBe(true);
+    expect(s.activeSummary!.undoLabel).toBe('图层可见性');
+    s.undo();
+    expect(first.layers.every((layer) => layer.visible)).toBe(true);
+
+    s.selectLayer(top!.id);
+    s.selectLayer(mid!.id, 'toggle');
+    s.deleteLayer(top!.id);
+    expect(names(s)).toEqual(['背景']);
+    expect(s.activeLayer?.id).toBe(bg!.id);
+    s.undo();
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2']);
+    expect(s.activeLayer?.id).toBe(mid!.id);
+
+    s.selectLayer(top!.id);
+    s.selectLayer(mid!.id, 'toggle');
+    s.dropSelectedLayers(3);
+    expect(names(s)).toEqual(['图层 1', '图层 2', '背景']);
+    s.undo();
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2']);
+
+    s.sendLayerToBack(mid!.id);
+    expect(names(s)).toEqual(['图层 1', '图层 2', '背景']);
+    s.undo();
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2']);
+  });
+
+  it('删除全部选中图层时至少保留一层', () => {
+    seed(s);
+    s.createLayer();
+    const doc = s.activeDocument()!;
+    s.selectLayer(doc.layers[0]!.id, 'range');
+    s.deleteLayer(doc.activeLayerId);
+    expect(names(s)).toEqual(['背景']);
+  });
+
   it('删除图层后选中下方图层；只剩一个时不能删除', () => {
     seed(s);
     s.createLayer();

@@ -4,6 +4,7 @@ import { createDocument, validateDocumentSize } from '../../src/document/createD
 import { AddLayerCommand } from '../../src/document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../../src/document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../../src/document/history/commands/ReorderLayerCommand';
+import { ReorderLayersCommand } from '../../src/document/history/commands/ReorderLayersCommand';
 import {
   SetLayerPropsCommand,
   snapshotLayerProps,
@@ -88,6 +89,31 @@ describe('文档命令', () => {
     d.redo();
     d.redo();
     expect(names(d)).toEqual(['图层 1']);
+  });
+
+  it('一次替换图层顺序可撤销', () => {
+    const d = doc();
+    const extra = new Layer({ name: '图层 1', width: 8, height: 6 });
+    d.execute(
+      new AddLayerCommand({
+        layer: extra,
+        index: 1,
+        prevActiveId: d.activeLayerId,
+        numberDelta: 1,
+        label: '新建图层',
+      }),
+    );
+    const before = d.layers.map((layer) => layer.id);
+    d.execute(
+      new ReorderLayersCommand({
+        before,
+        after: [extra.id, before[0]!],
+        label: '排列图层',
+      }),
+    );
+    expect(names(d)).toEqual(['图层 1', '背景']);
+    d.undo();
+    expect(names(d)).toEqual(['背景', '图层 1']);
   });
 
   it('SetLayerProps 修改显隐、名称、不透明度、混合模式', () => {

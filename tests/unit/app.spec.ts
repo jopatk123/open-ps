@@ -289,6 +289,18 @@ describe('文档标签与图层面板', () => {
     expect(input().value).toBe('100%');
   });
 
+  it('Shift 点击从锚点连选图层', async () => {
+    await createDocumentViaDialog();
+    await wrapper.find('[aria-label="创建新图层"]').trigger('click');
+    await wrapper.find('[aria-label="创建新图层"]').trigger('click');
+    const rows = () => wrapper.findAll('.layer-row');
+    await pointer(rows()[0]!.element, 'pointerdown');
+    await pointer(window as unknown as Element, 'pointerup');
+    await pointer(rows()[2]!.element, 'pointerdown', { shiftKey: true });
+    await pointer(window as unknown as Element, 'pointerup');
+    expect(rows().map((row) => row.classes().includes('selected'))).toEqual([true, true, true]);
+  });
+
   it('选中、显隐、新建、删除、重命名，菜单显示撤销标签', async () => {
     await createDocumentViaDialog();
     await wrapper.find('[aria-label="创建新图层"]').trigger('click');

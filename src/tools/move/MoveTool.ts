@@ -5,6 +5,7 @@ import {
   snapshotLayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { SetSelectionCommand } from '../../document/history/commands/SetSelectionCommand';
+import { selectedLayerIds } from '../../document/layerSelection';
 import type { Layer } from '../../document/Layer';
 import {
   cloneBlock,
@@ -23,6 +24,7 @@ import { snapOffsetToCanvas, snapThreshold } from './snapToCanvas';
 
 type Drag = {
   layer: Layer;
+  layers: Layer[];
   origin: Point;
   revision: number;
   previewOffset: Point | null;
@@ -101,27 +103,52 @@ export class MoveTool implements Tool {
   }
 }
 
+function movingLayers(ctx: ToolContext): Layer[] {
+  const active = ctx.doc.activeLayer;
+  if (!active) return [];
+  if (ctx.doc.selection) return [active];
+  const ids = selectedLayerIds(ctx.doc);
+  const layers = ids.map((id) => ctx.doc.layerById(id)).filter((layer): layer is Layer => !!layer);
+  return layers.some((layer) => layer.id === active.id) ? layers : [active];
+}
+
 function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
-  const { activeLayer: layer, selection, history } = ctx.doc;
-  if (!layer) return null;
-  const drag = { layer, origin, revision: history.revision, previewOffset: null };
-  if (!selection) return { ...drag, floating: null };
-  const sprite = extractSelectionSprite(layer, selection);
-  return sprite ? { ...drag, floating: { selection, ...sprite } } : null;
+  const layers = movingLayers(ctx);
+  const layer = ctx.doc.activeLayer;
+  if (!layer || layers.length === 0) return null;
+  const drag: Drag = {
+    layer,
+    layers,
+    origin,
+    revision: ctx.doc.history.revision,
+    previewOffset: null,
+    floating: null,
+  };
+  if (!ctx.doc.selection) return drag;
+  const sprite = extractSelectionSprite(layer, ctx.doc.selection);
+  return sprite ? { ...drag, floating: { selection: ctx.doc.selection, ...sprite } } : null;
 }
 
 function isCurrent(drag: Drag, ctx: ToolContext): boolean {
-  return ctx.doc.activeLayer === drag.layer && ctx.doc.history.revision === drag.revision;
+  return (
+    ctx.doc.activeLayer === drag.layer &&
+    ctx.doc.history.revision === drag.revision &&
+    drag.layers.every((layer) => ctx.doc.layerById(layer.id) === layer)
+  );
 }
 
 function dragOffset({ origin }: Drag, point: Point): Point {
   return { x: Math.round(point.x - origin.x), y: Math.round(point.y - origin.y) };
 }
 
+function groupRect(layers: readonly Layer[]): Rect {
+  return layers.reduce((rect, layer) => unionRect(rect, layerRect(layer)), layerRect(layers[0]!));
+}
+
 function snappedOffset(drag: Drag, point: Point, ctx: ToolContext): Point {
   const offset = dragOffset(drag, point);
   if (offset.x === 0 && offset.y === 0) return offset;
-  const rect = drag.floating?.selection.bounds ?? layerRect(drag.layer);
+  const rect = drag.floating?.selection.bounds ?? groupRect(drag.layers);
   return snapOffsetToCanvas(
     rect,
     offset,
@@ -135,7 +162,7 @@ function translateRect(rect: Rect, offset: Point): Rect {
 }
 
 function previewDrag(drag: Drag, offset: Point, ctx: ToolContext): void {
-  const { layer, floating } = drag;
+  const { layer, layers, floating } = drag;
   if (offset.x === 0 && offset.y === 0) {
     ctx.setLivePaint(null);
   } else if (floating) {
@@ -150,32 +177,35 @@ function previewDrag(drag: Drag, offset: Point, ctx: ToolContext): void {
       selection: floating.selection,
     });
   } else {
-    const rect = layerRect(layer);
+    const extraLayerIds = layers.filter((item) => item.id !== layer.id).map((item) => item.id);
     ctx.setLivePaint({
       type: 'moveLayer',
       layerId: layer.id,
-      rect: unionRect(rect, translateRect(rect, offset)),
+      extraLayerIds: extraLayerIds.length ? extraLayerIds : undefined,
+      rect: unionRect(groupRect(layers), translateRect(groupRect(layers), offset)),
       offset,
     });
   }
   ctx.requestRender();
 }
 
-function commitDrag({ layer, floating }: Drag, offset: Point, ctx: ToolContext): void {
+function commitDrag({ layer, layers, floating }: Drag, offset: Point, ctx: ToolContext): void {
   if (offset.x === 0 && offset.y === 0) return;
   if (floating) {
     commitPixels(layer, floating, offset, ctx);
     return;
   }
-  const before = snapshotLayerProps(layer);
-  ctx.execute(
-    new SetLayerPropsCommand({
-      layerId: layer.id,
+  const label = ctx.historyLabel('moveLayer');
+  const parts = layers.map((item) => {
+    const before = snapshotLayerProps(item);
+    return new SetLayerPropsCommand({
+      layerId: item.id,
       before,
       after: { ...before, x: before.x + offset.x, y: before.y + offset.y },
-      label: ctx.historyLabel('moveLayer'),
-    }),
-  );
+      label,
+    });
+  });
+  ctx.execute(parts.length === 1 ? parts[0]! : new CompositeCommand(label, parts));
 }
 
 function commitPixels(

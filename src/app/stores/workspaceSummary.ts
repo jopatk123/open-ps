@@ -1,5 +1,6 @@
 import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
+import { syncLayerSelection } from '../../document/layerSelection';
 import type { BlendMode } from '../../document/ops/blendModes';
 import type { DocumentId, LayerId } from '../../lib/id';
 import { layerThumbVersion } from '../layerThumbs';
@@ -34,6 +35,7 @@ export interface DocumentSummary {
   redoLabel?: string;
   layers: LayerSummary[];
   activeLayerId: LayerId;
+  selectedLayerIds: LayerId[];
 }
 
 function opacity100(opacity: number): number {
@@ -75,5 +77,6 @@ export function summaryOf(doc: Document): DocumentSummary {
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
     activeLayerId: doc.activeLayerId,
+    selectedLayerIds: syncLayerSelection(doc),
   };
 }
