@@ -51,6 +51,29 @@ describe('画笔盖印', () => {
     expect(px[3]).toBe(0);
     expect(d.history.canUndo).toBe(false);
   });
+  it('指针中断时提交已画出的笔画', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const tool = new BrushTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(2.01, 3.01), ctx);
+    tool.pointerMove(pointer(4.01, 3.01), ctx);
+    tool.pointerCancel(ctx);
+    expect([...readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data]).toEqual(
+      [255, 0, 0, 255],
+    );
+    expect([...readPixels(d.activeLayer!.surface, { x: 4, y: 3, width: 1, height: 1 }).data]).toEqual(
+      [255, 0, 0, 255],
+    );
+    expect(d.history.undoLabel).toBe('画笔');
+    expect(tool.busy()).toBe(false);
+  });
+
   it('快速横划覆盖起点到抬笔位置的每一个像素', () => {
     const doc = createDocument({
       name: 't',

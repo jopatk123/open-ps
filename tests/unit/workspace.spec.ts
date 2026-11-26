@@ -124,6 +124,28 @@ describe('workspace store', () => {
     expect(proceed).not.toHaveBeenCalled();
   });
 
+  it('画布丢失指针捕获时仍提交已拖出的选区', () => {
+    seed(s);
+    useShellStore().setTool('marquee');
+    s.setHostSize(1920, 1080, 1);
+    const viewport = s.activeView()!.viewport;
+    const start = viewport.toScreen({ x: 100.25, y: 100.25 });
+    const end = viewport.toScreen({ x: 149.75, y: 149.75 });
+    const pointer = {
+      screenX: start.x,
+      screenY: start.y,
+      pressure: 0.5,
+      buttons: 1,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    };
+    expect(s.handleCanvasPointer('down', 1, pointer)).toBe(true);
+    s.handleCanvasPointer('move', 1, { ...pointer, screenX: end.x, screenY: end.y });
+    s.cancelCanvasPointer(1);
+    expect(s.activeDocument()!.selection?.bounds).toEqual({ x: 100, y: 100, width: 50, height: 50 });
+  });
+
   it('切换文档会取消拖动，旧指针松开时不会提交到新文档', () => {
     seed(s);
     const first = s.activeDocument()!;

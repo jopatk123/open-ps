@@ -803,9 +803,9 @@ test('仿制工具把取样像素复制到落点并可撤销', async ({ page, re
   await expect.poll(() => sample(0)).toEqual([0, 0, 0, 255]);
 });
 
-for (const { name, preservePreview } of [
-  { name: '丢失指针捕获后恢复原位', preservePreview: false },
-  { name: '收到指针取消事件后提交最后一次预览', preservePreview: true },
+for (const { name, interrupt } of [
+  { name: '丢失指针捕获后提交最后一次预览', interrupt: 'lostcapture' as const },
+  { name: '收到指针取消事件后提交最后一次预览', interrupt: 'cancel' as const },
 ]) {
   test(`拖动图层时可预览，${name}`, async ({ page, releaseUrl }) => {
     await page.goto(releaseUrl.href);
@@ -846,30 +846,24 @@ for (const { name, preservePreview } of [
     await page.mouse.move(x + 30, y);
     await expect.poll(atLeft).toContain(205);
     await expect(tab).not.toHaveText(/\*$/);
-    if (preservePreview) {
-      const preview = await row();
-      await host.evaluate((el) => {
+    const preview = await row();
+    await host.evaluate(
+      (el, kind) => {
+        const pointerId = Number(el.getAttribute('data-pointer-id'));
+        if (kind === 'lostcapture') {
+          el.releasePointerCapture(pointerId);
+          return;
+        }
         window.dispatchEvent(
-          new PointerEvent('pointercancel', {
-            pointerId: Number(el.getAttribute('data-pointer-id')),
-            clientX: 0,
-            clientY: 0,
-          }),
+          new PointerEvent('pointercancel', { pointerId, clientX: 0, clientY: 0 }),
         );
-      });
-      await expect(tab).toHaveText(/\*$/);
-      await expect.poll(row).toEqual(preview);
-    } else {
-      await host.evaluate((el) =>
-        el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))),
-      );
-      await page.mouse.move(x + 31, y);
-      await expect(tab).not.toHaveText(/\*$/);
-    }
+      },
+      interrupt,
+    );
+    await expect(tab).toHaveText(/\*$/);
+    await expect.poll(row).toEqual(preview);
     await page.mouse.up();
-    if (preservePreview) {
-      await page.keyboard.press('ControlOrMeta+z');
-    }
+    await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
     await expect(tab).not.toHaveText(/\*$/);
   });

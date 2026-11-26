@@ -137,6 +137,8 @@ export interface Tool {
   pointerDown?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerMove?(e: ToolPointerEvent, ctx: ToolContext): void;
   pointerUp?(e: ToolPointerEvent, ctx: ToolContext): void;
+  /** 浏览器中断指针（离开窗口、丢失捕获等）时按最后位置收束手势，而不是丢弃。 */
+  pointerCancel?(ctx: ToolContext): void;
   keyDown?(e: KeyboardEvent, ctx: ToolContext): boolean;
   drawOverlay?(g: CanvasRenderingContext2D, ctx: ToolContext): void;
   commitSession?(ctx: ToolContext): void;

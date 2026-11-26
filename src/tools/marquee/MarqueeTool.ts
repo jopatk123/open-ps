@@ -88,13 +88,22 @@ export class MarqueeTool implements Tool {
     if (!drag) return;
     ctx.requestOverlay();
     if (drag.kind === 'move') {
-      const dx = Math.round(e.doc.x - drag.grabbed.x);
-      const dy = Math.round(e.doc.y - drag.grabbed.y);
-      if (dx === 0 && dy === 0) return;
-      ctx.commitSelection(drag.start.translate(dx, dy), 'move');
+      this.#commitMove(drag, e.doc, ctx);
       return;
     }
     updateCreateDrag(drag, e, ctx.spaceDown);
+    this.#commitCreate(drag, ctx);
+  }
+
+  pointerCancel(ctx: ToolContext): void {
+    const drag = this.#drag;
+    this.#drag = null;
+    if (!drag) return;
+    ctx.requestOverlay();
+    if (drag.kind === 'move') {
+      this.#commitMove(drag, drag.last, ctx);
+      return;
+    }
     this.#commitCreate(drag, ctx);
   }
 
@@ -115,6 +124,13 @@ export class MarqueeTool implements Tool {
     const rect = createRect(drag.origin, drag.current, drag.square);
     if (Math.abs(rect.width) < MIN_DRAG && Math.abs(rect.height) < MIN_DRAG) return;
     drawDocShape(g, ctx, rect, ctx.options.marquee.shape);
+  }
+
+  #commitMove(drag: Extract<Drag, { kind: 'move' }>, point: Point, ctx: ToolContext): void {
+    const dx = Math.round(point.x - drag.grabbed.x);
+    const dy = Math.round(point.y - drag.grabbed.y);
+    if (dx === 0 && dy === 0) return;
+    ctx.commitSelection(drag.start.translate(dx, dy), 'move');
   }
 
   #commitCreate(drag: Extract<Drag, { kind: 'create' }>, ctx: ToolContext): void {

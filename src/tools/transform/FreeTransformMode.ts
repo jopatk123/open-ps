@@ -136,6 +136,11 @@ export class FreeTransformMode {
     this.#preview(ctx);
   }
 
+  pointerCancel(ctx: ToolContext): void {
+    this.#drag = null;
+    ctx.requestOverlay();
+  }
+
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       this.commit(ctx);

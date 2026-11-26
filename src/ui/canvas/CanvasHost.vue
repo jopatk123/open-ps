@@ -157,7 +157,9 @@ function onPointerCancel(e: PointerEvent) {
 }
 
 function onLostPointerCapture(e: PointerEvent) {
-  if (captured === e.pointerId) cancelPointer();
+  if (captured !== e.pointerId) return;
+  workspace.cancelCanvasPointer(e.pointerId);
+  releaseCapture();
 }
 
 function attachWindowPointer() {
@@ -180,7 +182,9 @@ function releaseCapture() {
 }
 
 function cancelPointer() {
-  workspace.cancelCanvasPointer();
+  const id = captured;
+  if (id !== null) workspace.cancelCanvasPointer(id);
+  else workspace.cancelCanvasPointer();
   releaseCapture();
 }
 

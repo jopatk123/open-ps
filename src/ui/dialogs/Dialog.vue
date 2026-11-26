@@ -135,6 +135,7 @@ onBeforeUnmount(() => {
         @pointermove="onDragMove"
         @pointerup="onDragEnd"
         @pointercancel="onDragEnd"
+        @lostpointercapture="onDragEnd"
       >
         <span :id="titleId" class="title">{{ title }}</span>
         <button

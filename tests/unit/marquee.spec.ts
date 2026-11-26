@@ -163,6 +163,30 @@ describe('选择工具', () => {
     expect(d.selection!.isRectangular).toBe(false);
   });
 
+  it('指针中断时按最后位置提交选区，而不是丢弃', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(8, 6), ctx);
+    tool.pointerCancel(ctx);
+    expect(d.selection?.bounds).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+    expect(tool.busy()).toBe(false);
+  });
+
+  it('移动选区时指针中断仍提交平移', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    tool.pointerDown(ev(1, 1), ctx);
+    tool.pointerMove(ev(5, 5), ctx);
+    tool.pointerUp(ev(5, 5), ctx);
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(4, 3), ctx);
+    tool.pointerCancel(ctx);
+    expect(d.selection?.bounds).toEqual({ x: 3, y: 2, width: 4, height: 4 });
+  });
+
   it('以松手位置提交，拖动中按 Shift 约束选框为正方形', () => {
     const d = doc();
     const tool = new MarqueeTool();

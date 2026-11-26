@@ -84,11 +84,23 @@ export class BrushTool implements Tool {
   }
 
   pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
+    this.#finishStroke(ctx, e.doc);
+  }
+
+  pointerCancel(ctx: ToolContext): void {
+    this.#finishStroke(ctx, null);
+  }
+
+  #finishStroke(ctx: ToolContext, point: Point | null): void {
     const stroke = this.#stroke;
     this.deactivate(ctx);
     if (!stroke || !isCurrent(stroke, ctx)) return;
-    walkStroke(stroke, e.doc, (at) => stamp(stroke, at));
-    if (stroke.carry > 0) stamp(stroke, e.doc);
+    if (point) {
+      walkStroke(stroke, point, (at) => stamp(stroke, at));
+      if (stroke.carry > 0) stamp(stroke, point);
+    } else if (stroke.carry > 0) {
+      stamp(stroke, stroke.last);
+    }
     const patch = strokePatch(stroke, ctx);
     if (patch) ctx.execute(patch);
   }

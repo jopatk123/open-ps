@@ -98,7 +98,7 @@ function onRowPointerDown(e: PointerEvent, l: LayerSummary, index: number) {
   };
   window.addEventListener('pointermove', onDragMove);
   window.addEventListener('pointerup', onDragEnd);
-  window.addEventListener('pointercancel', cancelDrag);
+  window.addEventListener('pointercancel', onDragEnd);
 }
 
 function onDragMove(e: PointerEvent) {
@@ -128,7 +128,7 @@ function onDragMove(e: PointerEvent) {
 function removeDragListeners() {
   window.removeEventListener('pointermove', onDragMove);
   window.removeEventListener('pointerup', onDragEnd);
-  window.removeEventListener('pointercancel', cancelDrag);
+  window.removeEventListener('pointercancel', onDragEnd);
 }
 
 function cancelDrag() {

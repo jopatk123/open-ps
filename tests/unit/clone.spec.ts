@@ -109,6 +109,20 @@ describe('仿制工具', () => {
     expect(px(first, 2, 0)).toEqual([0, 0, 0, 0]);
   });
 
+  it('指针中断时提交已盖印的像素并记住对齐偏移', () => {
+    const d = doc();
+    const tool = new CloneTool();
+    const ctx = toolContext(d);
+    tool.pointerDown(pointer(0.5, 0.5, { alt: true }), ctx);
+    tool.pointerDown(pointer(3.5, 0.5), ctx);
+    tool.pointerCancel(ctx);
+    expect(px(d, 3, 0)).toEqual([...RED]);
+    expect(d.history.undoLabel).toBe('仿制');
+    tool.pointerDown(pointer(4.5, 0.5), ctx);
+    tool.pointerUp(pointer(4.5, 0.5), ctx);
+    expect(px(d, 4, 0)).toEqual([255, 255, 255, 255]);
+  });
+
   it('取消第一笔后，下一笔仍从取样点开始对齐', () => {
     const d = doc();
     const tool = new CloneTool();

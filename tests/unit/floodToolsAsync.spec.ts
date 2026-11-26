@@ -98,6 +98,20 @@ describe.each([
     expect(doc.history.canUndo).toBe(false);
   });
 
+  it('等待 Worker 时指针中断不取消任务', async () => {
+    const pending = pendingMask();
+    vi.mocked(runFloodFill).mockReturnValue(pending.promise);
+    const { ctx } = setup();
+    const manager = new ToolManager();
+    manager.setActive(new FloodTool().id, ctx);
+    expect(manager.pointerDown(1, pointer(0, 0), ctx)).toBe(true);
+    manager.pointerCancel(1, ctx);
+    expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(false);
+    pending.resolve(new Uint8Array(4).fill(255));
+    await pending.promise;
+    expect(ctx.doc.history.undoCount).toBe(1);
+  });
+
   it('等待 Worker 时仍可用空格拖动画布', async () => {
     const pending = pendingMask();
     vi.mocked(runFloodFill).mockReturnValue(pending.promise);

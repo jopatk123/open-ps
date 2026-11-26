@@ -179,12 +179,19 @@ export class ToolManager {
 
   pointerCancel(pointerId: number, ctx: ToolContext | null): void {
     if (this.#pointerId !== pointerId) return;
-    if (ctx && !this.#pan && !this.#transform && this.#active instanceof MoveTool) {
+    if (this.#pan) {
       this.#dropPointer();
-      this.#active.pointerCancel(ctx);
-    } else {
-      this.cancel(ctx);
+      return;
     }
+    const transform = this.#transform;
+    this.#dropPointer();
+    if (!ctx) return;
+    if (transform) {
+      transform.pointerCancel(ctx);
+      return;
+    }
+    if (this.#active.pointerCancel) this.#active.pointerCancel(ctx);
+    else this.#active.deactivate?.(ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {

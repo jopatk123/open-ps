@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { CropTool } from '../../src/tools/crop/CropTool';
+import { ToolManager } from '../../src/tools/ToolManager';
 import { pointer, toolContext } from './toolContext';
 
 function doc() {
@@ -37,6 +38,36 @@ describe('裁剪工具', () => {
     expect(d.height).toBe(6);
     d.undo();
     expect(d.width).toBe(20);
+  });
+
+  it('抓手平移被中断时不会丢掉裁剪框', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const manager = new ToolManager();
+    manager.setActive('crop', ctx);
+    manager.pointerDown(1, pointer(2, 2), ctx);
+    manager.pointerMove(1, pointer(10, 8), ctx);
+    manager.pointerUp(1, pointer(10, 8), ctx);
+    ctx.spaceDown = true;
+    expect(manager.pointerDown(2, pointer(0, 0), ctx)).toBe(true);
+    manager.pointerCancel(2, ctx);
+    expect(manager.keyDown({ code: 'Enter' } as KeyboardEvent, ctx)).toBe(true);
+    expect(d.width).toBe(8);
+    expect(d.height).toBe(6);
+  });
+
+  it('指针中断时保留已拖出的裁剪框', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const tool = new CropTool();
+    tool.pointerDown(pointer(2, 2), ctx);
+    tool.pointerMove(pointer(10, 8), ctx);
+    tool.pointerCancel(ctx);
+    expect(tool.hasFrame()).toBe(true);
+    expect(tool.busy()).toBe(false);
+    expect(tool.keyDown({ code: 'Enter' } as KeyboardEvent, ctx)).toBe(true);
+    expect(d.width).toBe(8);
+    expect(d.height).toBe(6);
   });
 
   it('手柄可调整裁剪框', () => {

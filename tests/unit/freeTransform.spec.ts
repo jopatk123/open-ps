@@ -221,6 +221,28 @@ describe('自由变换模式', () => {
     expect(manager.pointerDown(2, pointer(16, 16), ctx)).toBe(true);
   });
 
+  it('指针中断时结束拖动但保留变换预览', () => {
+    const d = solidDoc(32, 32);
+    const manager = new ToolManager();
+    let live: LivePaint | null = null;
+    const ctx = toolContext(d, {
+      setLivePaint(paint) {
+        live = paint;
+      },
+    });
+    expect(manager.beginTransform(ctx)).toBe(true);
+    const se = ctx.viewport.toScreen({ x: 32, y: 32 });
+    const se2 = ctx.viewport.toScreen({ x: 40, y: 40 });
+    expect(manager.pointerDown(1, pointer(32, 32, { screen: se }), ctx)).toBe(true);
+    manager.pointerMove(1, pointer(40, 40, { screen: se2 }), ctx);
+    expect(live).not.toBeNull();
+    manager.pointerCancel(1, ctx);
+    expect(manager.transforming).toBe(true);
+    expect(live).not.toBeNull();
+    expect(manager.keyDown({ code: 'Enter' } as KeyboardEvent, ctx)).toBe(true);
+    expect(d.activeLayer?.surface.width).toBe(40);
+  });
+
   it('Esc 取消不改图层，Enter 提交对角缩放', () => {
     const d = solidDoc(32, 32);
     const layer = d.activeLayer!;

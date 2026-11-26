@@ -114,6 +114,13 @@ export class CropTool implements Tool {
     ctx.requestOverlay();
   }
 
+  pointerCancel(ctx: ToolContext): void {
+    if (!this.#drag) return;
+    this.#drag = null;
+    ctx.setToolSession(!!this.#frame);
+    ctx.requestOverlay();
+  }
+
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       if (!this.#frame) return false;
