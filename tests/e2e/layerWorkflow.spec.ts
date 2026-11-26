@@ -477,3 +477,36 @@ test('长列表拖排会自动滚动，取消后可以重新拖动整组选中�
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await expect(layers).toHaveText(initial);
 });
+
+test('移动工具可输入图层原点，多选时禁用，吸附默认开启', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 64, height: 64 });
+  await setZoom(page, 100);
+
+  const snap = page.getByRole('checkbox', { name: '吸附' });
+  const x = page.getByRole('textbox', { name: 'X:' });
+  const y = page.getByRole('textbox', { name: 'Y:' });
+  await expect(snap).toBeChecked();
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+
+  await x.fill('12');
+  await x.press('Enter');
+  await expect(x).toHaveValue('12');
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '撤销 移动' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(x).toHaveValue('0');
+
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  const list = page.getByRole('listbox', { name: '图层' });
+  await list
+    .getByRole('option')
+    .nth(1)
+    .locator('.name')
+    .click({ modifiers: ['Shift'] });
+  await expect(x).toBeDisabled();
+  await expect(y).toBeDisabled();
+  await expect(snap).toBeChecked();
+});

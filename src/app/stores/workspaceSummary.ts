@@ -13,6 +13,8 @@ export interface LayerSummary {
   /** 0..100，供图层面板显示 */
   opacity: number;
   blendMode: BlendMode;
+  x: number;
+  y: number;
   isText: boolean;
   thumbVersion: number;
 }
@@ -73,6 +75,8 @@ export function summaryOf(doc: Document): DocumentSummary {
       visible: l.visible,
       opacity: opacity100(l.opacity),
       blendMode: l.blendMode,
+      x: l.x,
+      y: l.y,
       isText: l.isText,
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),

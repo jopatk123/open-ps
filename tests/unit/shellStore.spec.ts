@@ -13,6 +13,7 @@ describe('shell store（工具与前景色）', () => {
   it('默认移动工具、黑色前景色；D 复位', () => {
     expect(s.activeToolId).toBe('move');
     expect(s.toolOptions.move.autoSelect).toBe(false);
+    expect(s.toolOptions.move.snap).toBe(true);
     s.setForeground('#ff0000');
     s.resetForeground();
     expect(s.foregroundColor).toBe('#000000');

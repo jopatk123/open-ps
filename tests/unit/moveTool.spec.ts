@@ -116,7 +116,7 @@ describe('移动工具', () => {
     fillSurface(layer.surface, RGBA_WHITE);
   });
 
-  it('图层边缘靠近画布边缘时吸附', () => {
+  it('内容外边界靠近画布边缘时吸附', () => {
     const d = createDocument({
       name: 't',
       width: 32,
@@ -125,6 +125,7 @@ describe('移动工具', () => {
       nextLayerNumber: 2,
     });
     const layer = new Layer({ name: '小', width: 6, height: 4, x: 10, y: 8 });
+    fillSurface(layer.surface, RGBA_WHITE);
     d.insertLayer(layer, 1);
     d.setActiveLayer(layer.id);
     const tool = new MoveTool();
@@ -133,6 +134,54 @@ describe('移动工具', () => {
     tool.pointerUp(pointer(5, 4), ctx);
     expect(layer.x).toBe(0);
     expect(layer.y).toBe(0);
+  });
+
+  it('吸附使用内容盒而不是图层表面', () => {
+    const d = createDocument({
+      name: 't',
+      width: 32,
+      height: 24,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+    });
+    const layer = new Layer({ name: '内', width: 8, height: 8, x: 0, y: 0 });
+    writePixels(
+      layer.surface,
+      { data: new Uint8ClampedArray([255, 255, 255, 255]), width: 1, height: 1 },
+      3,
+      3,
+    );
+    d.insertLayer(layer, 1);
+    d.setActiveLayer(layer.id);
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    tool.pointerDown(pointer(3, 3), ctx);
+    tool.pointerUp(pointer(2, 3), ctx);
+    expect(layer.x).toBe(-3);
+    expect(layer.y).toBe(-3);
+  });
+
+  it('关闭吸附或空层不吸附', () => {
+    const d = createDocument({
+      name: 't',
+      width: 32,
+      height: 24,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+    });
+    const layer = new Layer({ name: '空', width: 6, height: 4, x: 10, y: 8 });
+    d.insertLayer(layer, 1);
+    d.setActiveLayer(layer.id);
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    tool.pointerDown(pointer(12, 10), ctx);
+    tool.pointerUp(pointer(5, 4), ctx);
+    expect({ x: layer.x, y: layer.y }).toEqual({ x: 3, y: 2 });
+    ctx.options.move.snap = false;
+    fillSurface(layer.surface, RGBA_WHITE);
+    tool.pointerDown(pointer(5, 4), ctx);
+    tool.pointerUp(pointer(0, 0), ctx);
+    expect({ x: layer.x, y: layer.y }).toEqual({ x: -2, y: -2 });
   });
 
   it('在边缘附近单击不会移动图层或写入历史', () => {
@@ -171,7 +220,7 @@ describe('移动工具', () => {
     const ctx = ctxAt1x(d);
     tool.pointerDown(pointer(20, 22), ctx);
     tool.pointerUp(pointer(15, 22), ctx);
-    expect(d.selection?.bounds).toEqual({ x: 0, y: 20, width: 16, height: 12 });
+    expect(d.selection?.bounds).toEqual({ x: 0, y: 20, width: 14, height: 12 });
   });
 
   it('开启自动选择时点到上层内容则选中并拖动该层，点击不入历史', () => {

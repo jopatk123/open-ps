@@ -364,6 +364,14 @@ describe('workspace store', () => {
     s.renameLayer(l.id, '   ');
     expect(s.activeLayer?.name).toBe('天空');
 
+    s.previewLayerOrigin(12, -4);
+    s.commitLayerOrigin();
+    expect(s.activeLayer?.x).toBe(12);
+    expect(s.activeLayer?.y).toBe(-4);
+    s.undo();
+    expect(s.activeLayer?.x).toBe(0);
+    expect(s.activeLayer?.y).toBe(0);
+
     s.previewLayerOpacity(l.id, 140);
     s.commitLayerOpacity();
     expect(s.activeLayer?.opacity).toBe(100);

@@ -10,7 +10,7 @@ export type SelectionMode = 'new' | 'add' | 'subtract' | 'intersect';
 export type TextAlign = 'left' | 'center' | 'right';
 
 export interface ToolOptions {
-  move: { autoSelect: boolean };
+  move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: SelectionMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
   brush: { size: number; hardness: number; opacity: number };
@@ -24,7 +24,7 @@ export const DEFAULT_FOREGROUND = '#000000';
 
 function defaultToolOptions(): ToolOptions {
   return {
-    move: { autoSelect: false },
+    move: { autoSelect: false, snap: true },
     marquee: { mode: 'new', shape: 'rect', feather: 0 },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
     brush: { size: 20, hardness: 100, opacity: 100 },

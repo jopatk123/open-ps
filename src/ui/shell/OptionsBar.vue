@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useShellStore, type SelectionMode, type TextAlign } from '../../app/stores/shell';
 import { useUiStore } from '../../app/stores/ui';
-import { useWorkspaceStore } from '../../app/stores/workspace';
+import { LAYER_ORIGIN_MAX, LAYER_ORIGIN_MIN, useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
 import NumberField from '../controls/NumberField.vue';
@@ -27,6 +27,29 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
   { id: 'center', icon: 'alignCenter', label: S.options.alignCenter },
   { id: 'right', icon: 'alignRight', label: S.options.alignRight },
 ];
+
+function liveMoveOffset() {
+  void workspace.viewEpoch;
+  const live = workspace.activeView()?.livePaint;
+  return live?.type === 'moveLayer' ? live.offset : null;
+}
+
+const originEditable = computed(() => {
+  const tab = workspace.activeSummary;
+  if (!tab || tab.hasSelection || tab.selectedLayerIds.length > 1) return false;
+  return !liveMoveOffset();
+});
+
+const originX = computed(() => (workspace.activeLayer?.x ?? 0) + (liveMoveOffset()?.x ?? 0));
+const originY = computed(() => (workspace.activeLayer?.y ?? 0) + (liveMoveOffset()?.y ?? 0));
+
+function setOriginX(x: number) {
+  workspace.previewLayerOrigin(x, originY.value);
+}
+
+function setOriginY(y: number) {
+  workspace.previewLayerOrigin(originX.value, y);
+}
 </script>
 
 <template>
@@ -72,6 +95,29 @@ const aligns: Array<{ id: TextAlign; icon: IconName; label: string }> = [
       <label class="ps-check"
         ><input v-model="o.move.autoSelect" type="checkbox" />{{ S.options.autoSelect }}</label
       >
+      <label class="ps-check"
+        ><input v-model="o.move.snap" type="checkbox" />{{ S.options.snap }}</label
+      >
+      <NumberField
+        :model-value="originX"
+        :label="S.options.positionX"
+        :min="LAYER_ORIGIN_MIN"
+        :max="LAYER_ORIGIN_MAX"
+        :width="52"
+        :disabled="!originEditable"
+        @update:model-value="setOriginX"
+        @change-end="workspace.commitLayerOrigin()"
+      />
+      <NumberField
+        :model-value="originY"
+        :label="S.options.positionY"
+        :min="LAYER_ORIGIN_MIN"
+        :max="LAYER_ORIGIN_MAX"
+        :width="52"
+        :disabled="!originEditable"
+        @update:model-value="setOriginY"
+        @change-end="workspace.commitLayerOrigin()"
+      />
     </template>
 
     <!-- 选择工具 M -->

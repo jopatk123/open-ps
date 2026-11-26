@@ -12,6 +12,12 @@ import type { DocumentView } from './documentView';
 import type { DocumentSummary } from './stores/workspaceSummary';
 
 export type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
+export type OriginGesture = {
+  documentId: DocumentId;
+  layerId: LayerId;
+  beforeX: number;
+  beforeY: number;
+};
 
 export interface WorkspaceHost {
   summaries: DocumentSummary[];
@@ -22,6 +28,7 @@ export interface WorkspaceHost {
   views: Map<DocumentId, DocumentView>;
   unsubscribers: Map<DocumentId, () => void>;
   opacityGesture: OpacityGesture | null;
+  originGesture: OriginGesture | null;
   viewEpoch: number;
   overlayEpoch: number;
   canvasCursor: string;
@@ -55,6 +62,7 @@ export interface WorkspaceHost {
   commitToolSession(): void;
   syncTool(): void;
   commitLayerOpacity(): void;
+  commitLayerOrigin(): void;
   commitTextStyleGesture(): void;
   syncTextStyleFromActiveLayer(): void;
   cancelFilter(): void;

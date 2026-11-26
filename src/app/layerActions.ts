@@ -34,6 +34,7 @@ import {
 } from '../document/ops/merge';
 import { rasterizeCommand } from '../document/ops/rasterize';
 import type { BlendMode } from '../document/ops/blendModes';
+import { clamp } from '../lib/geometry';
 import type { DocumentId, LayerId } from '../lib/id';
 import { runGeometryEdit } from './documentLifecycle';
 import { S } from './strings';
@@ -41,6 +42,9 @@ import { useUiStore } from './stores/ui';
 import type { WorkspaceHost } from './workspaceHost';
 
 export type LayerSelectMode = 'exclusive' | 'toggle' | 'range';
+
+export const LAYER_ORIGIN_MIN = -100000;
+export const LAYER_ORIGIN_MAX = 100000;
 
 export function selectLayer(
   store: WorkspaceHost,
@@ -169,6 +173,7 @@ export function previewLayerOpacity(store: WorkspaceHost, layerId: LayerId, opac
 
 export function commitLayerOpacity(store: WorkspaceHost): void {
   store.commitTextStyleGesture();
+  commitLayerOrigin(store);
   const gesture = store.opacityGesture;
   if (!gesture) return;
   store.opacityGesture = null;
@@ -183,6 +188,53 @@ export function commitLayerOpacity(store: WorkspaceHost): void {
       before: { ...after, opacity: before },
       after,
       label: S.history.layerOpacity,
+    }),
+  );
+}
+
+function canEditLayerOrigin(doc: Document): boolean {
+  return !doc.selection && selectedLayerIds(doc).length <= 1;
+}
+
+export function previewLayerOrigin(store: WorkspaceHost, x: number, y: number): void {
+  const doc = store.activeDocument();
+  const layer = doc?.activeLayer;
+  if (!doc || !layer || !canEditLayerOrigin(doc)) return;
+  if (store.activeView()?.livePaint?.type === 'moveLayer') return;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const nextX = clamp(Math.round(x), LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX);
+  const nextY = clamp(Math.round(y), LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX);
+  const gesture = store.originGesture;
+  if (gesture?.documentId !== doc.id || gesture.layerId !== layer.id) {
+    store.commitLayerOpacity();
+    store.originGesture = {
+      documentId: doc.id,
+      layerId: layer.id,
+      beforeX: layer.x,
+      beforeY: layer.y,
+    };
+  }
+  if (layer.x === nextX && layer.y === nextY) return;
+  layer.x = nextX;
+  layer.y = nextY;
+  doc.notifyStructure();
+}
+
+export function commitLayerOrigin(store: WorkspaceHost): void {
+  const gesture = store.originGesture;
+  if (!gesture) return;
+  store.originGesture = null;
+  const { documentId, layerId, beforeX, beforeY } = gesture;
+  const doc = store.documents.get(documentId);
+  const layer = doc?.layerById(layerId);
+  if (!doc || !layer || (layer.x === beforeX && layer.y === beforeY)) return;
+  const after = snapshotLayerProps(layer);
+  doc.commit(
+    new SetLayerPropsCommand({
+      layerId,
+      before: { ...after, x: beforeX, y: beforeY },
+      after,
+      label: S.history.moveLayer,
     }),
   );
 }

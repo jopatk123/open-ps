@@ -78,6 +78,10 @@ import {
   moveLayer as runMoveLayer,
   sendLayerToBack as runSendLayerToBack,
   previewLayerOpacity as runPreviewLayerOpacity,
+  previewLayerOrigin as runPreviewLayerOrigin,
+  commitLayerOrigin as runCommitLayerOrigin,
+  LAYER_ORIGIN_MIN,
+  LAYER_ORIGIN_MAX,
   rasterizeActiveLayer as runRasterizeActiveLayer,
   renameLayer as runRenameLayer,
   selectLayer as runSelectLayer,
@@ -114,7 +118,9 @@ import { useContentAwareFillStore } from './contentAwareFill';
 import { useShellStore } from './shell';
 import { useUiStore } from './ui';
 import type { DocumentSummary, LayerSummary } from './workspaceSummary';
-import type { OpacityGesture } from '../workspaceHost';
+import type { OpacityGesture, OriginGesture } from '../workspaceHost';
+
+export { LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX };
 
 export type { DocumentSummary, LayerSummary } from './workspaceSummary';
 export { BLEND_MODE_GROUPS, type BlendMode };
@@ -130,6 +136,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     views: markRaw(new Map<DocumentId, DocumentView>()),
     unsubscribers: markRaw(new Map<DocumentId, () => void>()),
     opacityGesture: null as OpacityGesture | null,
+    originGesture: null as OriginGesture | null,
     viewEpoch: 0,
     overlayEpoch: 0,
     canvasCursor: 'default',
@@ -248,6 +255,12 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     commitLayerOpacity() {
       runCommitLayerOpacity(this);
+    },
+    previewLayerOrigin(x: number, y: number) {
+      runPreviewLayerOrigin(this, x, y);
+    },
+    commitLayerOrigin() {
+      runCommitLayerOrigin(this);
     },
     moveLayer(from: number, to: number) {
       runMoveLayer(this, from, to);

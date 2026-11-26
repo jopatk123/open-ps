@@ -31,7 +31,7 @@ function ctxOf(d: Document, space = false): ToolContext {
     doc: d,
     viewport,
     options: {
-      move: { autoSelect: false },
+      move: { autoSelect: false, snap: true },
       marquee: { mode: 'new', shape: 'rect', feather: 0 },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { size: 20, hardness: 100, opacity: 100 },

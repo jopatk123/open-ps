@@ -19,8 +19,10 @@ import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import { unionRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
+import { layersContentBounds, spriteContentBounds } from './contentBounds';
 import { hitTestLayer } from './hitTestLayer';
-import { snapOffsetToCanvas, snapThreshold } from './snapToCanvas';
+import { drawSnapGuides } from './snapGuides';
+import { snapOffsetToCanvas, snapThreshold, type SnapEdge } from './snapToCanvas';
 
 type Drag = {
   layer: Layer;
@@ -28,6 +30,8 @@ type Drag = {
   origin: Point;
   revision: number;
   previewOffset: Point | null;
+  snapEdges: SnapEdge[];
+  contentRect: Rect | null;
   floating: { selection: Selection; rect: Rect; pixels: PixelBlock } | null;
 };
 
@@ -67,14 +71,16 @@ export class MoveTool implements Tool {
       this.deactivate(ctx);
       return;
     }
-    drag.previewOffset = snappedOffset(drag, e.doc, ctx);
-    previewDrag(drag, drag.previewOffset, ctx);
+    const snapped = snappedOffset(drag, e.doc, ctx);
+    drag.previewOffset = snapped.offset;
+    drag.snapEdges = snapped.edges;
+    previewDrag(drag, snapped.offset, ctx);
   }
 
   pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
     const drag = this.#drag;
     this.deactivate(ctx);
-    if (drag && isCurrent(drag, ctx)) commitDrag(drag, snappedOffset(drag, e.doc, ctx), ctx);
+    if (drag && isCurrent(drag, ctx)) commitDrag(drag, snappedOffset(drag, e.doc, ctx).offset, ctx);
   }
 
   pointerCancel(ctx: ToolContext): void {
@@ -101,6 +107,12 @@ export class MoveTool implements Tool {
     }
     return true;
   }
+
+  drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
+    const drag = this.#drag;
+    if (!drag?.previewOffset || drag.snapEdges.length === 0) return;
+    drawSnapGuides(g, ctx, drag.snapEdges);
+  }
 }
 
 function movingLayers(ctx: ToolContext): Layer[] {
@@ -122,11 +134,19 @@ function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
     origin,
     revision: ctx.doc.history.revision,
     previewOffset: null,
+    snapEdges: [],
+    contentRect: layersContentBounds(layers, ctx.doc.history.contentRevision),
     floating: null,
   };
   if (!ctx.doc.selection) return drag;
   const sprite = extractSelectionSprite(layer, ctx.doc.selection);
-  return sprite ? { ...drag, floating: { selection: ctx.doc.selection, ...sprite } } : null;
+  return sprite
+    ? {
+        ...drag,
+        contentRect: spriteContentBounds(sprite.rect, sprite.pixels),
+        floating: { selection: ctx.doc.selection, ...sprite },
+      }
+    : null;
 }
 
 function isCurrent(drag: Drag, ctx: ToolContext): boolean {
@@ -145,12 +165,16 @@ function groupRect(layers: readonly Layer[]): Rect {
   return layers.reduce((rect, layer) => unionRect(rect, layerRect(layer)), layerRect(layers[0]!));
 }
 
-function snappedOffset(drag: Drag, point: Point, ctx: ToolContext): Point {
+function snappedOffset(
+  drag: Drag,
+  point: Point,
+  ctx: ToolContext,
+): { offset: Point; edges: SnapEdge[] } {
   const offset = dragOffset(drag, point);
-  if (offset.x === 0 && offset.y === 0) return offset;
-  const rect = drag.floating?.selection.bounds ?? groupRect(drag.layers);
+  if (offset.x === 0 && offset.y === 0) return { offset, edges: [] };
+  if (!ctx.options.move.snap) return { offset, edges: [] };
   return snapOffsetToCanvas(
-    rect,
+    drag.contentRect,
     offset,
     { width: ctx.doc.width, height: ctx.doc.height },
     snapThreshold(ctx.viewport.zoom),
