@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { canDeleteActingLayers, layerMenuItems, type LayerMenuCommand } from '../../app/layerMenu';
+import {
+  canDeleteActingLayers,
+  groupMenuItems,
+  layerMenuItems,
+  type LayerMenuCommand,
+} from '../../app/layerMenu';
+import { canGroupCurrent } from '../../app/groupActions';
 import { useUiStore } from '../../app/stores/ui';
 import {
   BLEND_MODE_GROUPS,
@@ -12,9 +18,10 @@ import { S } from '../../app/strings';
 import {
   canReorderLayerIds,
   insertSelectedAtDisplayIndex,
+  panelRows,
   sameLayerOrder,
 } from '../../app/layerOrder';
-import type { LayerId } from '../../lib/id';
+import type { GroupId, LayerId } from '../../lib/id';
 import NumberField from '../controls/NumberField.vue';
 import PopupMenu from '../controls/PopupMenu.vue';
 import Icon from '../icons/Icon.vue';
@@ -28,13 +35,31 @@ const workspace = useWorkspaceStore();
 const ui = useUiStore();
 const tab = computed(() => workspace.activeSummary);
 const active = computed(() => workspace.activeLayer);
-/** 列表顶部为最上层 */
-const rows = computed(() => (tab.value ? [...tab.value.layers].reverse() : []));
-const selectedIds = computed(() => new Set(tab.value?.selectedLayerIds));
-const stack = computed(() => tab.value?.layers.map((layer) => layer.id) ?? []);
-const canReorderSelected = computed(() =>
-  canReorderLayerIds(tab.value?.layers ?? [], tab.value?.selectedLayerIds ?? []),
+const rows = computed(() =>
+  tab.value
+    ? panelRows(
+        tab.value.layers.map((layer) => layer.id),
+        tab.value.groups,
+        new Set(tab.value.collapsedGroupIds),
+      )
+    : [],
 );
+const layerById = computed(
+  () => new Map(tab.value?.layers.map((layer) => [layer.id, layer]) ?? []),
+);
+const selectedIds = computed(() => new Set(tab.value?.selectedLayerIds));
+const focusedGroupId = computed(() => tab.value?.focusedGroupId ?? null);
+const stack = computed(() => tab.value?.layers.map((layer) => layer.id) ?? []);
+const canReorderSelected = computed(() => {
+  const layers = tab.value?.layers ?? [];
+  if (focusedGroupId.value) {
+    const members = tab.value?.groups.find((group) => group.id === focusedGroupId.value)?.memberIds;
+    return canReorderLayerIds(layers, members ?? []);
+  }
+  return canReorderLayerIds(layers, tab.value?.selectedLayerIds ?? []);
+});
+const groupFocused = computed(() => !!focusedGroupId.value);
+const propsDisabled = computed(() => !active.value || activeLocked.value || groupFocused.value);
 
 const opacity = computed({
   get: () => active.value?.opacity ?? 100,
@@ -53,14 +78,21 @@ const blendMode = computed({
 const activeLocked = computed(() => !!active.value?.locked);
 const canDeleteActive = computed(() => canDeleteActingLayers(tab.value, active.value?.id));
 
-const menuItems = computed(() => layerMenuItems(tab.value, ui.layerMenu?.layerId ?? undefined));
+const menuItems = computed(() =>
+  ui.layerMenu?.groupId
+    ? groupMenuItems(tab.value, ui.layerMenu.groupId)
+    : layerMenuItems(tab.value, ui.layerMenu?.layerId ?? undefined),
+);
 
 // ---------- 重命名 ----------
 const editingId = ref<LayerSummary['id'] | null>(null);
 const editText = ref('');
 const editInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 
+const editingKind = ref<'layer' | 'group'>('layer');
+
 async function startRename(l: LayerSummary) {
+  editingKind.value = 'layer';
   editingId.value = l.id;
   editText.value = l.name;
   await nextTick();
@@ -69,8 +101,21 @@ async function startRename(l: LayerSummary) {
   el?.select();
 }
 
+async function startRenameGroup(id: GroupId, name: string) {
+  editingKind.value = 'group';
+  editingId.value = id;
+  editText.value = name;
+  await nextTick();
+  const el = Array.isArray(editInput.value) ? editInput.value[0] : editInput.value;
+  el?.focus();
+  el?.select();
+}
+
 function commitRename() {
-  if (editingId.value !== null) workspace.renameLayer(editingId.value, editText.value);
+  if (editingId.value !== null) {
+    if (editingKind.value === 'group') workspace.renameGroup(editingId.value, editText.value);
+    else workspace.renameLayer(editingId.value, editText.value);
+  }
   editingId.value = null;
 }
 
@@ -148,6 +193,36 @@ function startEdgeScroll() {
   scrollRaf = requestAnimationFrame(step);
 }
 
+function beginRowDrag(e: PointerEvent, id: string, collapseOnClick: boolean) {
+  const row = e.currentTarget as HTMLElement;
+  row.focus({ preventScroll: true });
+  drag.value = {
+    pointerId: e.pointerId,
+    row,
+    layerId: id,
+    startY: e.clientY,
+    lastY: e.clientY,
+    active: false,
+    overList: false,
+    insertAt: -1,
+    overNew: false,
+    collapseOnClick,
+  };
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragUp);
+  window.addEventListener('pointercancel', onDragCancel);
+  window.addEventListener('keydown', onDragKey, true);
+  window.addEventListener('blur', finishDrag);
+}
+
+function onGroupPointerDown(e: PointerEvent, groupId: GroupId) {
+  if (e.button !== 0 || drag.value || editingId.value === groupId) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const already = focusedGroupId.value === groupId;
+  if (!already) workspace.selectGroup(groupId);
+  beginRowDrag(e, groupId, already);
+}
+
 function onRowPointerDown(e: PointerEvent, l: LayerSummary) {
   if (e.button !== 0 || drag.value || editingId.value === l.id) return;
   // 数值输入框失焦时才提交，先把输入写回原图层。
@@ -156,30 +231,15 @@ function onRowPointerDown(e: PointerEvent, l: LayerSummary) {
   }
   const toggle = e.ctrlKey || e.metaKey;
   const range = e.shiftKey && !toggle;
-  const already = selectedIds.value.has(l.id);
-  const row = e.currentTarget as HTMLElement;
+  const already = selectedIds.value.has(l.id) && !focusedGroupId.value;
   if (toggle) workspace.selectLayer(l.id, 'toggle');
   else if (range) workspace.selectLayer(l.id, 'range');
   else if (!already) workspace.selectLayer(l.id, 'exclusive');
-  row.focus({ preventScroll: true });
-  if (toggle || range) return;
-  drag.value = {
-    pointerId: e.pointerId,
-    row,
-    layerId: l.id,
-    startY: e.clientY,
-    lastY: e.clientY,
-    active: false,
-    overList: false,
-    insertAt: -1,
-    overNew: false,
-    collapseOnClick: already,
-  };
-  window.addEventListener('pointermove', onDragMove);
-  window.addEventListener('pointerup', onDragUp);
-  window.addEventListener('pointercancel', onDragCancel);
-  window.addEventListener('keydown', onDragKey, true);
-  window.addEventListener('blur', finishDrag);
+  if (toggle || range) {
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    return;
+  }
+  beginRowDrag(e, l.id, already);
 }
 
 function onDragKey(e: KeyboardEvent) {
@@ -257,7 +317,7 @@ function onDragUp(e: PointerEvent) {
   if (!d || d.pointerId !== e.pointerId) return;
   if (!d.active) {
     cancelDrag();
-    if (d.collapseOnClick && selectedIds.value.has(d.layerId)) {
+    if (d.collapseOnClick && selectedIds.value.has(d.layerId) && !focusedGroupId.value) {
       workspace.selectLayer(d.layerId, 'exclusive');
     }
     return;
@@ -269,9 +329,10 @@ function onDragUp(e: PointerEvent) {
 function finishDrag() {
   const d = drag.value;
   cancelDrag();
-  if (!d?.active || !selectedIds.value.has(d.layerId)) return;
+  const draggingGroup = focusedGroupId.value === d?.layerId;
+  if (!d?.active || (!draggingGroup && !selectedIds.value.has(d.layerId))) return;
   if (d.overNew) {
-    workspace.duplicateLayer(d.layerId);
+    if (!draggingGroup) workspace.duplicateLayer(d.layerId);
     return;
   }
   if (d.overList && canReorderSelected.value) workspace.dropSelectedLayers(d.insertAt);
@@ -283,17 +344,18 @@ function onListKeydown(e: KeyboardEvent) {
   e.stopPropagation();
   if (drag.value?.active) return;
   const delta = e.code === 'ArrowUp' ? -1 : 1;
-  const ids = rows.value.map((row) => row.id);
-  const focusedId = (e.target as HTMLElement).closest<HTMLElement>('[data-layer-id]')?.dataset
-    .layerId;
-  const current = ids.indexOf(focusedId ?? active.value?.id ?? '');
+  const current = rows.value.findIndex((row) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]');
+    return row.id === (el?.dataset.rowId ?? (focusedGroupId.value || active.value?.id));
+  });
   if (current < 0) return;
-  const next = Math.max(0, Math.min(ids.length - 1, current + delta));
-  const id = ids[next];
-  if (!id) return;
-  workspace.selectLayer(id, e.shiftKey ? 'range' : 'exclusive');
+  const next = Math.max(0, Math.min(rows.value.length - 1, current + delta));
+  const row = rows.value[next];
+  if (!row) return;
+  if (row.kind === 'group') workspace.selectGroup(row.id);
+  else workspace.selectLayer(row.id, e.shiftKey ? 'range' : 'exclusive');
   void nextTick(() => {
-    const el = list.value?.querySelector<HTMLElement>(`[data-layer-id="${id}"]`);
+    const el = list.value?.querySelector<HTMLElement>(`[data-row-id="${row.id}"]`);
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: 'nearest' });
   });
@@ -305,9 +367,23 @@ const panelMenuBtn = ref<HTMLButtonElement | null>(null);
 function openContextMenu(e: MouseEvent, layer: LayerSummary) {
   e.preventDefault();
   cancelDrag();
-  if (!selectedIds.value.has(layer.id)) workspace.selectLayer(layer.id);
+  if (!selectedIds.value.has(layer.id) || focusedGroupId.value) workspace.selectLayer(layer.id);
   restoreFocus.value = e.currentTarget as HTMLElement;
   ui.openLayerMenu({ source: 'context', layerId: layer.id, x: e.clientX, y: e.clientY });
+}
+
+function openGroupContextMenu(e: MouseEvent, groupId: GroupId) {
+  e.preventDefault();
+  cancelDrag();
+  workspace.selectGroup(groupId);
+  restoreFocus.value = e.currentTarget as HTMLElement;
+  ui.openLayerMenu({
+    source: 'context',
+    layerId: null,
+    groupId,
+    x: e.clientX,
+    y: e.clientY,
+  });
 }
 
 function togglePanelMenu() {
@@ -319,7 +395,8 @@ function togglePanelMenu() {
   restoreFocus.value = panelMenuBtn.value;
   ui.openLayerMenu({
     source: 'panel',
-    layerId: active.value?.id ?? null,
+    layerId: focusedGroupId.value ? null : (active.value?.id ?? null),
+    groupId: focusedGroupId.value,
     x: rect ? rect.left : 0,
     y: rect ? rect.bottom : 0,
   });
@@ -339,8 +416,13 @@ function restoreMenuFocus() {
 }
 
 function onMenuActivate(id: string) {
+  const groupId = ui.layerMenu?.groupId;
   const layerId = ui.layerMenu?.layerId;
   ui.closeLayerMenu();
+  if (groupId) {
+    runGroupMenu(id as LayerMenuCommand, groupId);
+    return;
+  }
   if (!layerId) {
     restoreMenuFocus();
     return;
@@ -348,14 +430,47 @@ function onMenuActivate(id: string) {
   runLayerMenu(id as LayerMenuCommand, layerId);
 }
 
+function runGroupMenu(id: LayerMenuCommand, groupId: GroupId) {
+  switch (id) {
+    case 'rename': {
+      const group = tab.value?.groups.find((item) => item.id === groupId);
+      if (group) void startRenameGroup(group.id, group.name);
+      restoreFocus.value = null;
+      return;
+    }
+    case 'ungroup':
+      workspace.ungroupCurrent();
+      break;
+    case 'bringToFront':
+      workspace.bringLayerToFront(tab.value?.activeLayerId ?? '');
+      break;
+    case 'sendToBack':
+      workspace.sendLayerToBack(tab.value?.activeLayerId ?? '');
+      break;
+    case 'delete':
+      workspace.deleteLayer(tab.value?.activeLayerId ?? '');
+      break;
+    default:
+      break;
+  }
+  if (ui.isModalOpen) restoreMenuFocus();
+  else void nextTick(restoreMenuFocus);
+}
+
 function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
   switch (id) {
     case 'rename': {
-      const layer = rows.value.find((item) => item.id === layerId);
+      const layer = layerById.value.get(layerId);
       if (layer) void startRename(layer);
       restoreFocus.value = null;
       return;
     }
+    case 'group':
+      workspace.groupSelectedLayers();
+      break;
+    case 'ungroup':
+      workspace.ungroupCurrent();
+      break;
     case 'lock':
       workspace.toggleLayerLock(layerId);
       break;
@@ -423,7 +538,7 @@ onBeforeUnmount(() => {
         v-model="blendMode"
         class="ps-select blend"
         data-document-history
-        :disabled="!active || activeLocked"
+        :disabled="propsDisabled"
         :aria-label="S.layers.blendMode"
       >
         <template v-for="(group, gi) in BLEND_MODE_GROUPS" :key="gi">
@@ -442,7 +557,7 @@ onBeforeUnmount(() => {
         suffix="%"
         :width="42"
         slider
-        :disabled="!active || activeLocked"
+        :disabled="propsDisabled"
         @change-end="workspace.commitLayerOpacity()"
       />
     </div>
@@ -456,53 +571,112 @@ onBeforeUnmount(() => {
       @keydown="onListKeydown"
     >
       <li
-        v-for="(l, i) in rows"
-        :key="l.id"
+        v-for="(row, i) in rows"
+        :key="row.kind + row.id"
         class="layer-row"
         role="option"
         :class="{
-          active: l.id === active?.id,
-          selected: selectedIds.has(l.id),
-          dragging: drag?.active && selectedIds.has(l.id),
+          group: row.kind === 'group',
+          nested: row.kind === 'layer' && row.groupId,
+          active: row.kind === 'layer' && row.id === active?.id && !focusedGroupId,
+          selected:
+            row.kind === 'group'
+              ? focusedGroupId === row.id
+              : selectedIds.has(row.id) && !focusedGroupId,
+          dragging:
+            drag?.active &&
+            ((row.kind === 'group' && focusedGroupId === row.id) ||
+              (row.kind === 'layer' && selectedIds.has(row.id) && !focusedGroupId)),
           'drop-before': dropIndex === i,
           'drop-after': dropIndex === rows.length && i === rows.length - 1,
         }"
-        :aria-selected="selectedIds.has(l.id)"
-        :data-layer="l.name"
-        :data-layer-id="l.id"
-        :tabindex="l.id === active?.id ? 0 : -1"
-        @pointerdown="onRowPointerDown($event, l)"
+        :aria-selected="
+          row.kind === 'group'
+            ? focusedGroupId === row.id
+            : selectedIds.has(row.id) && !focusedGroupId
+        "
+        :data-layer="row.kind === 'group' ? row.name : layerById.get(row.id)?.name"
+        :data-layer-id="row.kind === 'layer' ? row.id : undefined"
+        :data-group-id="row.kind === 'group' ? row.id : undefined"
+        :data-row-id="row.id"
+        :tabindex="
+          (
+            row.kind === 'group'
+              ? focusedGroupId === row.id
+              : row.id === active?.id && !focusedGroupId
+          )
+            ? 0
+            : -1
+        "
+        @pointerdown="
+          row.kind === 'group'
+            ? onGroupPointerDown($event, row.id)
+            : layerById.get(row.id) && onRowPointerDown($event, layerById.get(row.id)!)
+        "
         @lostpointercapture.self="onLostCapture"
-        @contextmenu="openContextMenu($event, l)"
+        @contextmenu="
+          row.kind === 'group'
+            ? openGroupContextMenu($event, row.id)
+            : layerById.get(row.id) && openContextMenu($event, layerById.get(row.id)!)
+        "
       >
+        <button
+          v-if="row.kind === 'group'"
+          type="button"
+          class="twist"
+          :title="S.layers.toggleGroup"
+          :aria-label="S.layers.toggleGroup"
+          :aria-expanded="!row.collapsed"
+          @pointerdown.stop
+          @click="workspace.toggleGroupCollapsed(row.id)"
+        >
+          <Icon :name="row.collapsed ? 'chevronRight' : 'chevronDown'" :size="10" />
+        </button>
         <button
           type="button"
           class="eye"
-          :title="S.layers.toggleVisibility"
-          :aria-label="S.layers.toggleVisibility"
-          :aria-pressed="l.visible"
+          :title="row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility"
+          :aria-label="
+            row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility
+          "
+          :aria-pressed="row.kind === 'group' ? row.visible : !!layerById.get(row.id)?.visible"
           @pointerdown.stop
-          @click="workspace.toggleVisibility(l.id)"
+          @click="
+            row.kind === 'group'
+              ? workspace.toggleGroupVisibility(row.id)
+              : workspace.toggleVisibility(row.id)
+          "
         >
-          <Icon v-if="l.visible" name="eye" :size="16" />
+          <Icon
+            v-if="row.kind === 'group' ? row.visible : layerById.get(row.id)?.visible"
+            name="eye"
+            :size="16"
+          />
         </button>
         <button
+          v-if="row.kind === 'layer'"
           type="button"
           class="lock"
-          :class="{ on: l.locked }"
-          :title="l.locked ? S.layers.unlockLayer : S.layers.lockLayer"
+          :class="{ on: layerById.get(row.id)?.locked }"
+          :title="layerById.get(row.id)?.locked ? S.layers.unlockLayer : S.layers.lockLayer"
           :aria-label="S.layers.toggleLock"
-          :aria-pressed="l.locked"
+          :aria-pressed="!!layerById.get(row.id)?.locked"
           @pointerdown.stop
-          @click="workspace.toggleLayerLock(l.id)"
+          @click="workspace.toggleLayerLock(row.id)"
         >
-          <Icon :name="l.locked ? 'lock' : 'lockOpen'" :size="14" />
+          <Icon :name="layerById.get(row.id)?.locked ? 'lock' : 'lockOpen'" :size="14" />
         </button>
-        <span class="thumb-cell">
-          <LayerThumb v-if="tab" :document-id="tab.id" :layer="l" />
+        <span v-else class="lock spacer" />
+        <span class="thumb-cell" :class="{ nested: row.kind === 'layer' && row.groupId }">
+          <Icon v-if="row.kind === 'group'" name="folder" :size="16" />
+          <LayerThumb
+            v-else-if="tab && layerById.get(row.id)"
+            :document-id="tab.id"
+            :layer="layerById.get(row.id)!"
+          />
         </span>
         <input
-          v-if="editingId === l.id"
+          v-if="editingId === row.id"
           ref="editInput"
           v-model="editText"
           class="ps-input rename"
@@ -511,11 +685,32 @@ onBeforeUnmount(() => {
           @keydown="onRenameKeydown"
           @blur="commitRename"
         />
-        <span v-else class="name" :title="l.name" @dblclick="startRename(l)">{{ l.name }}</span>
+        <span
+          v-else
+          class="name"
+          :title="row.kind === 'group' ? row.name : layerById.get(row.id)?.name"
+          @dblclick="
+            row.kind === 'group'
+              ? startRenameGroup(row.id, row.name)
+              : layerById.get(row.id) && startRename(layerById.get(row.id)!)
+          "
+        >
+          {{ row.kind === 'group' ? row.name : layerById.get(row.id)?.name }}
+        </span>
       </li>
     </ul>
 
     <div class="panel-footer">
+      <button
+        type="button"
+        class="ps-icon-btn"
+        :title="S.layers.newGroup"
+        :aria-label="S.layers.newGroup"
+        :disabled="!tab || !canGroupCurrent(workspace)"
+        @click="workspace.groupSelectedLayers()"
+      >
+        <Icon name="folder" :size="18" />
+      </button>
       <button
         ref="newButton"
         type="button"
@@ -667,6 +862,29 @@ onBeforeUnmount(() => {
 
 .layer-row.drop-after::after {
   bottom: -1px;
+}
+
+.layer-row.nested {
+  padding-left: 10px;
+}
+
+.twist {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  padding: 0;
+  color: var(--ps-text);
+  border: none;
+  background: transparent;
+}
+
+.lock.spacer {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .eye,

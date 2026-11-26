@@ -38,7 +38,7 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
       file: [false, false, true, false],
       edit: [false, false, true, false, false, false, true],
       image: [false, false, true, false, false, false],
-      layer: [false, false, false, true, false, false, true],
+      layer: [false, false, false, false, false, true, false, false, true],
       select: [false, false, false, true, false],
       effects: [false, false],
     });

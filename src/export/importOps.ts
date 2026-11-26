@@ -1,5 +1,6 @@
 import { Document } from '../document/Document';
 import { Layer } from '../document/Layer';
+import { LayerGroup } from '../document/LayerGroup';
 import { createSurface, writePixels } from '../document/surface';
 import { validateDocumentSize } from '../lib/limits';
 import type { DocumentId } from '../lib/id';
@@ -76,8 +77,18 @@ export async function importOpsBytes(
     width: manifest.width,
     height: manifest.height,
     layers,
+    groups: (manifest.groups ?? []).map(
+      (group) =>
+        new LayerGroup({
+          id: group.id,
+          name: group.name,
+          visible: group.visible,
+          memberIds: group.memberIds,
+        }),
+    ),
     activeLayerId: manifest.activeLayerId,
     nextLayerNumber: manifest.nextLayerNumber,
+    nextGroupNumber: manifest.nextGroupNumber,
   });
 }
 

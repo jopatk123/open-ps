@@ -46,6 +46,10 @@ export interface AppContext {
   layerBelowVisible: boolean;
   layerBelowLocked: boolean;
   hasLockedLayer: boolean;
+  groupFocused: boolean;
+  canGroupLayers: boolean;
+  canUngroupLayers: boolean;
+  canMergeDown: boolean;
   openDialog(id: DialogId): void;
   openExport(format?: 'png' | 'jpeg' | 'webp' | 'pdf' | 'ops'): void;
   startContentAwareFill(): void;
@@ -70,6 +74,8 @@ export interface AppContext {
   mergeVisible(): void;
   stampVisible(): void;
   rasterizeLayer(): void;
+  groupLayers(): void;
+  ungroupLayers(): void;
   openFilter(
     id: Extract<DialogId, 'gaussianBlur' | 'sharpen' | 'brightnessContrast' | 'hueSaturation'>,
   ): void;

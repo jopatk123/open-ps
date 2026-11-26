@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia';
 import type { PdfImportChoice, PdfInspect } from '../../export/pdfTypes';
 import type { ExportFormat } from '../../export/formats';
-import type { LayerId } from '../../lib/id';
+import type { GroupId, LayerId } from '../../lib/id';
 import type { DialogId, MenuId } from '../commands/types';
 
 export interface LayerMenuState {
   source: 'panel' | 'context';
   layerId: LayerId | null;
+  groupId?: GroupId | null;
   x: number;
   y: number;
 }

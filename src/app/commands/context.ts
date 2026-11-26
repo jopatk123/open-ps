@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { canGroupCurrent, targetUngroupId } from '../groupActions';
 import { useUiStore } from '../stores/ui';
 import { useContentAwareFillStore } from '../stores/contentAwareFill';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -25,7 +26,11 @@ export function useAppContext() {
       undoLabel: tab?.undoLabel,
       redoLabel: tab?.redoLabel,
       layerCount: tab?.layers.length ?? 0,
-      hasVisibleLayer: tab?.layers.some((layer) => layer.visible) ?? false,
+      hasVisibleLayer:
+        tab?.layers.some((layer) => {
+          const group = tab.groups.find((item) => item.memberIds.includes(layer.id));
+          return layer.visible && (!group || group.visible);
+        }) ?? false,
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,
@@ -33,6 +38,10 @@ export function useAppContext() {
       layerBelowVisible: !!below?.visible,
       layerBelowLocked: !!below?.locked,
       hasLockedLayer: tab?.layers.some((layer) => layer.locked) ?? false,
+      groupFocused: !!tab?.focusedGroupId,
+      canGroupLayers: canGroupCurrent(workspace),
+      canUngroupLayers: !!targetUngroupId(workspace),
+      canMergeDown: !!tab?.canMergeDown,
       openDialog: (id) => ui.openDialog(id),
       openExport: (format) => {
         ui.preferredExportFormat = format ?? null;
@@ -60,6 +69,8 @@ export function useAppContext() {
       mergeVisible: () => workspace.mergeVisible(),
       stampVisible: () => workspace.stampVisible(),
       rasterizeLayer: () => workspace.rasterizeActiveLayer(),
+      groupLayers: () => workspace.groupSelectedLayers(),
+      ungroupLayers: () => workspace.ungroupCurrent(),
       openFilter: (id) => workspace.openFilter(id),
       applyColorAdjust: (kind) => workspace.applyColorAdjust(kind),
       startFreeTransform: () => workspace.beginFreeTransform(),

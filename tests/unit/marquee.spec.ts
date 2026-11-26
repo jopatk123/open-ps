@@ -79,6 +79,7 @@ function ctxOf(d: Document, space = false): ToolContext {
     ensureRasterized() {
       return true;
     },
+    selectLayer() {},
   };
 }
 

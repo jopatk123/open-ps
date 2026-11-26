@@ -17,7 +17,7 @@ export class EncodeError extends Error {
 export function flattenDocument(doc: Document, format: ExportFormat): Surface {
   const bounds = { x: 0, y: 0, width: doc.width, height: doc.height };
   const rgba = createSurface(doc.width, doc.height);
-  compositeLayers(doc.layers, rgba, bounds);
+  compositeLayers(doc.layers, rgba, bounds, { groups: doc.groups });
   if (!flattenOnWhite(format)) return rgba;
   const jpeg = createSurface(doc.width, doc.height);
   fillSurface(jpeg, RGBA_WHITE);

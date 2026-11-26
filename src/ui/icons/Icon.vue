@@ -144,6 +144,14 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
     <template v-else-if="name === 'chevronDown'">
       <path d="M6 8h8l-4 4.5z" fill="currentColor" stroke="none" />
     </template>
+    <template v-else-if="name === 'chevronRight'">
+      <path d="M8 6v8l4.5-4z" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'folder'">
+      <path d="M3.5 5.5h5l1.5 1.5h6.5v8.5h-13z" fill="currentColor" fill-opacity="0.15" />
+      <path d="M3.5 7h13v8.5h-13z" />
+      <path d="M3.5 5.5h5l1.5 1.5H3.5z" />
+    </template>
 
     <!-- 选区模式 -->
     <template v-else-if="name === 'selNew'">

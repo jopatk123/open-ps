@@ -2,6 +2,7 @@ import type { RGBA } from '../../lib/color';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
 import type { Layer } from '../Layer';
+import { groupHidesLayer, type GroupRef } from './layerGroups';
 import type { Selection } from '../Selection';
 import {
   clearRect,
@@ -84,7 +85,7 @@ export function compositeLayers(
   layers: readonly Layer[],
   dest: Surface,
   dirty: Rect,
-  opts: { originX?: number; originY?: number; live?: LivePaint } = {},
+  opts: { originX?: number; originY?: number; live?: LivePaint; groups?: readonly GroupRef[] } = {},
 ): void {
   const originX = opts.originX ?? 0;
   const originY = opts.originY ?? 0;
@@ -97,8 +98,9 @@ export function compositeLayers(
     width: clip.width,
     height: clip.height,
   });
+  const groups = opts.groups ?? [];
   for (const layer of layers) {
-    if (!layer.visible || layer.opacity <= 0) continue;
+    if (!layer.visible || layer.opacity <= 0 || groupHidesLayer(groups, layer.id)) continue;
     drawLayer(dest, layer, clip, destBounds, liveForLayer(layer.id, opts.live));
   }
 }

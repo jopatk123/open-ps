@@ -11,7 +11,7 @@ import type { ImageSizeOpts } from '../../document/ops/imageSize';
 import type { ExportFormat } from '../../export/formats';
 import { hexToRgba } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
-import type { DocumentId, LayerId } from '../../lib/id';
+import type { DocumentId, GroupId, LayerId } from '../../lib/id';
 import type { TextEditorSession, TextToolOptions } from '../../tools/Tool';
 import { ToolManager } from '../../tools/ToolManager';
 import {
@@ -90,6 +90,14 @@ import {
   toggleVisibility as runToggleVisibility,
   type LayerSelectMode,
 } from '../layerActions';
+import {
+  groupSelectedLayers as runGroupSelectedLayers,
+  renameGroup as runRenameGroup,
+  selectGroup as runSelectGroup,
+  toggleCollapsed as runToggleCollapsed,
+  toggleGroupVisibility as runToggleGroupVisibility,
+  ungroupCurrent as runUngroupCurrent,
+} from '../groupActions';
 import {
   copyActiveLayer as runCopy,
   cutActiveLayer as runCut,
@@ -241,6 +249,24 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     selectLayer(layerId: LayerId, mode: LayerSelectMode = 'exclusive') {
       runSelectLayer(this, layerId, mode);
+    },
+    selectGroup(groupId: GroupId) {
+      runSelectGroup(this, groupId);
+    },
+    toggleGroupCollapsed(groupId: GroupId) {
+      runToggleCollapsed(this, groupId);
+    },
+    toggleGroupVisibility(groupId: GroupId) {
+      runToggleGroupVisibility(this, groupId);
+    },
+    renameGroup(groupId: GroupId, name: string) {
+      runRenameGroup(this, groupId, name);
+    },
+    groupSelectedLayers() {
+      runGroupSelectedLayers(this);
+    },
+    ungroupCurrent() {
+      runUngroupCurrent(this);
     },
     toggleVisibility(layerId: LayerId) {
       runToggleVisibility(this, layerId);

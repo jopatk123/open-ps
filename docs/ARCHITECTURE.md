@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 实现基线为 Wave 3（Step 31），图层工作流见 §16。[Wave 4 设计](#17-wave-4-图层组与蒙版计划)见 §17。
+> 实现基线为 Wave 4 Step 32（图层组已落地），图层工作流见 §16–§17。Step 33 蒙版仍为待实现设计。
 > 产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
@@ -35,6 +35,7 @@ open-ps/
 │  │  ├─ workspaceHost.ts     # store 与协调模块共用的宿主形状
 │  │  ├─ documentLifecycle.ts # 新建/打开/关闭/导出/画布与图像大小
 │  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、锁定、合并、栅格化
+│  │  ├─ groupActions.ts      # 编组、解散、组显隐与折叠
 │  │  ├─ layerThumbs.ts       # 图层缩略图版本缓存与绘制
 │  │  ├─ layerMenu.ts         # 面板/右键菜单项与可用性
 │  │  ├─ layerOrder.ts        # 面板拖排预览用的图层顺序计算（转发 document/ops）
@@ -51,13 +52,15 @@ open-ps/
 │  │  ├─ Document.ts
 │  │  ├─ layerSelection.ts    # 每文档多选集合与范围锚点（会话状态，不入工程）
 │  │  ├─ Layer.ts
+│  │  ├─ LayerGroup.ts
+│  │  ├─ groupSession.ts
 │  │  ├─ Selection.ts
 │  │  ├─ surface.ts           # 像素表面工厂：OffscreenCanvas / HTMLCanvasElement 兜底
 │  │  ├─ history/
 │  │  │  ├─ History.ts
 │  │  │  ├─ Command.ts
 │  │  │  └─ commands/         # PixelPatch、AddLayer、RemoveLayer、Reorder、SetSelection …
-│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、layerLock、blendModes、compositeLayers …
+│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、layerLock、layerGroups、blendModes、compositeLayers …
 │  ├─ canvas/                 # 视口与渲染（不依赖 Vue）
 │  │  ├─ Viewport.ts          # 缩放/平移数学、屏幕↔文档坐标
 │  │  ├─ Compositor.ts        # 图层合成 + 合成缓存 + 脏矩形
@@ -571,7 +574,7 @@ type FilterResponse =
 
 本节为待实现设计。产品行为见 [图层组与蒙版计划](./PRODUCT.md#wave-4-图层组与蒙版计划)，开发顺序和像素验收见 [ROADMAP](./ROADMAP.md#wave-4-图层组与蒙版p2方案已制定)。
 
-### 17.1 图层组（Step 32）
+### 17.1 图层组（Step 32，已落地）
 
 - 保留 `Document.layers` 的从下到上像素栈，新增文档级组记录（稳定 ID、名称、可见性、成员 ID）。成员在像素栈中连续，每层最多属于一组。面板将同组成员投影为带折叠状态的行树，折叠、组行焦点和多选属于文档会话状态。已有 `activeLayerId` 保持指向有效的像素层，选中组时，命令和画布工具入口共用可用性规则拦住单层编辑。
 - 在文档操作层集中校验重排和成员变动。组仅接受连续的顶层图层，含锁定成员时禁用创建或解散。组内重排、顶层移动和置顶/置底使用各自的容器边界。新建默认在当前像素层所在容器插入，选中组行时在组上方新建顶层。删除最后一个成员时同时移除空组，仍至少保留一个像素层。组行执行单组操作，范围多选在当前展开的像素层行上工作，批量命令按实际作用范围检查组边界和锁定。

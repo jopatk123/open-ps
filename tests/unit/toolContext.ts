@@ -63,6 +63,9 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
     ensureRasterized() {
       return true;
     },
+    selectLayer(layerId) {
+      d.selectLayer(layerId);
+    },
     ...extra,
   };
 }

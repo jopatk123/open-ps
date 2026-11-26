@@ -654,3 +654,38 @@ test('移动吸附同步预览坐标并显示参考线，关掉后按实际位�
   await expect(x).toHaveValue('3');
   await expect(y).toHaveValue('3');
 });
+
+test('图层组创建后折叠不改画面，隐藏再显示保留成员显隐，并可一步撤销', async ({
+  page,
+  releaseUrl,
+}) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await setZoom(page, 100);
+  const canvas = page.getByRole('region', { name: '画布' });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  await canvas.click();
+  await page.keyboard.press('Alt+Backspace');
+  const list = panel.getByRole('listbox', { name: '图层' });
+  const options = list.getByRole('option');
+  await expect(options).toHaveText(['图层 2', '图层 1', '背景']);
+  await options.nth(0).click();
+  await options.nth(1).click({ modifiers: ['Shift'] });
+  await page.keyboard.press('ControlOrMeta+KeyG');
+  await expect(options.first()).toHaveText('组 1');
+  const before = await sampleCenterRgb(page);
+  await list.getByRole('button', { name: '折叠/展开组' }).click();
+  await expect(options).toHaveText(['组 1', '背景']);
+  await expect.poll(() => sampleCenterRgb(page)).toEqual(before);
+  await list.getByRole('button', { name: '指示组可见性' }).click();
+  await expect.poll(() => sampleCenterRgb(page)).not.toEqual(before);
+  await list.getByRole('button', { name: '指示组可见性' }).click();
+  await expect.poll(() => sampleCenterRgb(page)).toEqual(before);
+  await page.keyboard.press('Shift+ControlOrMeta+KeyG');
+  await expect(options).toHaveText(['图层 2', '图层 1', '背景']);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(options.first()).toHaveText('组 1');
+});

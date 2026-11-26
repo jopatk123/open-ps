@@ -2,6 +2,7 @@ import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Viewport } from '../canvas/Viewport';
 import type { Command } from '../document/history/Command';
 import type { Document } from '../document/Document';
+import type { LayerId } from '../lib/id';
 import type { TextSource } from '../document/Layer';
 import type { Selection } from '../document/Selection';
 import type { RGBA } from '../lib/color';
@@ -122,6 +123,7 @@ export interface ToolContext {
   textLayerName(content: string): string;
   /** 非文字图层立即返回 true；否则弹出栅格化确认，确定后执行 then 并返回 false。 */
   ensureRasterized(then: () => void): boolean;
+  selectLayer(layerId: LayerId): void;
 }
 
 export interface TextEditorSession {

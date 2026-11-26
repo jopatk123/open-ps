@@ -5,6 +5,7 @@ import type { Command } from './history/Command';
 import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
 import type { Layer } from './Layer';
+import { snapshotGroups, type LayerGroup } from './LayerGroup';
 import type { Selection } from './Selection';
 
 export interface ViewState {
@@ -29,12 +30,15 @@ export class Document {
   width: number;
   height: number;
   readonly layers: Layer[] = [];
+  groups: LayerGroup[] = [];
   activeLayerId: LayerId = '';
   selection: Selection | null = null;
   readonly history: History;
   readonly view: ViewState;
   /** 图层命名用的下一个序号（"图层 N"）。 */
   nextLayerNumber: number;
+  /** 图层组命名用的下一个序号（"组 N"）。 */
+  nextGroupNumber: number;
   readonly events = new Emitter<DocumentEvents>();
 
   constructor(init: {
@@ -43,8 +47,10 @@ export class Document {
     width: number;
     height: number;
     layers: Layer[];
+    groups?: LayerGroup[];
     activeLayerId?: LayerId;
     nextLayerNumber?: number;
+    nextGroupNumber?: number;
     zoom?: number;
     budgetBytes?: number;
   }) {
@@ -53,9 +59,11 @@ export class Document {
     this.width = init.width;
     this.height = init.height;
     this.layers.push(...init.layers);
+    this.groups.push(...(init.groups ?? []));
     const first = this.layers.at(-1);
     this.activeLayerId = init.activeLayerId ?? first?.id ?? '';
     this.nextLayerNumber = init.nextLayerNumber ?? this.layers.length + 1;
+    this.nextGroupNumber = init.nextGroupNumber ?? this.groups.length + 1;
     this.view = { zoom: init.zoom ?? 1, panX: 0, panY: 0, fitted: false };
     this.history = new History({ budgetBytes: init.budgetBytes });
   }
@@ -85,6 +93,14 @@ export class Document {
 
   layerIndex(id: LayerId): number {
     return this.layers.findIndex((l) => l.id === id);
+  }
+
+  groupById(id: string): LayerGroup | undefined {
+    return this.groups.find((group) => group.id === id);
+  }
+
+  setGroups(groups: readonly LayerGroup[]): void {
+    this.groups.splice(0, this.groups.length, ...snapshotGroups(groups));
   }
 
   execute(cmd: Command): void {

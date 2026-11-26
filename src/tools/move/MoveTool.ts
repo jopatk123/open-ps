@@ -5,7 +5,9 @@ import {
   snapshotLayerProps,
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { SetSelectionCommand } from '../../document/history/commands/SetSelectionCommand';
+import { expandGroup, focusedGroupId } from '../../document/groupSession';
 import { selectedLayerIds } from '../../document/layerSelection';
+import { groupOfLayer, isEffectivelyVisible } from '../../document/ops/layerGroups';
 import { layerLocked } from '../../document/ops/layerLock';
 import type { Layer } from '../../document/Layer';
 import {
@@ -58,7 +60,9 @@ export class MoveTool implements Tool {
     if (ctx.options.move.autoSelect && !ctx.doc.selection) {
       const hit = hitTestLayer(ctx.doc, e.doc);
       if (!hit) return;
-      ctx.doc.selectLayer(hit.id);
+      const group = groupOfLayer(ctx.doc.groups, hit.id);
+      if (group) expandGroup(ctx.doc, group.id);
+      ctx.selectLayer(hit.id);
     }
     const drag = beginDrag(e.doc, ctx);
     if (drag?.floating && !ctx.ensureRasterized(() => {})) return;
@@ -120,7 +124,9 @@ function movingLayers(ctx: ToolContext): Layer[] {
   const active = ctx.doc.activeLayer;
   if (!active) return [];
   if (ctx.doc.selection) return [active];
-  const ids = selectedLayerIds(ctx.doc);
+  const focused = focusedGroupId(ctx.doc);
+  const group = focused ? ctx.doc.groupById(focused) : undefined;
+  const ids = group ? group.memberIds : selectedLayerIds(ctx.doc);
   const layers = ids.map((id) => ctx.doc.layerById(id)).filter((layer): layer is Layer => !!layer);
   return layers.some((layer) => layer.id === active.id) ? layers : [active];
 }
@@ -166,7 +172,10 @@ function snappedOffset(drag: Drag, point: Point, ctx: ToolContext): SnapResult {
     const { floating } = drag;
     drag.contentRect = floating
       ? spriteContentBounds(floating.rect, floating.pixels)
-      : layersContentBounds(drag.layers, ctx.doc.history.contentRevision);
+      : layersContentBounds(
+          drag.layers.filter((layer) => isEffectivelyVisible(layer, ctx.doc.groups)),
+          ctx.doc.history.contentRevision,
+        );
   }
   return snapOffsetToCanvas(
     drag.contentRect,

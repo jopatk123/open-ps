@@ -1,5 +1,6 @@
 export type DocumentId = string;
 export type LayerId = string;
+export type GroupId = string;
 
 let seq = 0;
 

@@ -4,6 +4,7 @@ import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
 import { writePixels } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
+import { LayerGroup } from '../../src/document/LayerGroup';
 import { hitTestLayer } from '../../src/tools/move/hitTestLayer';
 
 function pixel(r: number, g: number, b: number, a: number) {
@@ -40,6 +41,22 @@ describe('移动工具命中测试', () => {
     writePixels(overlay.surface, pixel(255, 0, 0, 0), 1, 1);
     expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
     expect(hitTestLayer(d, { x: -1, y: 0 })).toBeNull();
+  });
+
+  it('隐藏组内的成员可点穿', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+      fill: RGBA_WHITE,
+    });
+    const overlay = new Layer({ name: '上', width: 8, height: 8 });
+    writePixels(overlay.surface, pixel(255, 0, 0, 255), 1, 1);
+    d.insertLayer(overlay, 1);
+    d.setGroups([new LayerGroup({ name: '组', visible: false, memberIds: [overlay.id] })]);
+    expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
   });
 
   it('只命中画布内的像素，即使图层延伸到了画布外', () => {

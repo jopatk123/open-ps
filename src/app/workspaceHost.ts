@@ -2,7 +2,7 @@
  * Workspace store 与外提协调模块共用的宿主形状，避免循环依赖。
  */
 import type { Document } from '../document/Document';
-import type { DocumentId, LayerId } from '../lib/id';
+import type { DocumentId, GroupId, LayerId } from '../lib/id';
 import type { Point } from '../lib/geometry';
 import type { RGBA } from '../lib/color';
 import type { TextEditorSession, ToolContext } from '../tools/Tool';
@@ -69,5 +69,7 @@ export interface WorkspaceHost {
   confirmRasterization(then: () => void, rasterize: boolean): boolean;
   ensureRasterized(then: () => void): boolean;
   rasterizeActiveLayer(): void;
+  selectLayer(layerId: LayerId, mode?: 'exclusive' | 'toggle' | 'range'): void;
+  selectGroup(groupId: GroupId): void;
   panBy(dx: number, dy: number): void;
 }

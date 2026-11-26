@@ -1,17 +1,14 @@
 import { markRaw } from 'vue';
 import { Document } from '../document/Document';
-import { CompositeCommand } from '../document/history/Command';
+import { CompositeCommand, type Command } from '../document/history/Command';
 import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../document/history/commands/RemoveLayerCommand';
 import { ReorderLayerCommand } from '../document/history/commands/ReorderLayerCommand';
 import {
-  ReorderLayersCommand,
-  shouldReorderLayers,
-} from '../document/history/commands/ReorderLayersCommand';
-import {
   SetLayerPropsCommand,
   snapshotLayerProps,
 } from '../document/history/commands/SetLayerPropsCommand';
+import { collapsedGroupIds, focusedGroupId, setGroupFocus } from '../document/groupSession';
 import {
   actingLayerIds,
   layerSelectAnchor,
@@ -19,18 +16,19 @@ import {
   setLayerSelection,
 } from '../document/layerSelection';
 import { Layer } from '../document/Layer';
+import { SetGroupsCommand } from '../document/history/commands/SetGroupsCommand';
 import {
-  insertSelectedAtDisplayIndex,
-  moveSelectedToEdge,
-  nearestLayerId,
-  rangeLayerIds,
-} from '../document/ops/layerOrder';
-import {
-  canDeleteLayerIds,
-  canEditLayerPixels,
-  canReorderLayerIds,
-  layerLocked,
-} from '../document/ops/layerLock';
+  groupOfLayer,
+  moveSelectionToEdge,
+  panelRows,
+  pruneGroups,
+  rangeVisibleLayerIds,
+  reorderByPanelDrop,
+  withMembersAdded,
+} from '../document/ops/layerGroups';
+import { nearestLayerId } from '../document/ops/layerOrder';
+import { reorderDocumentLayers } from './groupActions';
+import { canDeleteLayerIds, canEditLayerPixels, layerLocked } from '../document/ops/layerLock';
 import {
   canMergeDown,
   canMergeVisible,
@@ -61,6 +59,12 @@ export function selectLayer(
   const doc = store.activeDocument();
   if (!doc || !doc.layerById(layerId)) return;
   store.commitLayerOpacity();
+  setGroupFocus(doc, null);
+  const rows = panelRows(
+    doc.layers.map((layer) => layer.id),
+    doc.groups,
+    collapsedGroupIds(doc),
+  );
   const stack = doc.layers.map((layer) => layer.id);
   if (mode === 'toggle') {
     const selected = [...selectedLayerIds(doc)];
@@ -88,7 +92,7 @@ export function selectLayer(
   }
   if (mode === 'range') {
     const anchor = layerSelectAnchor(doc);
-    setLayerSelection(doc, rangeLayerIds(stack, anchor, layerId), anchor);
+    setLayerSelection(doc, rangeVisibleLayerIds(rows, stack, anchor, layerId), anchor);
     doc.selectLayer(layerId);
     store.replaceSummary(doc.id);
     return;
@@ -225,7 +229,12 @@ export function commitLayerOpacity(store: WorkspaceHost): void {
 }
 
 function canEditLayerOrigin(doc: Document): boolean {
-  return !doc.selection && selectedLayerIds(doc).length <= 1 && canEditLayerPixels(doc.activeLayer);
+  return (
+    !doc.selection &&
+    !focusedGroupId(doc) &&
+    selectedLayerIds(doc).length <= 1 &&
+    canEditLayerPixels(doc.activeLayer)
+  );
 }
 
 export function previewLayerOrigin(store: WorkspaceHost, axis: 'x' | 'y', value: number): void {
@@ -277,61 +286,91 @@ export function moveLayer(store: WorkspaceHost, from: number, to: number): void 
   doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
 }
 
-function reorderLayers(
-  store: WorkspaceHost,
-  acting: readonly LayerId[],
-  order: readonly LayerId[],
-): void {
-  store.commitLayerOpacity();
-  const doc = store.activeDocument();
-  if (!doc || !canReorderLayerIds(doc.layers, acting)) return;
-  const before = doc.layers.map((layer) => layer.id);
-  if (!shouldReorderLayers(before, order)) return;
-  doc.execute(new ReorderLayersCommand({ before, after: order, label: S.history.reorderLayer }));
-}
-
 export function dropSelectedLayers(store: WorkspaceHost, displayInsertAt: number): void {
   const doc = store.activeDocument();
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
-  const acting = selectedLayerIds(doc);
-  reorderLayers(store, acting, insertSelectedAtDisplayIndex(stack, acting, displayInsertAt));
+  const focused = focusedGroupId(doc);
+  const order = focused
+    ? reorderByPanelDrop({
+        stackIds: stack,
+        groups: doc.groups,
+        collapsed: collapsedGroupIds(doc),
+        moving: { type: 'group', id: focused },
+        displayInsertAt,
+      })
+    : reorderByPanelDrop({
+        stackIds: stack,
+        groups: doc.groups,
+        collapsed: collapsedGroupIds(doc),
+        moving: { type: 'layers', ids: selectedLayerIds(doc) },
+        displayInsertAt,
+      });
+  if (!order) return;
+  const acting = focused ? (doc.groupById(focused)?.memberIds ?? []) : selectedLayerIds(doc);
+  reorderDocumentLayers(store, acting, order);
 }
 
 export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void {
-  const doc = store.activeDocument();
-  if (!doc) return;
-  const stack = doc.layers.map((layer) => layer.id);
-  const acting = actingLayerIds(doc, layerId);
-  reorderLayers(store, acting, moveSelectedToEdge(stack, acting, 'front'));
+  moveActingToEdge(store, layerId, 'front');
 }
 
 export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
+  moveActingToEdge(store, layerId, 'back');
+}
+
+function moveActingToEdge(store: WorkspaceHost, layerId: LayerId, edge: 'front' | 'back'): void {
   const doc = store.activeDocument();
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
-  const acting = actingLayerIds(doc, layerId);
-  reorderLayers(store, acting, moveSelectedToEdge(stack, acting, 'back'));
+  const focused = focusedGroupId(doc);
+  const moving = focused
+    ? ({ type: 'group', id: focused } as const)
+    : ({ type: 'layers', ids: actingLayerIds(doc, layerId) } as const);
+  const order = moveSelectionToEdge(stack, doc.groups, moving, edge);
+  if (!order) return;
+  const acting = moving.type === 'group' ? (doc.groupById(moving.id)?.memberIds ?? []) : moving.ids;
+  reorderDocumentLayers(store, acting, order);
 }
 
 export function createLayer(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc) return;
-  const at = doc.layerIndex(doc.activeLayerId);
+  const focused = focusedGroupId(doc);
+  const focusedGroup = focused ? doc.groupById(focused) : undefined;
+  const at = focusedGroup
+    ? Math.max(...focusedGroup.memberIds.map((id) => doc.layerIndex(id)))
+    : doc.layerIndex(doc.activeLayerId);
   const layer = new Layer({
     name: S.layers.layerName(doc.nextLayerNumber),
     width: doc.width,
     height: doc.height,
   });
+  const add = new AddLayerCommand({
+    layer,
+    index: at + 1,
+    prevActiveId: doc.activeLayerId,
+    numberDelta: 1,
+    label: S.history.newLayer,
+  });
+  const container = focusedGroup ? undefined : groupOfLayer(doc.groups, doc.activeLayerId);
+  if (!container) {
+    doc.execute(add);
+    if (focused) setGroupFocus(doc, null);
+    return;
+  }
+  const afterStack = [...doc.layers.map((item) => item.id)];
+  afterStack.splice(at + 1, 0, layer.id);
   doc.execute(
-    new AddLayerCommand({
-      layer,
-      index: at + 1,
-      prevActiveId: doc.activeLayerId,
-      numberDelta: 1,
-      label: S.history.newLayer,
-    }),
+    new CompositeCommand(S.history.newLayer, [
+      add,
+      new SetGroupsCommand({
+        before: doc.groups,
+        after: withMembersAdded(doc.groups, container.id, layer.id, doc.activeLayerId, afterStack),
+        label: S.history.newLayer,
+      }),
+    ]),
   );
 }
 
@@ -342,14 +381,29 @@ export function duplicateLayer(store: WorkspaceHost, layerId: LayerId): void {
   if (!doc || !src) return;
   const at = doc.layerIndex(layerId);
   const copy = src.clone(src.name + S.layers.copySuffix);
+  const add = new AddLayerCommand({
+    layer: copy,
+    index: at + 1,
+    prevActiveId: doc.activeLayerId,
+    numberDelta: 0,
+    label: S.history.duplicateLayer,
+  });
+  const container = groupOfLayer(doc.groups, layerId);
+  if (!container) {
+    doc.execute(add);
+    return;
+  }
+  const afterStack = [...doc.layers.map((item) => item.id)];
+  afterStack.splice(at + 1, 0, copy.id);
   doc.execute(
-    new AddLayerCommand({
-      layer: copy,
-      index: at + 1,
-      prevActiveId: doc.activeLayerId,
-      numberDelta: 0,
-      label: S.history.duplicateLayer,
-    }),
+    new CompositeCommand(S.history.duplicateLayer, [
+      add,
+      new SetGroupsCommand({
+        before: doc.groups,
+        after: withMembersAdded(doc.groups, container.id, copy.id, layerId, afterStack),
+        label: S.history.duplicateLayer,
+      }),
+    ]),
   );
 }
 
@@ -357,7 +411,9 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc || doc.layers.length <= 1) return;
-  const acting = actingLayerIds(doc, layerId).filter((id) => doc.layerById(id));
+  const focused = focusedGroupId(doc);
+  const groupMembers = focused ? doc.groupById(focused)?.memberIds : undefined;
+  const acting = (groupMembers ?? actingLayerIds(doc, layerId)).filter((id) => doc.layerById(id));
   if (!canDeleteLayerIds(doc.layers, acting)) return;
   const deleteSet = new Set(acting);
   if (deleteSet.size >= doc.layers.length) deleteSet.delete(doc.layers[0]!.id);
@@ -372,7 +428,7 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
       doc.layers.find((layer) => !deleteSet.has(layer.id))?.id ??
       nextActive;
   }
-  const parts = [...deleteSet]
+  const parts: Command[] = [...deleteSet]
     .sort((a, b) => doc.layerIndex(b) - doc.layerIndex(a))
     .map(
       (id) =>
@@ -383,6 +439,17 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
         }),
     );
   if (parts.length === 0) return;
+  const remaining = doc.layers.filter((layer) => !deleteSet.has(layer.id)).map((layer) => layer.id);
+  const afterGroups = pruneGroups(doc.groups, remaining);
+  if (doc.groups.length > 0) {
+    parts.unshift(
+      new SetGroupsCommand({
+        before: doc.groups,
+        after: afterGroups,
+        label: S.history.deleteLayer,
+      }),
+    );
+  }
   doc.execute(parts.length === 1 ? parts[0]! : new CompositeCommand(S.history.deleteLayer, parts));
 }
 

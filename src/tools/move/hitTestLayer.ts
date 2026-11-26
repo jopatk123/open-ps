@@ -1,5 +1,6 @@
 import type { Document } from '../../document/Document';
 import type { Layer } from '../../document/Layer';
+import { isEffectivelyVisible } from '../../document/ops/layerGroups';
 import { readPixels } from '../../document/surface';
 import type { Point } from '../../lib/geometry';
 
@@ -8,7 +9,7 @@ export function hitTestLayer(doc: Document, point: Point): Layer | null {
   if (point.x < 0 || point.y < 0 || point.x >= doc.width || point.y >= doc.height) return null;
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const layer = doc.layers[i]!;
-    if (!layer.visible || layer.opacity <= 0) continue;
+    if (!isEffectivelyVisible(layer, doc.groups) || layer.opacity <= 0) continue;
     const x = Math.floor(point.x - layer.x);
     const y = Math.floor(point.y - layer.y);
     if (x < 0 || y < 0 || x >= layer.surface.width || y >= layer.surface.height) continue;

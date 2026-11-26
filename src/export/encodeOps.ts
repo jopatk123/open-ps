@@ -3,19 +3,36 @@ import { cloneTextSource } from '../document/Layer';
 import { readPixels } from '../document/surface';
 import { toArrayBuffer, utf8Encode } from './bytes';
 import { encodePng } from './png';
-import { OPS_KIND, OPS_SCHEMA_VERSION, type OpsManifest } from './opsManifest';
+import {
+  OPS_FEATURE_GROUPS,
+  OPS_KIND,
+  OPS_SCHEMA_VERSION,
+  OPS_SCHEMA_VERSION_GROUPS,
+  type OpsManifest,
+} from './opsManifest';
 import { packZipStore } from './zip';
 
 export async function encodeOps(doc: Document): Promise<Uint8Array> {
+  const hasGroups = doc.groups.length > 0;
   const manifest: OpsManifest = {
-    schemaVersion: OPS_SCHEMA_VERSION,
+    schemaVersion: hasGroups ? OPS_SCHEMA_VERSION_GROUPS : OPS_SCHEMA_VERSION,
     kind: OPS_KIND,
     name: doc.name,
     width: doc.width,
     height: doc.height,
     activeLayerId: doc.activeLayerId,
     nextLayerNumber: doc.nextLayerNumber,
+    nextGroupNumber: hasGroups ? doc.nextGroupNumber : undefined,
+    requiredFeatures: hasGroups ? [OPS_FEATURE_GROUPS] : undefined,
     layers: [],
+    groups: hasGroups
+      ? doc.groups.map((group) => ({
+          id: group.id,
+          name: group.name,
+          visible: group.visible,
+          memberIds: [...group.memberIds],
+        }))
+      : undefined,
   };
   // 在第一次异步压缩前读取完整快照，以便所有图层对应同一次编辑。
   const snapshots = doc.layers.map((layer) => {

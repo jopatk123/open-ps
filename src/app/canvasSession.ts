@@ -1,4 +1,5 @@
 import { parseZoomPercent } from '../canvas/Viewport';
+import { isGroupFocused } from '../document/groupSession';
 import type { Command } from '../document/history/Command';
 import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Selection } from '../document/Selection';
@@ -182,6 +183,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     },
     textLayerName: (content) => textLayerName(content),
     ensureRasterized: (then) => store.ensureRasterized(then),
+    selectLayer: (layerId) => store.selectLayer(layerId),
   };
 }
 
@@ -250,6 +252,10 @@ export function handleCanvasPointer(
   store.bumpOverlay();
   if (phase === 'down') {
     if (!ctx.spaceDown) useContentAwareFillStore().cancel();
+    if (isGroupFocused(ctx.doc) && !ctx.spaceDown && useShellStore().activeToolId !== 'move') {
+      store.refreshCursor();
+      return false;
+    }
     const captured = store.toolManager.pointerDown(pointerId, e, ctx);
     store.refreshCursor();
     return captured;

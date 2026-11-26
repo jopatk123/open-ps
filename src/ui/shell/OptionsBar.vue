@@ -37,7 +37,7 @@ function liveMoveOffset() {
 const originEditable = computed(() => {
   const tab = workspace.activeSummary;
   if (!tab || tab.hasSelection || tab.selectedLayerIds.length > 1) return false;
-  if (workspace.activeLayer?.locked) return false;
+  if (workspace.activeLayer?.locked || workspace.activeSummary?.focusedGroupId) return false;
   return !liveMoveOffset();
 });
 

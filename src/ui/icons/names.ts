@@ -12,6 +12,8 @@ export type IconName =
   | 'cancel'
   | 'panelMenu'
   | 'chevronDown'
+  | 'chevronRight'
+  | 'folder'
   | 'selNew'
   | 'selAdd'
   | 'selSubtract'

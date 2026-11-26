@@ -4,7 +4,7 @@ import type { AppCommand, AppContext, MenuPlacement, Shortcut } from './types';
 const hasDoc = (ctx: AppContext) => ctx.hasDocument;
 const hasSelection = (ctx: AppContext) => ctx.hasDocument && ctx.hasSelection;
 const canEditActive = (ctx: AppContext) =>
-  ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.activeLayerLocked;
+  ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.activeLayerLocked && !ctx.groupFocused;
 
 function cmd(
   id: CommandId,
@@ -79,7 +79,7 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'edit', order: 32 },
     [{ code: 'KeyC', ctrl: true }],
     (ctx) => ctx.copy(),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.groupFocused,
   ),
   cmd(
     'edit.cut',
@@ -166,14 +166,14 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'layer', order: 10 },
     [{ code: 'KeyJ', ctrl: true }],
     (ctx) => ctx.duplicateLayer(),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.groupFocused,
   ),
   cmd(
     'layer.duplicateTo',
     { menu: 'layer', order: 20 },
     [],
     (ctx) => ctx.openDialog('duplicateTo'),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.groupFocused,
   ),
   cmd(
     'layer.new',
@@ -183,17 +183,25 @@ export const COMMANDS: readonly AppCommand[] = [
     hasDoc,
   ),
   cmd(
+    'layer.group',
+    { menu: 'layer', order: 32 },
+    [{ code: 'KeyG', ctrl: true }],
+    (ctx) => ctx.groupLayers(),
+    (ctx) => ctx.canGroupLayers,
+  ),
+  cmd(
+    'layer.ungroup',
+    { menu: 'layer', order: 34 },
+    [{ code: 'KeyG', ctrl: true, shift: true }],
+    (ctx) => ctx.ungroupLayers(),
+    (ctx) => ctx.canUngroupLayers,
+  ),
+  cmd(
     'layer.mergeDown',
     { menu: 'layer', order: 40, separatorBefore: true },
     [{ code: 'KeyE', ctrl: true }],
     (ctx) => ctx.mergeDown(),
-    (ctx) =>
-      ctx.hasDocument &&
-      ctx.activeLayerIndex > 0 &&
-      ctx.activeLayerVisible &&
-      ctx.layerBelowVisible &&
-      !ctx.activeLayerLocked &&
-      !ctx.layerBelowLocked,
+    (ctx) => ctx.hasDocument && !ctx.groupFocused && ctx.canMergeDown,
   ),
   cmd(
     'layer.mergeVisible',

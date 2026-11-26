@@ -53,7 +53,7 @@ export class Compositor {
     const dirty = this.#dirty;
     this.#dirty = null;
     if (!dirty || rectIsEmpty(dirty)) return this.#cache;
-    compositeLayers(this.#doc.layers, this.#cache, dirty);
+    compositeLayers(this.#doc.layers, this.#cache, dirty, { groups: this.#doc.groups });
     return this.#cache;
   }
 
@@ -68,7 +68,12 @@ export class Compositor {
     });
     if (!rect) return null;
     const surface = createSurface(rect.width, rect.height);
-    compositeLayers(this.#doc.layers, surface, rect, { originX: rect.x, originY: rect.y, live });
+    compositeLayers(this.#doc.layers, surface, rect, {
+      originX: rect.x,
+      originY: rect.y,
+      live,
+      groups: this.#doc.groups,
+    });
     return { surface, rect };
   }
 

@@ -1,8 +1,10 @@
 import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
+import { collapsedGroupIds, focusedGroupId } from '../../document/groupSession';
 import { syncLayerSelection } from '../../document/layerSelection';
+import { canMergeDown } from '../../document/ops/merge';
 import type { BlendMode } from '../../document/ops/blendModes';
-import type { DocumentId, LayerId } from '../../lib/id';
+import type { DocumentId, GroupId, LayerId } from '../../lib/id';
 import { layerThumbVersion } from '../layerThumbs';
 import { S } from '../strings';
 
@@ -18,6 +20,13 @@ export interface LayerSummary {
   isText: boolean;
   locked: boolean;
   thumbVersion: number;
+}
+
+export interface GroupSummary {
+  id: GroupId;
+  name: string;
+  visible: boolean;
+  memberIds: LayerId[];
 }
 
 export interface DocumentSummary {
@@ -37,6 +46,10 @@ export interface DocumentSummary {
   undoLabel?: string;
   redoLabel?: string;
   layers: LayerSummary[];
+  groups: GroupSummary[];
+  collapsedGroupIds: GroupId[];
+  focusedGroupId: GroupId | null;
+  canMergeDown: boolean;
   activeLayerId: LayerId;
   selectedLayerIds: LayerId[];
 }
@@ -82,6 +95,15 @@ export function summaryOf(doc: Document): DocumentSummary {
       locked: l.locked,
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
+    groups: doc.groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      visible: group.visible,
+      memberIds: [...group.memberIds],
+    })),
+    collapsedGroupIds: [...collapsedGroupIds(doc)],
+    focusedGroupId: focusedGroupId(doc),
+    canMergeDown: canMergeDown(doc),
     activeLayerId: doc.activeLayerId,
     selectedLayerIds: syncLayerSelection(doc),
   };

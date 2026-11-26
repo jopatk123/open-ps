@@ -5,6 +5,9 @@ import { MAX_ZIP_ENTRIES } from './zip';
 
 export const OPS_KIND = 'open-ps-project';
 export const OPS_SCHEMA_VERSION = 1;
+export const OPS_SCHEMA_VERSION_GROUPS = 2;
+export const OPS_FEATURE_GROUPS = 'groups';
+export const OPS_KNOWN_FEATURES = [OPS_FEATURE_GROUPS] as const;
 export const MAX_OPS_LAYERS = MAX_ZIP_ENTRIES - 1;
 
 export interface OpsLayerManifest {
@@ -20,6 +23,13 @@ export interface OpsLayerManifest {
   text: TextSource | null;
 }
 
+export interface OpsGroupManifest {
+  id: string;
+  name: string;
+  visible: boolean;
+  memberIds: string[];
+}
+
 export interface OpsManifest {
   schemaVersion: number;
   kind: string;
@@ -28,7 +38,10 @@ export interface OpsManifest {
   height: number;
   activeLayerId: string;
   nextLayerNumber: number;
+  nextGroupNumber?: number;
+  requiredFeatures?: string[];
   layers: OpsLayerManifest[];
+  groups?: OpsGroupManifest[];
 }
 
 export class OpsManifestError extends Error {
@@ -47,7 +60,11 @@ export function parseOpsManifest(json: string): OpsManifest {
   }
   if (!isRecord(raw)) throw new OpsManifestError('shape');
   if (raw.kind !== OPS_KIND) throw new OpsManifestError('kind');
-  if (raw.schemaVersion !== OPS_SCHEMA_VERSION) throw new OpsManifestError('version');
+  const schemaVersion = asInt(raw.schemaVersion);
+  if (schemaVersion !== OPS_SCHEMA_VERSION && schemaVersion !== OPS_SCHEMA_VERSION_GROUPS) {
+    throw new OpsManifestError('version');
+  }
+  const requiredFeatures = parseFeatures(raw.requiredFeatures);
   const name = asString(raw.name, 'untitled');
   const width = asInt(raw.width);
   const height = asInt(raw.height);
@@ -60,16 +77,79 @@ export function parseOpsManifest(json: string): OpsManifest {
   const activeLayerId = asString(raw.activeLayerId, layers.at(-1)?.id ?? '');
   if (!layers.some((layer) => layer.id === activeLayerId)) throw new OpsManifestError('active');
   const nextLayerNumber = Math.max(asInt(raw.nextLayerNumber, layers.length + 1), 1);
+  const groups = parseGroups(
+    raw.groups,
+    ids,
+    layers.map((layer) => layer.id),
+  );
+  const nextGroupNumber = Math.max(asInt(raw.nextGroupNumber, groups.length + 1), 1);
   return {
-    schemaVersion: OPS_SCHEMA_VERSION,
+    schemaVersion,
     kind: OPS_KIND,
     name,
     width,
     height,
     activeLayerId,
     nextLayerNumber,
+    nextGroupNumber,
+    requiredFeatures: requiredFeatures.length ? requiredFeatures : undefined,
     layers,
+    groups: groups.length ? groups : undefined,
   };
+}
+
+function parseFeatures(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new OpsManifestError('features');
+  const known = new Set<string>(OPS_KNOWN_FEATURES);
+  const features: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !item) throw new OpsManifestError('features');
+    if (!known.has(item)) throw new OpsManifestError('features');
+    if (!features.includes(item)) features.push(item);
+  }
+  return features;
+}
+
+function parseGroups(
+  raw: unknown,
+  layerIds: Set<string>,
+  stackIds: readonly string[],
+): OpsGroupManifest[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new OpsManifestError('groups');
+  const groupIds = new Set<string>();
+  const owned = new Set<string>();
+  const groups = raw.map((item) => {
+    if (!isRecord(item)) throw new OpsManifestError('group');
+    const id = asString(item.id);
+    if (!id || groupIds.has(id) || layerIds.has(id) || !/^[\w.-]+$/.test(id)) {
+      throw new OpsManifestError('group-id');
+    }
+    groupIds.add(id);
+    const memberIdsRaw = item.memberIds;
+    if (!Array.isArray(memberIdsRaw) || memberIdsRaw.length === 0)
+      throw new OpsManifestError('members');
+    const memberIds = memberIdsRaw.map((member) => {
+      const memberId = asString(member);
+      if (!layerIds.has(memberId) || owned.has(memberId)) throw new OpsManifestError('members');
+      owned.add(memberId);
+      return memberId;
+    });
+    return {
+      id,
+      name: asString(item.name, '组'),
+      visible: item.visible !== false,
+      memberIds,
+    };
+  });
+  for (const group of groups) {
+    const indexes = group.memberIds.map((id) => stackIds.indexOf(id));
+    const lo = Math.min(...indexes);
+    const hi = Math.max(...indexes);
+    if (hi - lo + 1 !== group.memberIds.length) throw new OpsManifestError('members');
+  }
+  return groups;
 }
 
 function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {

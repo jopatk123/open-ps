@@ -1,7 +1,13 @@
 import { canDeleteLayerIds, canReorderLayerIds, layerLocked } from '../document/ops/layerLock';
 import { canMergeDownAt } from '../document/ops/merge';
-import { moveSelectedToEdge, sameLayerOrder } from '../document/ops/layerOrder';
-import type { LayerId } from '../lib/id';
+import {
+  canGroupLayerIds,
+  canUngroupUnlocked,
+  groupOfLayer,
+  moveSelectionToEdge,
+} from '../document/ops/layerGroups';
+import { sameLayerOrder } from '../document/ops/layerOrder';
+import type { GroupId, LayerId } from '../lib/id';
 import type { DocumentSummary } from './stores/workspaceSummary';
 import { S } from './strings';
 
@@ -13,7 +19,9 @@ export type LayerMenuCommand =
   | 'bringToFront'
   | 'sendToBack'
   | 'mergeDown'
-  | 'delete';
+  | 'delete'
+  | 'group'
+  | 'ungroup';
 
 export interface LayerMenuItem {
   id: LayerMenuCommand;
@@ -27,6 +35,10 @@ export function canDeleteActingLayers(
   layerId: LayerId | undefined,
 ): boolean {
   const layers = doc?.layers ?? [];
+  if (doc?.focusedGroupId) {
+    const members = doc.groups.find((group) => group.id === doc.focusedGroupId)?.memberIds ?? [];
+    return canDeleteLayerIds(layers, members);
+  }
   const selected = doc?.selectedLayerIds ?? [];
   const acting = layerId && selected.includes(layerId) ? selected : layerId ? [layerId] : [];
   return canDeleteLayerIds(layers, acting);
@@ -37,6 +49,7 @@ export function layerMenuItems(
   layerId: LayerId | undefined,
 ): LayerMenuItem[] {
   const layers = doc?.layers ?? [];
+  const groups = doc?.groups ?? [];
   const index = layers.findIndex((layer) => layer.id === layerId);
   const hasLayer = index >= 0;
   const stack = layers.map((layer) => layer.id);
@@ -44,6 +57,8 @@ export function layerMenuItems(
   const acting = layerId && selected.includes(layerId) ? selected : layerId ? [layerId] : [];
   const locked = hasLayer && layerLocked(layers[index]);
   const reorderBlocked = !hasLayer || !canReorderLayerIds(layers, acting);
+  const nextFront = moveSelectionToEdge(stack, groups, { type: 'layers', ids: acting }, 'front');
+  const nextBack = moveSelectionToEdge(stack, groups, { type: 'layers', ids: acting }, 'back');
   return [
     { id: 'rename', label: S.layers.menuRename, disabled: !hasLayer, separatorBefore: false },
     {
@@ -60,21 +75,33 @@ export function layerMenuItems(
       separatorBefore: false,
     },
     {
+      id: 'group',
+      label: S.layers.menuGroup,
+      disabled: !canGroupLayerIds(layers, groups, acting),
+      separatorBefore: false,
+    },
+    {
+      id: 'ungroup',
+      label: S.layers.menuUngroup,
+      disabled: !canUngroupUnlocked(layers, groupOfLayer(groups, layerId ?? '')),
+      separatorBefore: false,
+    },
+    {
       id: 'bringToFront',
       label: S.layers.menuBringToFront,
-      disabled: reorderBlocked || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'front')),
+      disabled: reorderBlocked || !nextFront || sameLayerOrder(stack, nextFront),
       separatorBefore: true,
     },
     {
       id: 'sendToBack',
       label: S.layers.menuSendToBack,
-      disabled: reorderBlocked || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'back')),
+      disabled: reorderBlocked || !nextBack || sameLayerOrder(stack, nextBack),
       separatorBefore: false,
     },
     {
       id: 'mergeDown',
       label: S.layers.menuMergeDown,
-      disabled: !canMergeDownAt(layers, index),
+      disabled: !canMergeDownAt(layers, index, groups),
       separatorBefore: true,
     },
     {
@@ -82,6 +109,53 @@ export function layerMenuItems(
       label: S.layers.menuDelete,
       disabled: !canDeleteLayerIds(layers, acting),
       separatorBefore: false,
+    },
+  ];
+}
+
+export function groupMenuItems(
+  doc: DocumentSummary | null | undefined,
+  groupId: GroupId | undefined,
+): LayerMenuItem[] {
+  const layers = doc?.layers ?? [];
+  const groups = doc?.groups ?? [];
+  const group = groups.find((item) => item.id === groupId);
+  const hasGroup = !!group;
+  const stack = layers.map((layer) => layer.id);
+  const members = group?.memberIds ?? [];
+  const reorderBlocked = !hasGroup || !canReorderLayerIds(layers, members);
+  const nextFront = group
+    ? moveSelectionToEdge(stack, groups, { type: 'group', id: group.id }, 'front')
+    : null;
+  const nextBack = group
+    ? moveSelectionToEdge(stack, groups, { type: 'group', id: group.id }, 'back')
+    : null;
+  return [
+    { id: 'rename', label: S.layers.menuRenameGroup, disabled: !hasGroup, separatorBefore: false },
+    {
+      id: 'ungroup',
+      label: S.layers.menuUngroup,
+      disabled:
+        !hasGroup || members.some((id) => layerLocked(layers.find((layer) => layer.id === id))),
+      separatorBefore: false,
+    },
+    {
+      id: 'bringToFront',
+      label: S.layers.menuBringToFront,
+      disabled: reorderBlocked || !nextFront || sameLayerOrder(stack, nextFront),
+      separatorBefore: true,
+    },
+    {
+      id: 'sendToBack',
+      label: S.layers.menuSendToBack,
+      disabled: reorderBlocked || !nextBack || sameLayerOrder(stack, nextBack),
+      separatorBefore: false,
+    },
+    {
+      id: 'delete',
+      label: S.layers.menuDelete,
+      disabled: !canDeleteLayerIds(layers, members),
+      separatorBefore: true,
     },
   ];
 }
