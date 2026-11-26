@@ -3,7 +3,6 @@ import { Document } from '../document/Document';
 import { CompositeCommand, type Command } from '../document/history/Command';
 import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../document/history/commands/RemoveLayerCommand';
-import { ReorderLayerCommand } from '../document/history/commands/ReorderLayerCommand';
 import {
   SetLayerPropsCommand,
   snapshotLayerProps,
@@ -19,13 +18,14 @@ import { Layer } from '../document/Layer';
 import { SetGroupsCommand } from '../document/history/commands/SetGroupsCommand';
 import {
   groupOfLayer,
+  isEffectivelyVisible,
   moveSelectionToEdge,
   panelRows,
   pruneGroups,
   rangeVisibleLayerIds,
   reorderByPanelDrop,
-  withMembersAdded,
 } from '../document/ops/layerGroups';
+import { insertLayerAboveCommand } from '../document/ops/insertLayer';
 import { nearestLayerId } from '../document/ops/layerOrder';
 import { reorderDocumentLayers } from './groupActions';
 import { canDeleteLayerIds, canEditLayerPixels, layerLocked } from '../document/ops/layerLock';
@@ -60,11 +60,6 @@ export function selectLayer(
   if (!doc || !doc.layerById(layerId)) return;
   store.commitLayerOpacity();
   setGroupFocus(doc, null);
-  const rows = panelRows(
-    doc.layers.map((layer) => layer.id),
-    doc.groups,
-    collapsedGroupIds(doc),
-  );
   const stack = doc.layers.map((layer) => layer.id);
   if (mode === 'toggle') {
     const selected = [...selectedLayerIds(doc)];
@@ -91,6 +86,7 @@ export function selectLayer(
     return;
   }
   if (mode === 'range') {
+    const rows = panelRows(stack, doc.groups, collapsedGroupIds(doc));
     const anchor = layerSelectAnchor(doc);
     setLayerSelection(doc, rangeVisibleLayerIds(rows, stack, anchor, layerId), anchor);
     doc.selectLayer(layerId);
@@ -279,11 +275,16 @@ export function commitLayerOrigin(store: WorkspaceHost): void {
 }
 
 export function moveLayer(store: WorkspaceHost, from: number, to: number): void {
-  store.commitLayerOpacity();
   const doc = store.activeDocument();
   const moved = doc?.layers[from];
-  if (!doc || from === to || !moved || layerLocked(moved)) return;
-  doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
+  const target = doc?.layers[to];
+  if (!doc || from === to || !moved || !target) return;
+  const group = groupOfLayer(doc.groups, moved.id);
+  if (group && !group.memberIds.includes(target.id)) return;
+  const order = doc.layers.map((layer) => layer.id);
+  order.splice(from, 1);
+  order.splice(to, 0, moved.id);
+  reorderDocumentLayers(store, [moved.id], order);
 }
 
 export function dropSelectedLayers(store: WorkspaceHost, displayInsertAt: number): void {
@@ -291,21 +292,15 @@ export function dropSelectedLayers(store: WorkspaceHost, displayInsertAt: number
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
   const focused = focusedGroupId(doc);
-  const order = focused
-    ? reorderByPanelDrop({
-        stackIds: stack,
-        groups: doc.groups,
-        collapsed: collapsedGroupIds(doc),
-        moving: { type: 'group', id: focused },
-        displayInsertAt,
-      })
-    : reorderByPanelDrop({
-        stackIds: stack,
-        groups: doc.groups,
-        collapsed: collapsedGroupIds(doc),
-        moving: { type: 'layers', ids: selectedLayerIds(doc) },
-        displayInsertAt,
-      });
+  const order = reorderByPanelDrop({
+    stackIds: stack,
+    groups: doc.groups,
+    collapsed: collapsedGroupIds(doc),
+    moving: focused
+      ? { type: 'group', id: focused }
+      : { type: 'layers', ids: selectedLayerIds(doc) },
+    displayInsertAt,
+  });
   if (!order) return;
   const acting = focused ? (doc.groupById(focused)?.memberIds ?? []) : selectedLayerIds(doc);
   reorderDocumentLayers(store, acting, order);
@@ -337,41 +332,12 @@ export function createLayer(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc) return;
-  const focused = focusedGroupId(doc);
-  const focusedGroup = focused ? doc.groupById(focused) : undefined;
-  const at = focusedGroup
-    ? Math.max(...focusedGroup.memberIds.map((id) => doc.layerIndex(id)))
-    : doc.layerIndex(doc.activeLayerId);
   const layer = new Layer({
     name: S.layers.layerName(doc.nextLayerNumber),
     width: doc.width,
     height: doc.height,
   });
-  const add = new AddLayerCommand({
-    layer,
-    index: at + 1,
-    prevActiveId: doc.activeLayerId,
-    numberDelta: 1,
-    label: S.history.newLayer,
-  });
-  const container = focusedGroup ? undefined : groupOfLayer(doc.groups, doc.activeLayerId);
-  if (!container) {
-    doc.execute(add);
-    if (focused) setGroupFocus(doc, null);
-    return;
-  }
-  const afterStack = [...doc.layers.map((item) => item.id)];
-  afterStack.splice(at + 1, 0, layer.id);
-  doc.execute(
-    new CompositeCommand(S.history.newLayer, [
-      add,
-      new SetGroupsCommand({
-        before: doc.groups,
-        after: withMembersAdded(doc.groups, container.id, layer.id, doc.activeLayerId, afterStack),
-        label: S.history.newLayer,
-      }),
-    ]),
-  );
+  doc.execute(insertLayerAboveCommand(doc, { layer, numberDelta: 1, label: S.history.newLayer }));
 }
 
 export function duplicateLayer(store: WorkspaceHost, layerId: LayerId): void {
@@ -379,31 +345,14 @@ export function duplicateLayer(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   const src = doc?.layerById(layerId);
   if (!doc || !src) return;
-  const at = doc.layerIndex(layerId);
   const copy = src.clone(src.name + S.layers.copySuffix);
-  const add = new AddLayerCommand({
-    layer: copy,
-    index: at + 1,
-    prevActiveId: doc.activeLayerId,
-    numberDelta: 0,
-    label: S.history.duplicateLayer,
-  });
-  const container = groupOfLayer(doc.groups, layerId);
-  if (!container) {
-    doc.execute(add);
-    return;
-  }
-  const afterStack = [...doc.layers.map((item) => item.id)];
-  afterStack.splice(at + 1, 0, copy.id);
   doc.execute(
-    new CompositeCommand(S.history.duplicateLayer, [
-      add,
-      new SetGroupsCommand({
-        before: doc.groups,
-        after: withMembersAdded(doc.groups, container.id, copy.id, layerId, afterStack),
-        label: S.history.duplicateLayer,
-      }),
-    ]),
+    insertLayerAboveCommand(doc, {
+      layer: copy,
+      aboveId: layerId,
+      numberDelta: 0,
+      label: S.history.duplicateLayer,
+    }),
   );
 }
 
@@ -535,9 +484,10 @@ export function mergeVisible(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc || !canMergeVisible(doc)) return;
-  const hidden = doc.layers.some((l) => !l.visible);
+  const hidden = doc.layers.some((layer) => !isEffectivelyVisible(layer, doc.groups));
+  const revision = doc.history.revision;
   const run = () => {
-    if (store.activeDocument() !== doc) return;
+    if (store.activeDocument() !== doc || doc.history.revision !== revision) return;
     store.cancelCanvasPointer();
     runGeometryEdit(doc, () => mergeVisibleCommand(doc, S.history.mergeVisible));
   };

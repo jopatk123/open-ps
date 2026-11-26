@@ -572,7 +572,7 @@ type FilterResponse =
 
 ## 17. Wave 4 图层组与蒙版计划
 
-本节为待实现设计。产品行为见 [图层组与蒙版计划](./PRODUCT.md#wave-4-图层组与蒙版计划)，开发顺序和像素验收见 [ROADMAP](./ROADMAP.md#wave-4-图层组与蒙版p2方案已制定)。
+产品行为见 [图层组与蒙版计划](./PRODUCT.md#wave-4-图层组与蒙版计划)，开发顺序和像素验收见 [ROADMAP](./ROADMAP.md#wave-4-图层组与蒙版p2方案已制定)。
 
 ### 17.1 图层组（Step 32，已落地）
 

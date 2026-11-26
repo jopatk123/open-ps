@@ -6,6 +6,7 @@ import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
 import type { Layer } from './Layer';
 import { snapshotGroups, type LayerGroup } from './LayerGroup';
+import { groupsAreContiguous, syncGroupMemberOrder } from './ops/layerGroups';
 import type { Selection } from './Selection';
 
 export interface ViewState {
@@ -162,8 +163,11 @@ export class Document {
   moveLayer(from: number, to: number): void {
     if (from === to) return;
     if (from < 0 || from >= this.layers.length || to < 0 || to >= this.layers.length) return;
-    const [moved] = this.layers.splice(from, 1);
-    if (moved) this.layers.splice(to, 0, moved);
+    const order = this.layers.map((layer) => layer.id);
+    const [moved] = order.splice(from, 1);
+    if (!moved) return;
+    order.splice(to, 0, moved);
+    this.setLayerOrder(order);
   }
 
   setLayerOrder(order: readonly LayerId[]): void {
@@ -176,8 +180,9 @@ export class Document {
       map.delete(id);
       next.push(layer);
     }
-    if (map.size > 0) return;
+    if (map.size > 0 || !groupsAreContiguous(order, this.groups)) return;
     this.layers.splice(0, this.layers.length, ...next);
+    if (this.groups.length) this.groups = syncGroupMemberOrder(order, this.groups);
   }
 
   applyLayerProps(id: LayerId, props: LayerProps): void {

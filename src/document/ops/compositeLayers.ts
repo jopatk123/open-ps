@@ -2,7 +2,7 @@ import type { RGBA } from '../../lib/color';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
 import type { Layer } from '../Layer';
-import { groupHidesLayer, type GroupRef } from './layerGroups';
+import type { GroupRef } from './layerGroups';
 import type { Selection } from '../Selection';
 import {
   clearRect,
@@ -98,9 +98,11 @@ export function compositeLayers(
     width: clip.width,
     height: clip.height,
   });
-  const groups = opts.groups ?? [];
+  const hiddenMembers = new Set(
+    opts.groups?.flatMap((group) => (group.visible === false ? group.memberIds : [])),
+  );
   for (const layer of layers) {
-    if (!layer.visible || layer.opacity <= 0 || groupHidesLayer(groups, layer.id)) continue;
+    if (!layer.visible || layer.opacity <= 0 || hiddenMembers.has(layer.id)) continue;
     drawLayer(dest, layer, clip, destBounds, liveForLayer(layer.id, opts.live));
   }
 }

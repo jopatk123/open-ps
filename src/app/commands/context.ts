@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { isEffectivelyVisible } from '../../document/ops/layerGroups';
 import { canGroupCurrent, targetUngroupId } from '../groupActions';
 import { useUiStore } from '../stores/ui';
 import { useContentAwareFillStore } from '../stores/contentAwareFill';
@@ -27,10 +28,7 @@ export function useAppContext() {
       redoLabel: tab?.redoLabel,
       layerCount: tab?.layers.length ?? 0,
       hasVisibleLayer:
-        tab?.layers.some((layer) => {
-          const group = tab.groups.find((item) => item.memberIds.includes(layer.id));
-          return layer.visible && (!group || group.visible);
-        }) ?? false,
+        tab?.layers.some((layer) => isEffectivelyVisible(layer, tab.groups)) ?? false,
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,

@@ -21,7 +21,13 @@ export class SetGroupsCommand implements Command {
   }
 
   get byteSize(): number {
-    return 64 + (this.#before.length + this.#after.length) * 48;
+    return (
+      64 +
+      [...this.#before, ...this.#after].reduce(
+        (size, group) => size + 48 + group.memberIds.length * 8,
+        0,
+      )
+    );
   }
 
   apply(doc: Document): void {

@@ -20,12 +20,13 @@ import {
   canUngroupUnlocked,
   createGroupFromIds,
   groupOfLayer,
+  groupsAreContiguous,
   ungroupById,
   withGroupName,
   withGroupVisible,
 } from '../document/ops/layerGroups';
 import { canReorderLayerIds } from '../document/ops/layerLock';
-import type { GroupId } from '../lib/id';
+import type { GroupId, LayerId } from '../lib/id';
 import { S } from './strings';
 import type { WorkspaceHost } from './workspaceHost';
 
@@ -165,13 +166,13 @@ export function collapsedIds(store: WorkspaceHost): Set<GroupId> {
 
 export function reorderDocumentLayers(
   store: WorkspaceHost,
-  acting: readonly string[],
-  order: readonly string[],
+  acting: readonly LayerId[],
+  order: readonly LayerId[],
 ): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   if (!doc || !canReorderLayerIds(doc.layers, acting)) return;
   const before = doc.layers.map((layer) => layer.id);
-  if (!shouldReorderLayers(before, order)) return;
+  if (!shouldReorderLayers(before, order) || !groupsAreContiguous(order, doc.groups)) return;
   doc.execute(new ReorderLayersCommand({ before, after: order, label: S.history.reorderLayer }));
 }

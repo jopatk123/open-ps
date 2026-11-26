@@ -22,7 +22,12 @@ function stateOf(doc: Document): GroupSessionState {
   for (const id of [...state.collapsed]) {
     if (!live.has(id)) state.collapsed.delete(id);
   }
-  if (state.focusedGroupId && !live.has(state.focusedGroupId)) state.focusedGroupId = null;
+  if (
+    state.focusedGroupId &&
+    !doc.groupById(state.focusedGroupId)?.memberIds.includes(doc.activeLayerId)
+  ) {
+    state.focusedGroupId = null;
+  }
   return state;
 }
 

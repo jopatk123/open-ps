@@ -689,3 +689,49 @@ test('图层组创建后折叠不改画面，隐藏再显示保留成员显隐�
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await expect(options.first()).toHaveText('组 1');
 });
+
+test('展开的图层组只提示有效拖放位置，组内重排和键盘范围选择同步更新', async ({
+  page,
+  releaseUrl,
+}) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  for (let i = 0; i < 3; i++) await create.click();
+  const list = panel.getByRole('listbox', { name: '图层' });
+  const options = list.getByRole('option');
+  const row = (name: string) => options.filter({ hasText: name });
+  await row('图层 2').locator('.name').click();
+  await row('图层 1')
+    .locator('.name')
+    .click({ modifiers: ['Shift'] });
+  await page.keyboard.press('ControlOrMeta+KeyG');
+  const initial = ['图层 3', '组 1', '图层 2', '图层 1', '背景'];
+  await expect(options).toHaveText(initial);
+
+  async function dragAboveLayer2(name: string) {
+    const source = (await row(name).locator('.name').boundingBox())!;
+    const target = (await row('图层 2').boundingBox())!;
+    await page.mouse.move(source.x + 5, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 5, target.y + target.height / 4, { steps: 5 });
+  }
+
+  await dragAboveLayer2('图层 3');
+  await expect(row('图层 3')).toHaveClass(/dragging/);
+  await expect(list.locator('.drop-before, .drop-after')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(options).toHaveText(initial);
+
+  await dragAboveLayer2('图层 1');
+  await expect(row('图层 2')).toHaveClass(/drop-before/);
+  await page.mouse.up();
+  await expect(options).toHaveText(['图层 3', '组 1', '图层 1', '图层 2', '背景']);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(options).toHaveText(initial);
+
+  await row('图层 3').locator('.name').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(list.locator('[aria-selected="true"]')).toHaveText(['图层 3', '图层 2']);
+});

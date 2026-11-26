@@ -17,8 +17,8 @@ import {
 import { S } from '../../app/strings';
 import {
   canReorderLayerIds,
-  insertSelectedAtDisplayIndex,
   panelRows,
+  reorderByPanelDrop,
   sameLayerOrder,
 } from '../../app/layerOrder';
 import type { GroupId, LayerId } from '../../lib/id';
@@ -148,9 +148,18 @@ let scrollRaf = 0;
 
 const dropIndex = computed(() => {
   const d = drag.value;
-  if (!d?.active || !d.overList || !canReorderSelected.value) return -1;
-  const next = insertSelectedAtDisplayIndex(stack.value, [...selectedIds.value], d.insertAt);
-  return sameLayerOrder(stack.value, next) ? -1 : d.insertAt;
+  const doc = tab.value;
+  if (!doc || !d?.active || !d.overList || !canReorderSelected.value) return -1;
+  const next = reorderByPanelDrop({
+    stackIds: stack.value,
+    groups: doc.groups,
+    collapsed: new Set(doc.collapsedGroupIds),
+    moving: doc.focusedGroupId
+      ? { type: 'group', id: doc.focusedGroupId }
+      : { type: 'layers', ids: doc.selectedLayerIds },
+    displayInsertAt: d.insertAt,
+  });
+  return !next || sameLayerOrder(stack.value, next) ? -1 : d.insertAt;
 });
 
 function pointerInsertAt(clientY: number): number {
@@ -344,12 +353,19 @@ function onListKeydown(e: KeyboardEvent) {
   e.stopPropagation();
   if (drag.value?.active) return;
   const delta = e.code === 'ArrowUp' ? -1 : 1;
-  const current = rows.value.findIndex((row) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]');
-    return row.id === (el?.dataset.rowId ?? (focusedGroupId.value || active.value?.id));
-  });
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]');
+  const currentId = el?.dataset.rowId ?? focusedGroupId.value ?? active.value?.id;
+  let current = rows.value.findIndex((row) => row.id === currentId);
+  if (current < 0) {
+    current = rows.value.findIndex(
+      (row) => row.kind === 'group' && row.memberIds.some((id) => id === currentId),
+    );
+  }
   if (current < 0) return;
-  const next = Math.max(0, Math.min(rows.value.length - 1, current + delta));
+  let next = current + delta;
+  if (e.shiftKey) {
+    while (rows.value[next]?.kind === 'group') next += delta;
+  }
   const row = rows.value[next];
   if (!row) return;
   if (row.kind === 'group') workspace.selectGroup(row.id);

@@ -22,6 +22,7 @@ import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import { unionRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
+import type { GroupId } from '../../lib/id';
 import { layersContentBounds, spriteContentBounds } from './contentBounds';
 import { hitTestLayer } from './hitTestLayer';
 import { drawSnapGuides } from './snapGuides';
@@ -32,6 +33,7 @@ type Drag = {
   layers: Layer[];
   origin: Point;
   revision: number;
+  groupId: GroupId | null;
   previewOffset: Point | null;
   snapEdges: SnapEdge[];
   contentRect?: Rect | null;
@@ -123,8 +125,8 @@ export class MoveTool implements Tool {
 function movingLayers(ctx: ToolContext): Layer[] {
   const active = ctx.doc.activeLayer;
   if (!active) return [];
-  if (ctx.doc.selection) return [active];
   const focused = focusedGroupId(ctx.doc);
+  if (ctx.doc.selection) return focused ? [] : [active];
   const group = focused ? ctx.doc.groupById(focused) : undefined;
   const ids = group ? group.memberIds : selectedLayerIds(ctx.doc);
   const layers = ids.map((id) => ctx.doc.layerById(id)).filter((layer): layer is Layer => !!layer);
@@ -140,6 +142,7 @@ function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
     layers,
     origin,
     revision: ctx.doc.history.revision,
+    groupId: focusedGroupId(ctx.doc),
     previewOffset: null,
     snapEdges: [],
     floating: null,
@@ -153,7 +156,8 @@ function isCurrent(drag: Drag, ctx: ToolContext): boolean {
   return (
     ctx.doc.activeLayer === drag.layer &&
     ctx.doc.history.revision === drag.revision &&
-    drag.layers.every((layer) => ctx.doc.layerById(layer.id) === layer)
+    focusedGroupId(ctx.doc) === drag.groupId &&
+    drag.layers.every((layer) => !layerLocked(layer) && ctx.doc.layerById(layer.id) === layer)
   );
 }
 

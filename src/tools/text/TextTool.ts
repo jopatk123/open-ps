@@ -1,4 +1,4 @@
-import { AddLayerCommand } from '../../document/history/commands/AddLayerCommand';
+import { expandGroup } from '../../document/groupSession';
 import {
   ReplaceSurfaceCommand,
   snapshotSurface,
@@ -6,6 +6,8 @@ import {
 import { cloneTextSource, Layer, type TextSource } from '../../document/Layer';
 import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { layerRect } from '../../document/ops/floatPixels';
+import { insertLayerAboveCommand } from '../../document/ops/insertLayer';
+import { groupOfLayer, isEffectivelyVisible } from '../../document/ops/layerGroups';
 import {
   renderText,
   textEditAnchor,
@@ -70,11 +72,10 @@ export class TextTool implements Tool {
     if (this.#session) return;
     const hit = hitTextLayer(ctx, e.doc);
     if (hit) {
-      if (hit.locked) {
-        ctx.doc.selectLayer(hit.id);
-        return;
-      }
-      this.#beginEdit(hit, ctx);
+      const group = groupOfLayer(ctx.doc.groups, hit.id);
+      if (group) expandGroup(ctx.doc, group.id);
+      ctx.selectLayer(hit.id);
+      if (!hit.locked) this.#beginEdit(hit, ctx);
       return;
     }
     this.#session = { kind: 'new', anchor: { x: e.doc.x, y: e.doc.y }, content: '' };
@@ -124,9 +125,8 @@ export class TextTool implements Tool {
     const origin = textSurfaceOrigin(session.anchor, layout, source.align);
     this.#clear(ctx);
     if (session.kind === 'new') {
-      const at = ctx.doc.layerIndex(ctx.doc.activeLayerId);
       ctx.execute(
-        new AddLayerCommand({
+        insertLayerAboveCommand(ctx.doc, {
           layer: new Layer({
             name: ctx.textLayerName(source.content),
             width: surface.width,
@@ -136,8 +136,6 @@ export class TextTool implements Tool {
             surface,
             text: source,
           }),
-          index: at + 1,
-          prevActiveId: ctx.doc.activeLayerId,
           numberDelta: 0,
           label: ctx.historyLabel('type'),
         }),
@@ -171,7 +169,6 @@ export class TextTool implements Tool {
   #beginEdit(layer: Layer, ctx: ToolContext): void {
     const text = layer.text;
     if (!text) return;
-    ctx.doc.selectLayer(layer.id);
     ctx.loadTextStyle(text);
     this.#session = {
       kind: 'edit',
@@ -222,7 +219,7 @@ function currentSource(content: string, ctx: ToolContext): TextSource {
 function hitTextLayer(ctx: ToolContext, point: Point): Layer | undefined {
   for (let i = ctx.doc.layers.length - 1; i >= 0; i--) {
     const layer = ctx.doc.layers[i]!;
-    if (!layer.visible || !layer.text) continue;
+    if (!layer.text || !isEffectivelyVisible(layer, ctx.doc.groups)) continue;
     const rect = layerRect(layer);
     if (
       point.x >= rect.x &&

@@ -15,8 +15,10 @@ import {
 import { compositeLayers } from '../../src/document/ops/compositeLayers';
 import { createSurface, readPixels, writePixels } from '../../src/document/surface';
 import { encodeOps } from '../../src/export/encodeOps';
+import { utf8Decode } from '../../src/export/bytes';
 import { importOpsBytes } from '../../src/export/importOps';
 import { parseOpsManifest } from '../../src/export/opsManifest';
+import { unpackZip } from '../../src/export/zip';
 
 function docWithLayers(names: string[]) {
   const d = createDocument({
@@ -159,5 +161,14 @@ describe('图层组', () => {
         }),
       ),
     ).toThrow();
+  });
+
+  it('读取早期工程时以像素栈恢复组成员顺序', async () => {
+    const d = docWithLayers(['背景', 'A', 'B']);
+    const members = d.layers.slice(1).map((layer) => layer.id);
+    d.setGroups([new LayerGroup({ name: '组 1', memberIds: [...members].reverse() })]);
+    const entries = await unpackZip(await encodeOps(d));
+    const json = utf8Decode(entries.find((entry) => entry.name === 'manifest.json')!.data);
+    expect(parseOpsManifest(json).groups?.[0]?.memberIds).toEqual(members);
   });
 });

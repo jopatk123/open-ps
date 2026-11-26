@@ -43,7 +43,7 @@ export function groupOfLayer<T extends GroupRef>(
 
 export function groupHidesLayer(groups: readonly GroupRef[], layerId: LayerId): boolean {
   const group = groupOfLayer(groups, layerId);
-  return !!group && !group.visible;
+  return group?.visible === false;
 }
 
 export function isEffectivelyVisible(layer: GroupLayerRef, groups: readonly GroupRef[]): boolean {
@@ -68,10 +68,10 @@ export function syncGroupMemberOrder(
   stackIds: readonly LayerId[],
   groups: readonly LayerGroup[],
 ): LayerGroup[] {
+  const indexById = new Map(stackIds.map((id, index) => [id, index]));
   return groups.map((group) => {
-    const members = new Set(group.memberIds);
     const next = group.clone();
-    next.memberIds = stackIds.filter((id) => members.has(id));
+    next.memberIds.sort((a, b) => indexById.get(a)! - indexById.get(b)!);
     return next;
   });
 }
@@ -80,23 +80,21 @@ export function groupsAreContiguous(
   stackIds: readonly LayerId[],
   groups: readonly GroupRef[],
 ): boolean {
-  const owned = new Map<LayerId, GroupId>();
+  if (groups.length === 0) return true;
+  const indexById = new Map(stackIds.map((id, index) => [id, index]));
+  const owned = new Set<LayerId>();
   for (const group of groups) {
     if (group.memberIds.length === 0) return false;
+    let first = stackIds.length;
+    let last = -1;
     for (const id of group.memberIds) {
-      if (owned.has(id)) return false;
-      owned.set(id, group.id);
+      const index = indexById.get(id);
+      if (index === undefined || owned.has(id)) return false;
+      owned.add(id);
+      first = Math.min(first, index);
+      last = Math.max(last, index);
     }
-  }
-  for (const group of groups) {
-    const indexes = group.memberIds.map((id) => stackIds.indexOf(id));
-    if (indexes.some((index) => index < 0)) return false;
-    const lo = Math.min(...indexes);
-    const hi = Math.max(...indexes);
-    if (hi - lo + 1 !== group.memberIds.length) return false;
-    for (let i = lo; i <= hi; i++) {
-      if (owned.get(stackIds[i]!) !== group.id) return false;
-    }
+    if (last - first + 1 !== group.memberIds.length) return false;
   }
   return true;
 }
@@ -425,14 +423,11 @@ export function withMembersAdded(
   groupId: GroupId,
   layerId: LayerId,
   afterId: LayerId,
-  stackIds: readonly LayerId[],
 ): LayerGroup[] {
-  return syncGroupMemberOrder(stackIds, groups).map((group) => {
+  return groups.map((group) => {
     if (group.id !== groupId) return group;
     const next = group.clone();
-    const at = next.memberIds.indexOf(afterId);
-    if (at < 0) next.memberIds.push(layerId);
-    else next.memberIds.splice(at + 1, 0, layerId);
+    next.memberIds.splice(next.memberIds.indexOf(afterId) + 1, 0, layerId);
     return next;
   });
 }

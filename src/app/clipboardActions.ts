@@ -1,8 +1,8 @@
 import { markRaw } from 'vue';
 import { createDocument } from '../document/createDocument';
-import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { Layer } from '../document/Layer';
 import { extractLayerSprite } from '../document/ops/floatPixels';
+import { insertLayerAboveCommand } from '../document/ops/insertLayer';
 import { canEditLayerPixels } from '../document/ops/layerLock';
 import { createSurface, writePixels, type PixelBlock } from '../document/surface';
 import { ImportImageError } from '../export/importImage';
@@ -179,16 +179,7 @@ function addSpriteLayer(
     y,
   });
   writePixels(layer.surface, pixels, 0, 0);
-  const at = doc.layerIndex(doc.activeLayerId);
-  doc.execute(
-    new AddLayerCommand({
-      layer,
-      index: at + 1,
-      prevActiveId: doc.activeLayerId,
-      numberDelta,
-      label,
-    }),
-  );
+  doc.execute(insertLayerAboveCommand(doc, { layer, numberDelta, label }));
 }
 
 function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock): void {

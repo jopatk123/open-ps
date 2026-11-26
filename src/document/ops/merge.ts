@@ -56,8 +56,6 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
     ...merged,
   });
   if (!preservesAppearance(doc, i, baked)) return null;
-  const remaining = doc.layers.filter((layer) => layer.id !== top.id).map((layer) => layer.id);
-  const afterGroups = pruneGroups(doc.groups, remaining);
   const parts: Command[] = [
     new ReplaceSurfaceCommand({
       layerId: below.id,
@@ -77,27 +75,17 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
       label,
     }),
   ];
-  if (
-    JSON.stringify(afterGroups.map(groupSnapshot)) !== JSON.stringify(doc.groups.map(groupSnapshot))
-  ) {
+  if (groupOfLayer(doc.groups, top.id)) {
+    const remaining = doc.layers.filter((layer) => layer.id !== top.id).map((layer) => layer.id);
     parts.unshift(
       new SetGroupsCommand({
         before: doc.groups,
-        after: afterGroups,
+        after: pruneGroups(doc.groups, remaining),
         label,
       }),
     );
   }
   return new CompositeCommand(label, parts);
-}
-
-function groupSnapshot(group: GroupRef) {
-  return {
-    id: group.id,
-    name: group.name,
-    visible: group.visible,
-    memberIds: [...group.memberIds],
-  };
 }
 
 function preservesAppearance(doc: Document, topIndex: number, baked: Layer): boolean {
@@ -166,12 +154,11 @@ export function mergeVisibleCommand(doc: Document, label: string): Command | nul
       }),
     );
   }
-  const afterGroups = pruneGroups(doc.groups, [keep.id]);
   if (doc.groups.length > 0) {
     parts.unshift(
       new SetGroupsCommand({
         before: doc.groups,
-        after: afterGroups,
+        after: [],
         label,
       }),
     );

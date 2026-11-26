@@ -1,6 +1,7 @@
 import type { RGBA } from '../lib/color';
 import { isBlendMode, type BlendMode } from '../document/ops/blendModes';
 import type { TextSource } from '../document/Layer';
+import { groupsAreContiguous } from '../document/ops/layerGroups';
 import { MAX_ZIP_ENTRIES } from './zip';
 
 export const OPS_KIND = 'open-ps-project';
@@ -79,7 +80,6 @@ export function parseOpsManifest(json: string): OpsManifest {
   const nextLayerNumber = Math.max(asInt(raw.nextLayerNumber, layers.length + 1), 1);
   const groups = parseGroups(
     raw.groups,
-    ids,
     layers.map((layer) => layer.id),
   );
   const nextGroupNumber = Math.max(asInt(raw.nextGroupNumber, groups.length + 1), 1);
@@ -111,31 +111,22 @@ function parseFeatures(raw: unknown): string[] {
   return features;
 }
 
-function parseGroups(
-  raw: unknown,
-  layerIds: Set<string>,
-  stackIds: readonly string[],
-): OpsGroupManifest[] {
+function parseGroups(raw: unknown, stackIds: readonly string[]): OpsGroupManifest[] {
   if (raw == null) return [];
   if (!Array.isArray(raw)) throw new OpsManifestError('groups');
+  const indexById = new Map(stackIds.map((id, index) => [id, index]));
   const groupIds = new Set<string>();
-  const owned = new Set<string>();
   const groups = raw.map((item) => {
     if (!isRecord(item)) throw new OpsManifestError('group');
     const id = asString(item.id);
-    if (!id || groupIds.has(id) || layerIds.has(id) || !/^[\w.-]+$/.test(id)) {
+    if (!id || groupIds.has(id) || indexById.has(id) || !/^[\w.-]+$/.test(id)) {
       throw new OpsManifestError('group-id');
     }
     groupIds.add(id);
     const memberIdsRaw = item.memberIds;
     if (!Array.isArray(memberIdsRaw) || memberIdsRaw.length === 0)
       throw new OpsManifestError('members');
-    const memberIds = memberIdsRaw.map((member) => {
-      const memberId = asString(member);
-      if (!layerIds.has(memberId) || owned.has(memberId)) throw new OpsManifestError('members');
-      owned.add(memberId);
-      return memberId;
-    });
+    const memberIds = memberIdsRaw.map((member) => asString(member));
     return {
       id,
       name: asString(item.name, '组'),
@@ -143,11 +134,10 @@ function parseGroups(
       memberIds,
     };
   });
+  if (!groupsAreContiguous(stackIds, groups)) throw new OpsManifestError('members');
+  // 早期工程可能在重排后仍保留旧成员顺序，以像素栈为准。
   for (const group of groups) {
-    const indexes = group.memberIds.map((id) => stackIds.indexOf(id));
-    const lo = Math.min(...indexes);
-    const hi = Math.max(...indexes);
-    if (hi - lo + 1 !== group.memberIds.length) throw new OpsManifestError('members');
+    group.memberIds.sort((a, b) => indexById.get(a)! - indexById.get(b)!);
   }
   return groups;
 }

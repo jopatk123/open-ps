@@ -5,6 +5,7 @@ import {
   canUngroupUnlocked,
   groupOfLayer,
   moveSelectionToEdge,
+  selectionContainer,
 } from '../document/ops/layerGroups';
 import { sameLayerOrder } from '../document/ops/layerOrder';
 import type { GroupId, LayerId } from '../lib/id';
@@ -59,6 +60,7 @@ export function layerMenuItems(
   const reorderBlocked = !hasLayer || !canReorderLayerIds(layers, acting);
   const nextFront = moveSelectionToEdge(stack, groups, { type: 'layers', ids: acting }, 'front');
   const nextBack = moveSelectionToEdge(stack, groups, { type: 'layers', ids: acting }, 'back');
+  const container = selectionContainer(groups, acting);
   return [
     { id: 'rename', label: S.layers.menuRename, disabled: !hasLayer, separatorBefore: false },
     {
@@ -83,7 +85,9 @@ export function layerMenuItems(
     {
       id: 'ungroup',
       label: S.layers.menuUngroup,
-      disabled: !canUngroupUnlocked(layers, groupOfLayer(groups, layerId ?? '')),
+      disabled:
+        container?.type !== 'group' ||
+        !canUngroupUnlocked(layers, groupOfLayer(groups, layerId ?? '')),
       separatorBefore: false,
     },
     {
@@ -135,8 +139,7 @@ export function groupMenuItems(
     {
       id: 'ungroup',
       label: S.layers.menuUngroup,
-      disabled:
-        !hasGroup || members.some((id) => layerLocked(layers.find((layer) => layer.id === id))),
+      disabled: !canUngroupUnlocked(layers, group),
       separatorBefore: false,
     },
     {
