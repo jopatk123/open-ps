@@ -8,6 +8,7 @@ import type { Document } from '../../document/Document';
 import { BLEND_MODE_GROUPS, type BlendMode } from '../../document/ops/blendModes';
 import type { CanvasSizeOpts } from '../../document/ops/canvasSize';
 import type { ImageSizeOpts } from '../../document/ops/imageSize';
+import type { PixelBlock } from '../../document/surface';
 import type { ExportFormat } from '../../export/formats';
 import { hexToRgba } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
@@ -105,12 +106,12 @@ import {
 } from '../groupActions';
 import {
   copyActiveLayer as runCopy,
+  createDocumentFromClipboardPixels as runCreateDocumentFromClipboardPixels,
   cutActiveLayer as runCut,
   duplicateSelectedPixels as runDuplicateSelectedPixels,
   newFromClipboard as runNewFromClipboard,
   paste as runPaste,
   pasteFromEvent as runPasteFromEvent,
-  peekClipboardSize as runPeekClipboardSize,
 } from '../clipboardActions';
 import {
   clearSelectedPixels as runClear,
@@ -235,8 +236,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     createDocumentFromClipboard(name?: string) {
       return runNewFromClipboard(this, name);
     },
-    peekClipboardSize() {
-      return runPeekClipboardSize();
+    createDocumentFromClipboardPixels(pixels: PixelBlock, name: string) {
+      return runCreateDocumentFromClipboardPixels(this, pixels, name);
     },
     openFiles(files: readonly File[]) {
       return runOpenFiles(this, files);

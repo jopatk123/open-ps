@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { createDocument, embedFrame, setZoom } from './helpers';
 import { test } from './releaseServer';
 
@@ -149,7 +149,7 @@ test('受限 iframe 失去焦点后，点击画布可恢复快捷键', async ({ 
   await expect(dialog).toBeVisible();
 });
 
-test('系统剪贴板中的站内剪切保留原位，外部图片居中粘贴', async ({ page, releaseUrl }) => {
+async function mockImageClipboard(page: Page) {
   await page.addInitScript(() => {
     let contents: ClipboardItem[] = [];
     Object.defineProperty(navigator, 'clipboard', {
@@ -162,6 +162,54 @@ test('系统剪贴板中的站内剪切保留原位，外部图片居中粘贴',
       },
     });
   });
+}
+
+test('文件菜单读取系统剪贴板，新建预设使用选中时的图像', async ({ page, releaseUrl }) => {
+  await mockImageClipboard(page);
+  await page.goto(releaseUrl.href);
+
+  async function writeImage(width: number, height: number) {
+    await page.evaluate(
+      async ({ width, height }) => {
+        const image = document.createElement('canvas');
+        image.width = width;
+        image.height = height;
+        const ctx = image.getContext('2d')!;
+        ctx.fillStyle = '#f00';
+        ctx.fillRect(0, 0, width, height);
+        const png = await new Promise<Blob>((resolve) => image.toBlob((blob) => resolve(blob!)));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      },
+      { width, height },
+    );
+  }
+
+  const file = page.getByRole('menuitem', { name: '文件', exact: true });
+  const tabs = page.getByRole('tab');
+  await writeImage(23, 17);
+  await file.click();
+  await page.getByRole('menuitem', { name: '从剪贴板新建' }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(page.getByText('23 × 17 像素')).toBeVisible();
+
+  await writeImage(31, 29);
+  await file.click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-name').fill('剪贴板样图');
+  await dialog.locator('#new-preset').selectOption('clipboard');
+  await expect(dialog.locator('#new-width')).toHaveValue('31');
+  await expect(dialog.locator('#new-height')).toHaveValue('29');
+  await expect(dialog.locator('#new-width')).toHaveAttribute('readonly', '');
+  await writeImage(47, 43);
+  await dialog.getByRole('button', { name: '确定' }).click();
+  await expect(tabs).toHaveCount(2);
+  await expect(tabs.last()).toHaveText(/剪贴板样图/);
+  await expect(page.getByText('31 × 29 像素')).toBeVisible();
+});
+
+test('系统剪贴板中的站内剪切保留原位，外部图片居中粘贴', async ({ page, releaseUrl }) => {
+  await mockImageClipboard(page);
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 120, height: 80 });
   await setZoom(page, 100);

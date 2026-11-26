@@ -88,19 +88,23 @@ export function paste(store: WorkspaceHost): Promise<void> {
 }
 
 export async function newFromClipboard(store: WorkspaceHost, name?: string): Promise<boolean> {
-  const resolved = await readClipboardImage();
-  if (!resolved) return false;
-  createDocumentFromPixels(store, resolved.pixels, name);
-  return true;
+  const pixels = await readClipboardPixels();
+  return pixels !== null && createDocumentFromClipboardPixels(store, pixels, name);
 }
 
-function createDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?: string): void {
-  const err = validateDocumentSize(pixels.width, pixels.height);
-  if (err) {
-    useUiStore().showToast(S.errors.layerSurfaceTooLarge(pixels.width, pixels.height));
-    return;
+export function createDocumentFromClipboardPixels(
+  store: WorkspaceHost,
+  pixels: PixelBlock,
+  name?: string,
+): boolean {
+  try {
+    validateClipboardSize(pixels);
+    openDocumentFromPixels(store, pixels, name);
+    return true;
+  } catch (error) {
+    useUiStore().showToast(clipboardErrorMessage(error, S.errors.clipboardCreateFailed));
+    return false;
   }
-  openDocumentFromPixels(store, pixels, name);
 }
 
 async function pasteImage(
@@ -109,53 +113,58 @@ async function pasteImage(
 ): Promise<void> {
   const target = store.activeDocumentId;
   const view = visibleView(store);
+  const snap = clipboardSnapshot();
   try {
-    const resolved = await resolveClipboardImage(source);
+    const blob = await source;
     if (target !== store.activeDocumentId) return;
-    if (!resolved) {
+    const pixels = blob ? await pixelBlockFromBlob(blob) : null;
+    if (target !== store.activeDocumentId) return;
+    if (pixels && (!snap || !isPublishedClipboardImage(pixels))) {
+      pastePixels(store, pixels, view);
+    } else if (snap) {
+      pastePixels(store, snap.pixels, view, snap);
+    } else {
       useUiStore().showToast(S.errors.clipboardEmpty);
-      return;
     }
-    pastePixels(store, resolved.pixels, view, resolved.source);
   } catch (error) {
     if (target !== store.activeDocumentId) return;
     useUiStore().showToast(clipboardErrorMessage(error));
   }
 }
 
-type ResolvedClipboard = { pixels: PixelBlock; source?: ClipboardSnapshot };
-
-async function readClipboardImage(): Promise<ResolvedClipboard | null> {
+export async function readClipboardPixels(signal?: AbortSignal): Promise<PixelBlock | null> {
+  const snap = clipboardSnapshot();
   try {
-    const resolved = await resolveClipboardImage(readImageFromSystemClipboard());
-    if (!resolved) {
+    const blob = await readImageFromSystemClipboard();
+    if (signal?.aborted) return null;
+    const pixels = blob ? await pixelBlockFromBlob(blob) : snap?.pixels;
+    if (signal?.aborted) return null;
+    if (!pixels) {
       useUiStore().showToast(S.errors.clipboardEmpty);
       return null;
     }
-    return resolved;
+    if (!blob) validateClipboardSize(pixels);
+    return pixels;
   } catch (error) {
-    useUiStore().showToast(clipboardErrorMessage(error));
+    if (!signal?.aborted) useUiStore().showToast(clipboardErrorMessage(error));
     return null;
   }
 }
 
-async function resolveClipboardImage(
-  source: Blob | null | Promise<Blob | null>,
-): Promise<ResolvedClipboard | null> {
-  const blob = await source;
-  let pixels: PixelBlock | null = null;
-  if (blob) pixels = await pixelBlockFromBlob(blob);
-  if (pixels && !isPublishedClipboardImage(pixels)) return { pixels };
-  const snap = clipboardSnapshot();
-  return snap ? { pixels: snap.pixels, source: snap } : null;
+function validateClipboardSize({ width, height }: PixelBlock): void {
+  const error = validateDocumentSize(width, height);
+  if (error) throw new ImportImageError(error, width, height);
 }
 
-function clipboardErrorMessage(error: unknown): string {
+function clipboardErrorMessage(
+  error: unknown,
+  fallback: string = S.errors.clipboardDecodeFailed,
+): string {
   return error instanceof ImportImageError &&
     error.width !== undefined &&
     error.height !== undefined
     ? S.errors.layerSurfaceTooLarge(error.width, error.height)
-    : S.errors.clipboardDecodeFailed;
+    : fallback;
 }
 
 export function __resetClipboardForTests(): void {
@@ -220,11 +229,6 @@ function addSpriteLayer(
   doc.execute(insertLayerAboveCommand(doc, { layer, numberDelta, label }));
 }
 
-export async function peekClipboardSize(): Promise<{ width: number; height: number } | null> {
-  const resolved = await readClipboardImage();
-  return resolved ? { width: resolved.pixels.width, height: resolved.pixels.height } : null;
-}
-
 function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?: string): void {
   const trimmed = name?.trim() || store.suggestedUntitledName;
   const surface = createSurface(pixels.width, pixels.height);
@@ -240,7 +244,7 @@ function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?:
     }),
   );
   store.attachDocument(doc);
-  if (trimmed === S.tabs.untitled(store.nextUntitled) || !name?.trim()) {
+  if (trimmed === store.suggestedUntitledName) {
     store.nextUntitled += 1;
   }
 }

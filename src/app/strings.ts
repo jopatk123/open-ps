@@ -298,6 +298,7 @@ export const S = {
       preset: '预设(P):',
       presetCustom: '自定义',
       presetClipboard: '剪贴板',
+      clipboardLoading: '正在读取剪贴板中的图像…',
       clipboardHint: '将用剪贴板中的图像作为新文档。',
       width: '宽度(W):',
       height: '高度(H):',
@@ -475,6 +476,7 @@ export const S = {
     selectionOutlineHidden: '没有任何像素达到 50% 选中，选区边界不可见。',
     clipboardEmpty: '剪贴板中没有图像。',
     clipboardDecodeFailed: '无法读取剪贴板中的图片。',
+    clipboardCreateFailed: '无法用剪贴板中的图片新建文档。',
     layerSurfaceTooLarge: (w: number, h: number) =>
       `操作后的图层尺寸超出上限（${w} × ${h} 像素）。每边最多 8192 像素，总像素最多 6400 万。`,
   },

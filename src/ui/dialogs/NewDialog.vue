@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { readClipboardPixels } from '../../app/clipboardActions';
 import { useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
@@ -25,17 +26,31 @@ const preset = ref(presetKey(PRESETS[0]!));
 const width = ref(PRESETS[0]!.w);
 const height = ref(PRESETS[0]!.h);
 const background = ref<'white' | 'transparent' | 'foreground'>('white');
-const clipboardSize = ref<{ width: number; height: number } | null>(null);
-const clipboardBusy = ref(false);
-const submitting = ref(false);
+const clipboardPixels = shallowRef<Awaited<ReturnType<typeof readClipboardPixels>>>(null);
 const fromClipboard = computed(() => preset.value === CLIPBOARD);
-let clipboardLoad = 0;
+const clipboardBusy = computed(() => fromClipboard.value && !clipboardPixels.value);
+const clipboardRead = new AbortController();
+onBeforeUnmount(() => clipboardRead.abort());
+
+const shownWidth = computed({
+  get: () => (fromClipboard.value ? (clipboardPixels.value?.width ?? '') : width.value),
+  set: (value: number) => {
+    width.value = value;
+  },
+});
+const shownHeight = computed({
+  get: () => (fromClipboard.value ? (clipboardPixels.value?.height ?? '') : height.value),
+  set: (value: number) => {
+    height.value = value;
+  },
+});
 
 watch(preset, (key, previous) => {
   if (key === CLIPBOARD) {
     void applyClipboardPreset(previous);
     return;
   }
+  clipboardPixels.value = null;
   const p = PRESETS.find((x) => presetKey(x) === key);
   if (p) {
     width.value = p.w;
@@ -43,23 +58,11 @@ watch(preset, (key, previous) => {
   }
 });
 
-async function applyClipboardPreset(previous: string | undefined): Promise<void> {
-  const load = ++clipboardLoad;
-  clipboardBusy.value = true;
-  try {
-    const size = await workspace.peekClipboardSize();
-    if (load !== clipboardLoad) return;
-    if (preset.value !== CLIPBOARD) return;
-    if (!size) {
-      preset.value = previous && previous !== CLIPBOARD ? previous : presetKey(PRESETS[0]!);
-      return;
-    }
-    clipboardSize.value = size;
-    width.value = size.width;
-    height.value = size.height;
-  } finally {
-    if (load === clipboardLoad) clipboardBusy.value = false;
-  }
+async function applyClipboardPreset(previous: string): Promise<void> {
+  const pixels = await readClipboardPixels(clipboardRead.signal);
+  if (clipboardRead.signal.aborted) return;
+  if (pixels) clipboardPixels.value = pixels;
+  else preset.value = previous;
 }
 
 function clampSide(v: number) {
@@ -69,33 +72,25 @@ function clampSide(v: number) {
 function onSizeChange() {
   width.value = clampSide(width.value);
   height.value = clampSide(height.value);
-  if (fromClipboard.value) {
-    const clip = clipboardSize.value;
-    if (clip && (width.value !== clip.width || height.value !== clip.height)) {
-      preset.value = 'custom';
-    }
-    return;
-  }
   const match = PRESETS.find((p) => p.w === width.value && p.h === height.value);
   preset.value = match ? presetKey(match) : 'custom';
 }
 
-const tooManyPixels = computed(() => width.value * height.value > MAX_PIXELS);
-const okDisabled = computed(() => tooManyPixels.value || clipboardBusy.value || submitting.value);
+const tooManyPixels = computed(
+  () => !fromClipboard.value && width.value * height.value > MAX_PIXELS,
+);
+const okDisabled = computed(() => tooManyPixels.value || clipboardBusy.value);
 
-async function submit() {
-  onSizeChange();
-  if (okDisabled.value) return;
+function submit() {
   if (fromClipboard.value) {
-    submitting.value = true;
-    try {
-      const created = await workspace.createDocumentFromClipboard(name.value);
-      if (created) emit('close');
-    } finally {
-      submitting.value = false;
+    const pixels = clipboardPixels.value;
+    if (pixels && workspace.createDocumentFromClipboardPixels(pixels, name.value)) {
+      emit('close');
     }
     return;
   }
+  onSizeChange();
+  if (tooManyPixels.value) return;
   workspace.createNewDocument({
     name: name.value,
     width: width.value,
@@ -126,12 +121,13 @@ async function submit() {
       <span class="ps-form-row">
         <input
           id="new-width"
-          v-model.number="width"
+          v-model.number="shownWidth"
           class="ps-input size"
           type="number"
           min="1"
           :max="MAX_SIDE"
           :disabled="clipboardBusy"
+          :readonly="fromClipboard"
           @change="onSizeChange"
         />
         {{ T.pixels }}
@@ -141,12 +137,13 @@ async function submit() {
       <span class="ps-form-row">
         <input
           id="new-height"
-          v-model.number="height"
+          v-model.number="shownHeight"
           class="ps-input size"
           type="number"
           min="1"
           :max="MAX_SIDE"
           :disabled="clipboardBusy"
+          :readonly="fromClipboard"
           @change="onSizeChange"
         />
         {{ T.pixels }}
@@ -154,7 +151,7 @@ async function submit() {
       </span>
 
       <template v-if="fromClipboard">
-        <p class="hint">{{ T.clipboardHint }}</p>
+        <p class="hint" role="status">{{ clipboardBusy ? T.clipboardLoading : T.clipboardHint }}</p>
       </template>
       <template v-else>
         <label class="ps-form-label" for="new-bg">{{ T.background }}</label>
