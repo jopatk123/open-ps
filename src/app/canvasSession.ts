@@ -230,7 +230,10 @@ export function handleCanvasPointer(
   },
 ): boolean {
   store.syncTool();
-  if (phase === 'down') store.commitTextStyleGesture();
+  if (phase === 'down') {
+    store.commitTextStyleGesture();
+    store.commitLayerOrigin();
+  }
   const ctx = store.makeToolContext();
   if (!ctx) return false;
   const e: ToolPointerEvent = {
@@ -268,7 +271,10 @@ export function cancelCanvasPointer(store: WorkspaceHost, pointerId?: number): v
 
 export function syncTool(store: WorkspaceHost): void {
   const shell = useShellStore();
-  if (shell.activeToolId !== store.toolManager.activeId) store.commitTextStyleGesture();
+  if (shell.activeToolId !== store.toolManager.activeId) {
+    store.commitTextStyleGesture();
+    store.commitLayerOrigin();
+  }
   store.toolManager.setActive(shell.activeToolId, store.makeToolContext());
   if (shell.activeToolId !== store.toolManager.activeId) {
     shell.setTool(store.toolManager.activeId);

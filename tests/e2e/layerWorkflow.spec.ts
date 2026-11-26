@@ -499,6 +499,13 @@ test('移动工具可输入图层原点，多选时禁用，吸附默认开启',
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await expect(x).toHaveValue('0');
 
+  await page.getByRole('region', { name: '画布' }).focus();
+  await page.keyboard.press('ControlOrMeta+KeyA');
+  await expect(x).toBeDisabled();
+  await expect(y).toBeDisabled();
+  await page.keyboard.press('ControlOrMeta+KeyD');
+  await expect(x).toBeEnabled();
+
   await page.getByRole('button', { name: '创建新图层' }).click();
   const list = page.getByRole('listbox', { name: '图层' });
   await list
@@ -509,4 +516,52 @@ test('移动工具可输入图层原点，多选时禁用，吸附默认开启',
   await expect(x).toBeDisabled();
   await expect(y).toBeDisabled();
   await expect(snap).toBeChecked();
+});
+
+test('移动吸附同步预览坐标并显示参考线，关掉后按实际位移移动', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 64, height: 64 });
+  await setZoom(page, 100);
+  const x = page.getByRole('textbox', { name: 'X:' });
+  const y = page.getByRole('textbox', { name: 'Y:' });
+  await x.fill('12');
+  await x.press('Enter');
+  await y.fill('14');
+  await y.press('Enter');
+
+  const canvas = page.getByRole('region', { name: '画布' });
+  const overlay = canvas.locator('canvas.overlay');
+  const hasGuide = () =>
+    overlay.evaluate((el: HTMLCanvasElement) => {
+      const pixels = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
+      return pixels.some((value, i) => i % 4 === 3 && value > 0);
+    });
+  const bounds = (await canvas.boundingBox())!;
+  const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  const drag = async () => {
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
+    await page.mouse.move(center.x - 9, center.y - 11);
+  };
+
+  await drag();
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+  await expect.poll(hasGuide).toBe(true);
+  await page.mouse.up();
+  await expect.poll(hasGuide).toBe(false);
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(x).toHaveValue('12');
+  await expect(y).toHaveValue('14');
+
+  await page.getByRole('checkbox', { name: '吸附' }).uncheck();
+  await drag();
+  await expect(x).toHaveValue('3');
+  await expect(y).toHaveValue('3');
+  await expect.poll(hasGuide).toBe(false);
+  await page.mouse.up();
+  await expect(x).toHaveValue('3');
+  await expect(y).toHaveValue('3');
 });

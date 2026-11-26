@@ -256,8 +256,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     commitLayerOpacity() {
       runCommitLayerOpacity(this);
     },
-    previewLayerOrigin(x: number, y: number) {
-      runPreviewLayerOrigin(this, x, y);
+    previewLayerOrigin(axis: 'x' | 'y', value: number) {
+      runPreviewLayerOrigin(this, axis, value);
     },
     commitLayerOrigin() {
       runCommitLayerOrigin(this);

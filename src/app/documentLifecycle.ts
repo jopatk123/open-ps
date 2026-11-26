@@ -65,7 +65,11 @@ export function activateTab(store: WorkspaceHost, id: DocumentId): void {
 }
 
 export function requestCloseTab(store: WorkspaceHost, id: DocumentId): void {
-  if (store.opacityGesture?.documentId === id || store.textStyleGesture?.documentId === id) {
+  if (
+    store.opacityGesture?.documentId === id ||
+    store.originGesture?.documentId === id ||
+    store.textStyleGesture?.documentId === id
+  ) {
     store.commitLayerOpacity();
   }
   const doc = store.documents.get(id);
@@ -92,6 +96,7 @@ export function closeDocument(store: WorkspaceHost, id: DocumentId): void {
   if (i < 0) return;
   if (store.activeDocumentId === id) store.cancelCanvasPointer();
   if (store.opacityGesture?.documentId === id) store.opacityGesture = null;
+  if (store.originGesture?.documentId === id) store.originGesture = null;
   if (store.textStyleGesture?.documentId === id) {
     if (store.textStyleGesture.raf) cancelAnimationFrame(store.textStyleGesture.raf);
     store.textStyleGesture = null;
@@ -177,6 +182,7 @@ export async function openFiles(store: WorkspaceHost, files: readonly File[]): P
 
 export function exportRevision(store: WorkspaceHost, id: DocumentId): number | undefined {
   if (store.textStyleGesture?.documentId === id) store.commitTextStyleGesture();
+  if (store.originGesture?.documentId === id) store.commitLayerOrigin();
   return store.documents.get(id)?.history.contentRevision;
 }
 
@@ -185,10 +191,9 @@ export async function encodeForExport(
   id: DocumentId,
   opts: { format: ExportFormat; quality: number },
 ): Promise<EncodedExport> {
+  const revision = exportRevision(store, id);
   const doc = store.documents.get(id);
-  if (!doc) throw new Error('no-document');
-  if (store.textStyleGesture?.documentId === id) store.commitTextStyleGesture();
-  const revision = doc.history.contentRevision;
+  if (!doc || revision === undefined) throw new Error('no-document');
   const blob = await encodeDocument(doc, opts);
   return { documentId: id, revision, format: opts.format, blob };
 }

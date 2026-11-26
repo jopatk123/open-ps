@@ -196,14 +196,14 @@ function canEditLayerOrigin(doc: Document): boolean {
   return !doc.selection && selectedLayerIds(doc).length <= 1;
 }
 
-export function previewLayerOrigin(store: WorkspaceHost, x: number, y: number): void {
+export function previewLayerOrigin(store: WorkspaceHost, axis: 'x' | 'y', value: number): void {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
   if (!doc || !layer || !canEditLayerOrigin(doc)) return;
   if (store.activeView()?.livePaint?.type === 'moveLayer') return;
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  const nextX = clamp(Math.round(x), LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX);
-  const nextY = clamp(Math.round(y), LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX);
+  if (!Number.isFinite(value)) return;
+  const next = clamp(Math.round(value), LAYER_ORIGIN_MIN, LAYER_ORIGIN_MAX);
+  if (layer[axis] === next) return;
   const gesture = store.originGesture;
   if (gesture?.documentId !== doc.id || gesture.layerId !== layer.id) {
     store.commitLayerOpacity();
@@ -214,9 +214,7 @@ export function previewLayerOrigin(store: WorkspaceHost, x: number, y: number): 
       beforeY: layer.y,
     };
   }
-  if (layer.x === nextX && layer.y === nextY) return;
-  layer.x = nextX;
-  layer.y = nextY;
+  layer[axis] = next;
   doc.notifyStructure();
 }
 

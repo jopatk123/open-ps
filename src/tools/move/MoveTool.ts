@@ -22,7 +22,7 @@ import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 import { layersContentBounds, spriteContentBounds } from './contentBounds';
 import { hitTestLayer } from './hitTestLayer';
 import { drawSnapGuides } from './snapGuides';
-import { snapOffsetToCanvas, snapThreshold, type SnapEdge } from './snapToCanvas';
+import { snapOffsetToCanvas, snapThreshold, type SnapEdge, type SnapResult } from './snapToCanvas';
 
 type Drag = {
   layer: Layer;
@@ -31,7 +31,7 @@ type Drag = {
   revision: number;
   previewOffset: Point | null;
   snapEdges: SnapEdge[];
-  contentRect: Rect | null;
+  contentRect?: Rect | null;
   floating: { selection: Selection; rect: Rect; pixels: PixelBlock } | null;
 };
 
@@ -135,18 +135,11 @@ function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
     revision: ctx.doc.history.revision,
     previewOffset: null,
     snapEdges: [],
-    contentRect: layersContentBounds(layers, ctx.doc.history.contentRevision),
     floating: null,
   };
   if (!ctx.doc.selection) return drag;
   const sprite = extractSelectionSprite(layer, ctx.doc.selection);
-  return sprite
-    ? {
-        ...drag,
-        contentRect: spriteContentBounds(sprite.rect, sprite.pixels),
-        floating: { selection: ctx.doc.selection, ...sprite },
-      }
-    : null;
+  return sprite ? { ...drag, floating: { selection: ctx.doc.selection, ...sprite } } : null;
 }
 
 function isCurrent(drag: Drag, ctx: ToolContext): boolean {
@@ -165,14 +158,15 @@ function groupRect(layers: readonly Layer[]): Rect {
   return layers.reduce((rect, layer) => unionRect(rect, layerRect(layer)), layerRect(layers[0]!));
 }
 
-function snappedOffset(
-  drag: Drag,
-  point: Point,
-  ctx: ToolContext,
-): { offset: Point; edges: SnapEdge[] } {
+function snappedOffset(drag: Drag, point: Point, ctx: ToolContext): SnapResult {
   const offset = dragOffset(drag, point);
-  if (offset.x === 0 && offset.y === 0) return { offset, edges: [] };
-  if (!ctx.options.move.snap) return { offset, edges: [] };
+  if (!ctx.options.move.snap || (offset.x === 0 && offset.y === 0)) return { offset, edges: [] };
+  if (drag.contentRect === undefined) {
+    const { floating } = drag;
+    drag.contentRect = floating
+      ? spriteContentBounds(floating.rect, floating.pixels)
+      : layersContentBounds(drag.layers, ctx.doc.history.contentRevision);
+  }
   return snapOffsetToCanvas(
     drag.contentRect,
     offset,
@@ -202,11 +196,12 @@ function previewDrag(drag: Drag, offset: Point, ctx: ToolContext): void {
     });
   } else {
     const extraLayerIds = layers.filter((item) => item.id !== layer.id).map((item) => item.id);
+    const rect = groupRect(layers);
     ctx.setLivePaint({
       type: 'moveLayer',
       layerId: layer.id,
       extraLayerIds: extraLayerIds.length ? extraLayerIds : undefined,
-      rect: unionRect(groupRect(layers), translateRect(groupRect(layers), offset)),
+      rect: unionRect(rect, translateRect(rect, offset)),
       offset,
     });
   }

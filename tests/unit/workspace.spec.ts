@@ -204,6 +204,19 @@ describe('workspace store', () => {
     expect(s.summaries).toHaveLength(0);
   });
 
+  it('关闭标签前提交尚未结束的位置调整', () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    s.previewLayerOrigin('x', 15);
+    expect(doc.dirty).toBe(false);
+
+    s.requestCloseTab(doc.id);
+    expect(useUiStore().confirm?.message).toContain(doc.name);
+    expect(s.activeDocument()).toBe(doc);
+    expect(s.originGesture).toBeNull();
+    expect(doc.history.undoLabel).toBe('移动');
+  });
+
   it('合并图层的确认只对发起操作的标签有效', () => {
     seed(s);
     s.createLayer();
@@ -364,7 +377,8 @@ describe('workspace store', () => {
     s.renameLayer(l.id, '   ');
     expect(s.activeLayer?.name).toBe('天空');
 
-    s.previewLayerOrigin(12, -4);
+    s.previewLayerOrigin('x', 12);
+    s.previewLayerOrigin('y', -4);
     s.commitLayerOrigin();
     expect(s.activeLayer?.x).toBe(12);
     expect(s.activeLayer?.y).toBe(-4);
@@ -749,6 +763,40 @@ describe('workspace store', () => {
     expect(d.history.undoLabel).toBe('栅格化');
     s.undo();
     expect(d.layers[0]!.isText).toBe(true);
+  });
+
+  it('位置输入只修改指定坐标，并按一次手势撤销与重做', () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    const layer = doc.activeLayer!;
+    layer.y = 150000;
+    s.previewLayerOrigin('x', 12);
+    s.previewLayerOrigin('x', 18);
+    s.commitLayerOrigin();
+
+    expect(s.activeLayer).toMatchObject({ x: 18, y: 150000 });
+    expect(doc.history.undoCount).toBe(1);
+    s.undo();
+    expect(s.activeLayer).toMatchObject({ x: 0, y: 150000 });
+    s.redo();
+    expect(s.activeLayer).toMatchObject({ x: 18, y: 150000 });
+  });
+
+  it('导出将正在调整的图层位置计入当前修订', async () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    const revision = doc.history.contentRevision;
+    s.previewLayerOrigin('y', -30);
+    vi.mocked(encodeDocument).mockResolvedValueOnce(new Blob(['encoded'], { type: 'image/png' }));
+
+    const result = await s.encodeForExport(doc.id, { format: 'png', quality: 90 });
+    expect(result.revision).toBeGreaterThan(revision);
+    expect(result.revision).toBe(doc.history.contentRevision);
+    s.confirmExport(result);
+    expect(s.activeSummary?.dirty).toBe(false);
+    s.undo();
+    expect(s.activeLayer?.y).toBe(0);
+    expect(s.activeSummary?.dirty).toBe(true);
   });
 
   it('导出只记录来源文档中已编码的修订', async () => {

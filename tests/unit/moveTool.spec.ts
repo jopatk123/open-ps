@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { LivePaint } from '../../src/document/ops/compositeLayers';
 import { Compositor } from '../../src/canvas/Compositor';
 import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
 import { Selection } from '../../src/document/Selection';
-import { fillSurface, readPixels, writePixels } from '../../src/document/surface';
+import { fillSurface, get2d, readPixels, writePixels } from '../../src/document/surface';
 import { setLayerSelection } from '../../src/document/layerSelection';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { MoveTool } from '../../src/tools/move/MoveTool';
@@ -182,6 +182,39 @@ describe('移动工具', () => {
     tool.pointerDown(pointer(5, 4), ctx);
     tool.pointerUp(pointer(0, 0), ctx);
     expect({ x: layer.x, y: layer.y }).toEqual({ x: -2, y: -2 });
+  });
+
+  it('单击、方向键和关闭吸附的拖动均跳过内容边界扫描', ({ onTestFinished }) => {
+    const d = createDocument({
+      name: 't',
+      width: 32,
+      height: 24,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+      fill: RGBA_WHITE,
+    });
+    const read = vi.spyOn(Object.getPrototypeOf(get2d(d.activeLayer!.surface)), 'getImageData');
+    onTestFinished(() => {
+      read.mockRestore();
+    });
+    const tool = new MoveTool();
+    const ctx = ctxAt1x(d);
+    const start = pointer(12, 10);
+    const end = pointer(15, 14);
+    tool.pointerDown(start, ctx);
+    tool.pointerUp(start, ctx);
+    tool.keyDown({ code: 'ArrowRight' } as KeyboardEvent, ctx);
+    ctx.options.move.snap = false;
+    tool.pointerDown(start, ctx);
+    tool.pointerMove(end, ctx);
+    tool.pointerUp(end, ctx);
+    expect(read).not.toHaveBeenCalled();
+
+    ctx.options.move.snap = true;
+    tool.pointerDown(start, ctx);
+    tool.pointerMove(end, ctx);
+    tool.pointerUp(end, ctx);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('在边缘附近单击不会移动图层或写入历史', () => {

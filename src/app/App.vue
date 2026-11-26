@@ -77,6 +77,7 @@ const onDrop = (e: DragEvent) => {
 };
 
 const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  workspace.commitLayerOrigin();
   void flushDrafts(workspace);
   if (!workspace.hasDirtyDocuments) return;
   e.preventDefault();
@@ -84,7 +85,9 @@ const onBeforeUnload = (e: BeforeUnloadEvent) => {
 };
 
 const onVisibility = () => {
-  if (document.visibilityState === 'hidden') void flushDrafts(workspace);
+  if (document.visibilityState !== 'hidden') return;
+  workspace.commitLayerOrigin();
+  void flushDrafts(workspace);
 };
 
 const onBlur = () => {

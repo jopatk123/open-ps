@@ -43,13 +43,7 @@ const originEditable = computed(() => {
 const originX = computed(() => (workspace.activeLayer?.x ?? 0) + (liveMoveOffset()?.x ?? 0));
 const originY = computed(() => (workspace.activeLayer?.y ?? 0) + (liveMoveOffset()?.y ?? 0));
 
-function setOriginX(x: number) {
-  workspace.previewLayerOrigin(x, originY.value);
-}
-
-function setOriginY(y: number) {
-  workspace.previewLayerOrigin(originX.value, y);
-}
+const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.activeLayer?.id}`);
 </script>
 
 <template>
@@ -99,23 +93,25 @@ function setOriginY(y: number) {
         ><input v-model="o.move.snap" type="checkbox" />{{ S.options.snap }}</label
       >
       <NumberField
+        :key="`x:${originTarget}`"
         :model-value="originX"
         :label="S.options.positionX"
         :min="LAYER_ORIGIN_MIN"
         :max="LAYER_ORIGIN_MAX"
         :width="52"
         :disabled="!originEditable"
-        @update:model-value="setOriginX"
+        @update:model-value="workspace.previewLayerOrigin('x', $event)"
         @change-end="workspace.commitLayerOrigin()"
       />
       <NumberField
+        :key="`y:${originTarget}`"
         :model-value="originY"
         :label="S.options.positionY"
         :min="LAYER_ORIGIN_MIN"
         :max="LAYER_ORIGIN_MAX"
         :width="52"
         :disabled="!originEditable"
-        @update:model-value="setOriginY"
+        @update:model-value="workspace.previewLayerOrigin('y', $event)"
         @change-end="workspace.commitLayerOrigin()"
       />
     </template>
