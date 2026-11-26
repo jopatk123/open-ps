@@ -262,6 +262,38 @@ test('移动工具自动选择命中上层、点穿隐藏层，点空白不换�
   await expect(page.getByRole('menuitem', { name: '撤销 图层可见性' })).toBeVisible();
 });
 
+test('自动选择按面板刚输入的不透明度点穿并拖动下层', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 64, height: 64 });
+  await setZoom(page, 100);
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  const host = page.getByRole('region', { name: '画布' });
+  await host.click();
+  await page.keyboard.press('Alt+Backspace');
+  await page.getByRole('checkbox', { name: '自动选择' }).check();
+
+  const panel = page.getByRole('region', { name: '图层' });
+  const top = panel.getByRole('option', { name: '图层 1' });
+  const base = panel.getByRole('option', { name: '背景' });
+  const opacity = panel.getByRole('textbox', { name: '不透明度:' });
+  await opacity.fill('0');
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 12, y);
+  await page.mouse.up();
+
+  await expect(base).toHaveAttribute('aria-selected', 'true');
+  await expect(opacity).toHaveValue('100%');
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '撤销 移动' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await top.click();
+  await expect(opacity).toHaveValue('0%');
+});
+
 test('右键菜单作用于目标层并复制整层，面板菜单可重命名', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 64, height: 64 });

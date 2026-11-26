@@ -41,4 +41,27 @@ describe('移动工具命中测试', () => {
     expect(hitTestLayer(d, { x: 1, y: 1 })?.name).toBe('背景');
     expect(hitTestLayer(d, { x: -1, y: 0 })).toBeNull();
   });
+
+  it('只命中画布内的像素，即使图层延伸到了画布外', () => {
+    const d = createDocument({
+      name: 't',
+      width: 8,
+      height: 8,
+      baseLayerName: '背景',
+      nextLayerNumber: 2,
+    });
+    const layer = new Layer({ name: '上', width: 10, height: 10, x: -1, y: -1, fill: RGBA_WHITE });
+    d.insertLayer(layer, 1);
+
+    expect(hitTestLayer(d, { x: 0, y: 0 })).toBe(layer);
+    expect(hitTestLayer(d, { x: 7.9, y: 7.9 })).toBe(layer);
+    for (const point of [
+      { x: -0.1, y: 0 },
+      { x: 0, y: -0.1 },
+      { x: 8, y: 0 },
+      { x: 0, y: 8 },
+    ]) {
+      expect(hitTestLayer(d, point)).toBeNull();
+    }
+  });
 });

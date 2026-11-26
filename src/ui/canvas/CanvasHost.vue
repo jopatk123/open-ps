@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isEditableTarget } from '../../app/keyboard';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
@@ -115,6 +116,14 @@ function focusTextEditor() {
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
   if (e.button !== PRIMARY_POINTER_BUTTON || captured !== null || !el) return;
+  if (
+    workspace.activeDocumentId &&
+    !workspace.textEditor &&
+    isEditableTarget(el.ownerDocument.activeElement)
+  ) {
+    // 先让面板输入框失焦提交，再用最新的图层属性处理画布操作。
+    el.focus({ preventScroll: true });
+  }
   const ev = toInput(e);
   if (!ev) return;
   const capturedPointer = workspace.handleCanvasPointer('down', e.pointerId, ev);

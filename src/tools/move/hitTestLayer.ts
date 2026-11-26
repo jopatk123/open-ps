@@ -3,8 +3,9 @@ import type { Layer } from '../../document/Layer';
 import { readPixels } from '../../document/surface';
 import type { Point } from '../../lib/geometry';
 
-/** 从上到下命中第一个在该点有不透明像素的可见层；隐藏、零不透明度和完全透明可点穿。 */
+/** 在画布范围内从上到下命中第一个在该点有非零 Alpha 的可见层。 */
 export function hitTestLayer(doc: Document, point: Point): Layer | null {
+  if (point.x < 0 || point.y < 0 || point.x >= doc.width || point.y >= doc.height) return null;
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const layer = doc.layers[i]!;
     if (!layer.visible || layer.opacity <= 0) continue;
