@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
 export interface PopupMenuItem {
   id: string;
@@ -18,14 +18,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   activate: [id: string];
-  close: [];
+  close: [restoreFocus: boolean];
 }>();
 
 const root = ref<HTMLElement | null>(null);
+const menuId = useId();
 const hot = ref(-1);
 const pos = ref({ left: props.x, top: props.y });
-
-const firstEnabled = computed(() => props.items.findIndex((item) => !item.disabled));
 
 function moveHot(dir: 1 | -1) {
   const n = props.items.length;
@@ -47,8 +46,11 @@ function activate(item: PopupMenuItem) {
 
 function onKeydown(e: KeyboardEvent) {
   switch (e.key) {
+    case 'Tab':
+      emit('close', true);
+      return;
     case 'Escape':
-      emit('close');
+      emit('close', true);
       break;
     case 'ArrowDown':
       moveHot(1);
@@ -56,7 +58,8 @@ function onKeydown(e: KeyboardEvent) {
     case 'ArrowUp':
       moveHot(-1);
       break;
-    case 'Enter': {
+    case 'Enter':
+    case ' ': {
       const item = props.items[hot.value];
       if (item) activate(item);
       break;
@@ -71,7 +74,13 @@ function onKeydown(e: KeyboardEvent) {
 function onOutsidePointer(e: PointerEvent) {
   const target = e.target as Node;
   if (root.value?.contains(target) || props.exclude?.contains(target)) return;
-  emit('close');
+  emit('close', false);
+}
+
+function onFocusOut(e: FocusEvent) {
+  const target = e.relatedTarget;
+  if (target instanceof Node && props.exclude?.contains(target)) return;
+  emit('close', false);
 }
 
 function clamp() {
@@ -84,21 +93,26 @@ function clamp() {
 }
 
 function onWindowBlur() {
-  emit('close');
+  emit('close', false);
 }
 
-onMounted(async () => {
-  hot.value = firstEnabled.value;
-  await nextTick();
+watch(
+  () => props.items,
+  (items) => {
+    const current = items[hot.value];
+    if (!current || current.disabled) hot.value = items.findIndex((item) => !item.disabled);
+  },
+  { immediate: true },
+);
+
+onMounted(() => {
   clamp();
-  root.value?.focus();
-  window.addEventListener('keydown', onKeydown, true);
+  root.value?.focus({ preventScroll: true });
   document.addEventListener('pointerdown', onOutsidePointer, true);
   window.addEventListener('blur', onWindowBlur);
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown, true);
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   window.removeEventListener('blur', onWindowBlur);
 });
@@ -111,11 +125,16 @@ onBeforeUnmount(() => {
     role="menu"
     tabindex="-1"
     :aria-label="label"
+    :aria-activedescendant="hot >= 0 ? `${menuId}-${hot}` : undefined"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
+    @keydown="onKeydown"
+    @focusout="onFocusOut"
+    @mousedown.prevent
   >
     <template v-for="(item, i) in items" :key="item.id">
       <li v-if="item.separatorBefore" class="separator" role="separator" />
       <li
+        :id="`${menuId}-${i}`"
         class="item"
         role="menuitem"
         :class="{ disabled: item.disabled, hot: hot === i }"

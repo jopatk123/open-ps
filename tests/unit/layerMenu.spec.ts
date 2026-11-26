@@ -25,7 +25,7 @@ describe('图层面板菜单可用性', () => {
 
   function disabled(layerId: string) {
     return Object.fromEntries(
-      layerMenuItems(s.activeDocument(), layerId).map((item) => [item.id, item.disabled]),
+      layerMenuItems(s.activeSummary, layerId).map((item) => [item.id, item.disabled]),
     );
   }
 

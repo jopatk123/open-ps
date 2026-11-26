@@ -44,14 +44,16 @@ test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤�
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
 
   const layerMenu = page.getByRole('menubar').getByRole('menuitem', { name: '图层', exact: true });
-  await layerMenu.click();
+  await layers.first().click({ button: 'right' });
   await page
-    .getByRole('menu', { name: '图层' })
+    .getByRole('menu', { name: '图层菜单' })
     .getByRole('menuitem', { name: /向下合并/ })
     .click();
   const confirm = page.getByRole('dialog', { name: '无法向下合并' });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: '取消' }).click();
+  await expect(confirm.getByRole('button', { name: '盖印可见图层' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(layers.first()).toBeFocused();
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
   await expect.poll(() => sampleCenterRgb(page)).toEqual([78, 78, 78]);
 
@@ -151,6 +153,76 @@ test('图层面板显示真实缩略图，撤销和切换文档不串图', async
   await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
 });
 
+test('图层表面改变比例后缩略图保留像素', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 255, 255, 255]);
+
+  await page.getByRole('menuitem', { name: '图像', exact: true }).click();
+  await page.getByRole('menuitem', { name: /图像大小/ }).click();
+  const resize = page.getByRole('dialog', { name: '图像大小' });
+  await resize.getByRole('checkbox', { name: '约束比例' }).uncheck();
+  await resize.locator('#is-w').fill('64');
+  await resize.getByRole('button', { name: '确定' }).click();
+
+  const thumb = page.locator('[data-layer="背景"] canvas');
+  await expect(thumb).toHaveAttribute('height', '15');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 255, 255, 255]);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(thumb).toHaveAttribute('height', '30');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 255, 255, 255]);
+});
+
+test('填充图层只重绘该层的缩略图', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 255, 255, 255]);
+
+  const background = page.locator('[data-layer="背景"] canvas');
+  await background.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext('2d')!;
+    const clearRect = ctx.clearRect.bind(ctx);
+    ctx.clearRect = (...args) => {
+      canvas.dataset.redrawn = 'true';
+      clearRect(...args);
+    };
+  });
+
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sampleThumb(page, '图层 1')).toEqual([0, 0, 0, 255]);
+  expect(await background.getAttribute('data-redrawn')).toBeNull();
+});
+
+test('菜单支持空格激活和 Tab 离开', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const trigger = panel.getByRole('button', { name: '面板菜单' });
+  const menu = page.getByRole('menu', { name: '面板菜单' });
+
+  await trigger.click();
+  await expect(menu).toBeFocused();
+  await trigger.click();
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(menu).toHaveCount(0);
+  await expect(panel.getByRole('combobox', { name: '混合模式' })).toBeFocused();
+
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(panel.getByRole('listbox').getByRole('option')).toHaveText(['背景 副本', '背景']);
+});
+
 test('右键菜单作用于目标层并复制整层，面板菜单可重命名', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 64, height: 64 });
@@ -172,21 +244,27 @@ test('右键菜单作用于目标层并复制整层，面板菜单可重命名',
   await page.keyboard.press('m');
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
-  await page.mouse.move(box.x + 8, box.y + 8);
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(center.x - 20, center.y - 4);
   await page.mouse.down();
-  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.move(center.x - 8, center.y + 4);
   await page.mouse.up();
 
   await layers.click({ button: 'right' });
   await context.getByRole('menuitem', { name: '复制图层', exact: true }).click();
   await expect(layers).toHaveText(['背景 副本', '背景']);
+  const copyThumb = page.locator('[data-layer="背景 副本"] canvas');
+  await expect(copyThumb).toHaveAttribute('height', '30');
   await expect.poll(() => sampleThumb(page, '背景 副本')).toEqual([255, 0, 0, 255]);
 
   await page.keyboard.press('ControlOrMeta+KeyZ');
-  await page.getByLabel('画布').click();
+  await expect(layers).toHaveText(['背景']);
   await page.keyboard.press('ControlOrMeta+KeyJ');
   await expect(layers).toHaveText(['背景 副本', '背景']);
-  await expect.poll(async () => (await sampleThumb(page, '背景 副本'))[3]).toBe(0);
+  await expect
+    .poll(() => copyThumb.evaluate((canvas: HTMLCanvasElement) => canvas.height))
+    .toBeLessThan(30);
+  await expect.poll(() => sampleThumb(page, '背景 副本')).toEqual([255, 0, 0, 255]);
 
   await panel.getByRole('button', { name: '创建新图层' }).click();
   await page.locator('[data-layer="背景"]').click({ button: 'right' });

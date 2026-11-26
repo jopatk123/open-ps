@@ -38,9 +38,7 @@ const blendMode = computed({
   },
 });
 
-const menuItems = computed(() =>
-  layerMenuItems(workspace.activeDocument(), ui.layerMenu?.layerId ?? undefined),
-);
+const menuItems = computed(() => layerMenuItems(tab.value, ui.layerMenu?.layerId ?? undefined));
 
 // ---------- 重命名 ----------
 const editingId = ref<LayerSummary['id'] | null>(null);
@@ -183,7 +181,7 @@ function openContextMenu(e: MouseEvent, layer: LayerSummary) {
 
 function togglePanelMenu() {
   if (ui.layerMenu?.source === 'panel') {
-    ui.closeLayerMenu();
+    closeLayerMenu(true);
     return;
   }
   const rect = panelMenuBtn.value?.getBoundingClientRect();
@@ -196,16 +194,17 @@ function togglePanelMenu() {
   });
 }
 
-function closeLayerMenu() {
+function closeLayerMenu(shouldRestoreFocus: boolean) {
   if (!ui.layerMenu) return;
   ui.closeLayerMenu();
-  restoreMenuFocus();
+  if (shouldRestoreFocus) restoreMenuFocus();
+  else restoreFocus.value = null;
 }
 
 function restoreMenuFocus() {
   const el = restoreFocus.value;
   restoreFocus.value = null;
-  el?.focus();
+  (el?.isConnected ? el : panelMenuBtn.value)?.focus({ preventScroll: true });
 }
 
 function onMenuActivate(id: string) {
@@ -231,8 +230,8 @@ function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
       break;
     case 'duplicateTo':
       workspace.selectLayer(layerId);
+      restoreMenuFocus();
       ui.openDialog('duplicateTo');
-      restoreFocus.value = null;
       return;
     case 'bringToFront':
       workspace.bringLayerToFront(layerId);
@@ -243,13 +242,13 @@ function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
     case 'mergeDown':
       workspace.selectLayer(layerId);
       workspace.mergeDown();
-      restoreFocus.value = null;
-      return;
+      break;
     case 'delete':
       workspace.deleteLayer(layerId);
       break;
   }
-  restoreMenuFocus();
+  if (ui.isModalOpen) restoreMenuFocus();
+  else void nextTick(restoreMenuFocus);
 }
 
 watch(
@@ -257,6 +256,7 @@ watch(
   () => {
     cancelDrag();
     ui.closeLayerMenu();
+    restoreFocus.value = null;
   },
   { flush: 'sync' },
 );

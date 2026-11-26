@@ -1,5 +1,4 @@
 import { intersectRect, unionRect } from '../../lib/geometry';
-import type { LayerId } from '../../lib/id';
 import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
 import { AddLayerCommand } from '../history/commands/AddLayerCommand';
@@ -12,16 +11,12 @@ import { assertLayerSurfaceSize } from './canvasGeometry';
 import { compositeLayers } from './compositeLayers';
 import { layerRect } from './floatPixels';
 
-export function canMergeDownAt(doc: Document, layerId: LayerId): boolean {
-  const i = doc.layerIndex(layerId);
-  if (i <= 0) return false;
-  const top = doc.layers[i];
-  const below = doc.layers[i - 1];
-  return !!top?.visible && !!below?.visible;
+export function canMergeDownAt(layers: readonly Pick<Layer, 'visible'>[], index: number): boolean {
+  return index > 0 && !!layers[index]?.visible && !!layers[index - 1]?.visible;
 }
 
 export function canMergeDown(doc: Document): boolean {
-  return canMergeDownAt(doc, doc.activeLayerId);
+  return canMergeDownAt(doc.layers, doc.layerIndex(doc.activeLayerId));
 }
 
 export function canStampVisible(doc: Document): boolean {

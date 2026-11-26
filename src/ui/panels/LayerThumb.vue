@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import {
   cancelLayerThumbPaint,
+  LAYER_THUMB_MAX,
   paintLayerThumb,
   scheduleLayerThumbPaint,
-  thumbDisplaySize,
 } from '../../app/layerThumbs';
 import { useWorkspaceStore, type LayerSummary } from '../../app/stores/workspace';
 import type { DocumentId } from '../../lib/id';
@@ -18,38 +18,19 @@ const props = defineProps<{
 const workspace = useWorkspaceStore();
 const canvas = ref<HTMLCanvasElement | null>(null);
 
-function surfaceSize() {
-  const surface = workspace.documentOf(props.documentId)?.layerById(props.layer.id)?.surface;
-  return thumbDisplaySize(surface?.width ?? 1, surface?.height ?? 1);
-}
-
-const size = ref(surfaceSize());
-
-function paint() {
-  const el = canvas.value;
-  const layer = workspace.documentOf(props.documentId)?.layerById(props.layer.id);
-  if (!el || !layer) return;
-  size.value = surfaceSize();
-  paintLayerThumb(el, layer);
-}
-
+// 缩略图尺寸由绘制函数设置，避免绘制后再次修改画布尺寸而清空像素。
 watch(
-  () => [props.documentId, props.layer.id, props.layer.thumbVersion] as const,
-  () => {
-    if (!canvas.value || props.layer.isText) return;
-    scheduleLayerThumbPaint(canvas.value, paint);
+  [canvas, () => props.documentId, () => props.layer.id, () => props.layer.thumbVersion],
+  ([el, documentId, layerId], _, onCleanup) => {
+    if (!el) return;
+    scheduleLayerThumbPaint(el, () => {
+      const layer = workspace.documentOf(documentId)?.layerById(layerId);
+      if (layer) paintLayerThumb(el, layer);
+    });
+    onCleanup(() => cancelLayerThumbPaint(el));
   },
   { flush: 'post' },
 );
-
-watch(canvas, (el) => {
-  if (!el || props.layer.isText) return;
-  scheduleLayerThumbPaint(el, paint);
-});
-
-onBeforeUnmount(() => {
-  if (canvas.value) cancelLayerThumbPaint(canvas.value);
-});
 </script>
 
 <template>
@@ -58,8 +39,8 @@ onBeforeUnmount(() => {
     v-else
     ref="canvas"
     class="thumb ps-checker"
-    :width="size.width"
-    :height="size.height"
+    :width="LAYER_THUMB_MAX"
+    :height="LAYER_THUMB_MAX"
     :data-thumb-version="layer.thumbVersion"
   />
 </template>
