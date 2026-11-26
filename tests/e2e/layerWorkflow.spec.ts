@@ -94,7 +94,8 @@ test('正常混合取整会变色时提示盖印，画面一致时可合并并�
     await opacity.fill('50');
     await opacity.press('Enter');
   }
-  await expect.poll(async () => (await sampleCenterRgb(page))[0]).toBeLessThan(70);
+  // 两层 50% 黑色叠在白底后约为 63，先等画布从填充时的全黑刷新。
+  await expect.poll(async () => Math.abs((await sampleCenterRgb(page))[0]! - 63)).toBeLessThan(3);
   const before = await sampleCenterRgb(page);
 
   await canvas.focus();
@@ -364,9 +365,12 @@ test('图层面板多选可批量显隐、键盘选层，Esc 取消拖排', asyn
   const layers = panel.getByRole('listbox', { name: '图层' }).getByRole('option');
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
 
-  await layers.nth(0).locator('.name').click();
-  await layers.nth(0).press('Shift+ArrowDown');
-  await layers.nth(1).press('Shift+ArrowDown');
+  await panel.getByRole('textbox', { name: '不透明度' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(layers.nth(0)).toBeFocused();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(layers.nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+ArrowDown');
   await expect(layers.nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(layers.nth(2)).toHaveAttribute('aria-selected', 'true');
@@ -401,4 +405,75 @@ test('图层面板多选可批量显隐、键盘选层，Esc 取消拖排', asyn
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(layers).toHaveText(['这是一个非常非常长的图层名称用于提示', '图层 1', '背景']);
+});
+
+test('非连续多选可从位于最上层的图层菜单置顶，一次撤销恢复顺序', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  const layers = panel.getByRole('listbox').getByRole('option');
+  await layers
+    .last()
+    .locator('.name')
+    .click({ modifiers: ['ControlOrMeta'] });
+  await layers.first().locator('.name').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '置顶' }).click();
+  await expect(layers).toHaveText(['图层 2', '背景', '图层 1']);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
+});
+
+test('长列表拖排会自动滚动，取消后可以重新拖动整组选中层', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.getByRole('region', { name: '图层' });
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  for (let i = 0; i < 24; i++) await create.click();
+  const list = panel.getByRole('listbox');
+  const layers = list.getByRole('option');
+  const initial = await layers.allTextContents();
+  await layers
+    .nth(1)
+    .locator('.name')
+    .click({ modifiers: ['Shift'] });
+  await expect(list.locator('[aria-selected="true"]')).toHaveCount(2);
+
+  async function dragToBottom() {
+    await list.evaluate((el) => {
+      el.scrollTop = 0;
+      el.addEventListener(
+        'pointerdown',
+        (event) => {
+          el.dataset.testPointerId = String((event as PointerEvent).pointerId);
+        },
+        { once: true },
+      );
+    });
+    const top = (await layers.first().boundingBox())!;
+    const box = (await list.boundingBox())!;
+    await page.mouse.move(top.x + 85, top.y + top.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(top.x + 85, box.y + box.height - 3, { steps: 8 });
+    await expect
+      .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+      .toBeLessThan(1);
+  }
+
+  await dragToBottom();
+  await list.evaluate((el) => {
+    window.dispatchEvent(
+      new PointerEvent('pointercancel', { pointerId: Number(el.dataset.testPointerId) }),
+    );
+  });
+  await page.mouse.up();
+  await expect(layers).toHaveText(initial);
+
+  await dragToBottom();
+  await page.mouse.up();
+  await expect(layers).toHaveText([...initial.slice(2), ...initial.slice(0, 2)]);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(initial);
 });

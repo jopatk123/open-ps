@@ -26,6 +26,8 @@ const tab = computed(() => workspace.activeSummary);
 const active = computed(() => workspace.activeLayer);
 /** 列表顶部为最上层 */
 const rows = computed(() => (tab.value ? [...tab.value.layers].reverse() : []));
+const selectedIds = computed(() => new Set(tab.value?.selectedLayerIds));
+const stack = computed(() => tab.value?.layers.map((layer) => layer.id) ?? []);
 
 const opacity = computed({
   get: () => active.value?.opacity ?? 100,
@@ -76,6 +78,7 @@ interface DragState {
   startY: number;
   lastY: number;
   active: boolean;
+  overList: boolean;
   /** 插入位置（显示顺序，0..rows.length） */
   insertAt: number;
   overNew: boolean;
@@ -88,25 +91,25 @@ const drag = ref<DragState | null>(null);
 let scrollDir = 0;
 let scrollRaf = 0;
 
-function isSelected(id: LayerSummary['id']): boolean {
-  return !!tab.value?.selectedLayerIds.includes(id);
-}
-
-function stackIds(): LayerId[] {
-  return tab.value?.layers.map((layer) => layer.id) ?? [];
-}
+const dropIndex = computed(() => {
+  const d = drag.value;
+  if (!d?.active || !d.overList) return -1;
+  const next = insertSelectedAtDisplayIndex(stack.value, [...selectedIds.value], d.insertAt);
+  return sameLayerOrder(stack.value, next) ? -1 : d.insertAt;
+});
 
 function pointerInsertAt(clientY: number): number {
-  const els = list.value?.querySelectorAll<HTMLElement>('.layer-row') ?? [];
-  let at = els.length;
-  for (let i = 0; i < els.length; i++) {
-    const r = els[i]!.getBoundingClientRect();
-    if (clientY < r.top + r.height / 2) {
-      at = i;
-      break;
-    }
+  const children = list.value?.children;
+  if (!children) return 0;
+  let first = 0;
+  let end = children.length;
+  while (first < end) {
+    const mid = Math.floor((first + end) / 2);
+    const row = children[mid]!.getBoundingClientRect();
+    if (clientY < row.top + row.height / 2) end = mid;
+    else first = mid + 1;
   }
-  return at;
+  return first;
 }
 
 function stopEdgeScroll() {
@@ -123,7 +126,12 @@ function startEdgeScroll() {
       scrollRaf = 0;
       return;
     }
+    const previous = list.value.scrollTop;
     list.value.scrollTop += scrollDir * EDGE_SCROLL_SPEED;
+    if (list.value.scrollTop === previous) {
+      scrollRaf = 0;
+      return;
+    }
     d.insertAt = pointerInsertAt(d.lastY);
     scrollRaf = requestAnimationFrame(step);
   };
@@ -138,61 +146,80 @@ function onRowPointerDown(e: PointerEvent, l: LayerSummary) {
   }
   const toggle = e.ctrlKey || e.metaKey;
   const range = e.shiftKey && !toggle;
-  const already = isSelected(l.id);
+  const already = selectedIds.value.has(l.id);
+  const row = e.currentTarget as HTMLElement;
   if (toggle) workspace.selectLayer(l.id, 'toggle');
   else if (range) workspace.selectLayer(l.id, 'range');
   else if (!already) workspace.selectLayer(l.id, 'exclusive');
-  (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+  row.focus({ preventScroll: true });
+  if (toggle || range) return;
   drag.value = {
     pointerId: e.pointerId,
-    row: e.currentTarget as HTMLElement,
+    row,
     layerId: l.id,
     startY: e.clientY,
     lastY: e.clientY,
     active: false,
-    insertAt: pointerInsertAt(e.clientY),
+    overList: false,
+    insertAt: -1,
     overNew: false,
-    collapseOnClick: !toggle && !range && already,
+    collapseOnClick: already,
   };
   window.addEventListener('pointermove', onDragMove);
-  window.addEventListener('pointerup', onDragEnd);
-  window.addEventListener('pointercancel', onDragEnd);
-  window.addEventListener('keydown', onDragKey);
+  window.addEventListener('pointerup', onDragUp);
+  window.addEventListener('pointercancel', onDragCancel);
+  window.addEventListener('keydown', onDragKey, true);
   window.addEventListener('blur', finishDrag);
 }
 
 function onDragKey(e: KeyboardEvent) {
-  if (e.code !== 'Escape' || e.repeat || !drag.value?.active) return;
+  if (e.code !== 'Escape' || !drag.value) return;
   e.preventDefault();
+  e.stopImmediatePropagation();
   cancelDrag();
 }
 
 function onDragMove(e: PointerEvent) {
   const d = drag.value;
   if (!d || d.pointerId !== e.pointerId) return;
-  d.lastY = e.clientY;
   if (!d.active) {
     if (Math.abs(e.clientY - d.startY) < DRAG_THRESHOLD) return;
+    if (!d.row.isConnected) {
+      cancelDrag();
+      return;
+    }
     d.row.setPointerCapture(d.pointerId);
     d.active = true;
-    d.collapseOnClick = false;
   }
-  d.insertAt = pointerInsertAt(e.clientY);
-  const nb = newButton.value?.getBoundingClientRect();
-  d.overNew =
-    !!nb &&
-    e.clientX >= nb.left &&
-    e.clientX <= nb.right &&
-    e.clientY >= nb.top &&
-    e.clientY <= nb.bottom;
+  const direction = updateDropTarget(d, e);
+  if (!direction) {
+    stopEdgeScroll();
+    return;
+  }
+  scrollDir = direction;
+  startEdgeScroll();
+}
+
+function containsPointer(box: DOMRect | undefined, { clientX, clientY }: PointerEvent): boolean {
+  return (
+    !!box &&
+    clientX >= box.left &&
+    clientX < box.right &&
+    clientY >= box.top &&
+    clientY < box.bottom
+  );
+}
+
+function updateDropTarget(d: DragState, e: PointerEvent): number {
+  d.lastY = e.clientY;
+  d.overNew = containsPointer(newButton.value?.getBoundingClientRect(), e);
   const box = list.value?.getBoundingClientRect();
-  scrollDir = 0;
-  if (box) {
-    if (e.clientY < box.top + EDGE_SCROLL_PX) scrollDir = -1;
-    else if (e.clientY > box.bottom - EDGE_SCROLL_PX) scrollDir = 1;
-  }
-  if (scrollDir) startEdgeScroll();
-  else stopEdgeScroll();
+  d.overList = containsPointer(box, e);
+  if (!box || !d.overList) return 0;
+  d.insertAt = pointerInsertAt(e.clientY);
+  if (e.clientY < box.top + EDGE_SCROLL_PX) return -1;
+  if (e.clientY > box.bottom - EDGE_SCROLL_PX) return 1;
+  return 0;
 }
 
 function cancelDrag() {
@@ -200,51 +227,56 @@ function cancelDrag() {
   drag.value = null;
   stopEdgeScroll();
   window.removeEventListener('pointermove', onDragMove);
-  window.removeEventListener('pointerup', onDragEnd);
-  window.removeEventListener('pointercancel', onDragEnd);
-  window.removeEventListener('keydown', onDragKey);
+  window.removeEventListener('pointerup', onDragUp);
+  window.removeEventListener('pointercancel', onDragCancel);
+  window.removeEventListener('keydown', onDragKey, true);
   window.removeEventListener('blur', finishDrag);
   if (d?.active && d.row.hasPointerCapture(d.pointerId)) d.row.releasePointerCapture(d.pointerId);
 }
 
-function onDragEnd(e: PointerEvent) {
+function onDragCancel(e: PointerEvent) {
+  if (drag.value?.pointerId === e.pointerId) cancelDrag();
+}
+
+function onLostCapture(e: PointerEvent) {
   if (drag.value?.pointerId === e.pointerId) finishDrag();
+}
+
+function onDragUp(e: PointerEvent) {
+  const d = drag.value;
+  if (!d || d.pointerId !== e.pointerId) return;
+  if (!d.active) {
+    cancelDrag();
+    if (d.collapseOnClick && selectedIds.value.has(d.layerId)) {
+      workspace.selectLayer(d.layerId, 'exclusive');
+    }
+    return;
+  }
+  updateDropTarget(d, e);
+  finishDrag();
 }
 
 function finishDrag() {
   const d = drag.value;
   cancelDrag();
-  if (!d) return;
-  if (!d.active) {
-    if (d.collapseOnClick) workspace.selectLayer(d.layerId, 'exclusive');
-    return;
-  }
-  if (!rows.value.some((row) => row.id === d.layerId)) return;
+  if (!d?.active || !selectedIds.value.has(d.layerId)) return;
   if (d.overNew) {
     workspace.duplicateLayer(d.layerId);
     return;
   }
-  workspace.dropSelectedLayers(d.insertAt);
-}
-
-function dropClass(i: number) {
-  const d = drag.value;
-  if (!d?.active || d.overNew) return '';
-  const stack = stackIds();
-  const next = insertSelectedAtDisplayIndex(stack, tab.value?.selectedLayerIds ?? [], d.insertAt);
-  if (sameLayerOrder(stack, next)) return '';
-  if (d.insertAt === i) return 'drop-before';
-  if (d.insertAt === rows.value.length && i === rows.value.length - 1) return 'drop-after';
-  return '';
+  if (d.overList) workspace.dropSelectedLayers(d.insertAt);
 }
 
 function onListKeydown(e: KeyboardEvent) {
   if (editingId.value || (e.code !== 'ArrowUp' && e.code !== 'ArrowDown')) return;
   e.preventDefault();
   e.stopPropagation();
+  if (drag.value?.active) return;
   const delta = e.code === 'ArrowUp' ? -1 : 1;
   const ids = rows.value.map((row) => row.id);
-  const current = ids.indexOf(active.value?.id ?? '');
+  const focusedId = (e.target as HTMLElement).closest<HTMLElement>('[data-layer-id]')?.dataset
+    .layerId;
+  const current = ids.indexOf(focusedId ?? active.value?.id ?? '');
   if (current < 0) return;
   const next = Math.max(0, Math.min(ids.length - 1, current + delta));
   const id = ids[next];
@@ -263,7 +295,7 @@ const panelMenuBtn = ref<HTMLButtonElement | null>(null);
 function openContextMenu(e: MouseEvent, layer: LayerSummary) {
   e.preventDefault();
   cancelDrag();
-  if (!isSelected(layer.id)) workspace.selectLayer(layer.id);
+  if (!selectedIds.value.has(layer.id)) workspace.selectLayer(layer.id);
   restoreFocus.value = e.currentTarget as HTMLElement;
   ui.openLayerMenu({ source: 'context', layerId: layer.id, x: e.clientX, y: e.clientY });
 }
@@ -415,21 +447,19 @@ onBeforeUnmount(() => {
         :key="l.id"
         class="layer-row"
         role="option"
-        :class="[
-          {
-            active: l.id === active?.id,
-            selected: isSelected(l.id),
-            dragging: drag?.active && isSelected(l.id),
-          },
-          dropClass(i),
-        ]"
-        :aria-selected="isSelected(l.id)"
+        :class="{
+          active: l.id === active?.id,
+          selected: selectedIds.has(l.id),
+          dragging: drag?.active && selectedIds.has(l.id),
+          'drop-before': dropIndex === i,
+          'drop-after': dropIndex === rows.length && i === rows.length - 1,
+        }"
+        :aria-selected="selectedIds.has(l.id)"
         :data-layer="l.name"
         :data-layer-id="l.id"
-        tabindex="-1"
+        :tabindex="l.id === active?.id ? 0 : -1"
         @pointerdown="onRowPointerDown($event, l)"
-        @keydown="onListKeydown"
-        @lostpointercapture.self="onDragEnd"
+        @lostpointercapture.self="onLostCapture"
         @contextmenu="openContextMenu($event, l)"
       >
         <button
@@ -578,10 +608,18 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 
-.layer-row.selected,
-.layer-row.active {
+.layer-row.selected {
   color: var(--ps-highlight-text);
   background: var(--ps-highlight);
+}
+
+.layer-row.selected.active {
+  box-shadow: inset 2px 0 var(--ps-highlight-text);
+}
+
+.layer-row:focus-visible {
+  outline: 1px solid var(--ps-highlight-text);
+  outline-offset: -2px;
 }
 
 .layer-row.dragging {

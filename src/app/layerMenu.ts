@@ -1,4 +1,5 @@
 import { canMergeDownAt } from '../document/ops/merge';
+import { moveSelectedToEdge, sameLayerOrder } from '../document/ops/layerOrder';
 import type { LayerId } from '../lib/id';
 import type { DocumentSummary } from './stores/workspaceSummary';
 import { S } from './strings';
@@ -20,6 +21,9 @@ export function layerMenuItems(
   const layers = doc?.layers ?? [];
   const index = layers.findIndex((layer) => layer.id === layerId);
   const hasLayer = index >= 0;
+  const stack = layers.map((layer) => layer.id);
+  const selected = doc?.selectedLayerIds ?? [];
+  const acting = layerId && selected.includes(layerId) ? selected : layerId ? [layerId] : [];
   return [
     { id: 'rename', label: S.layers.menuRename, disabled: !hasLayer, separatorBefore: false },
     { id: 'duplicate', label: S.layers.menuDuplicate, disabled: !hasLayer, separatorBefore: false },
@@ -32,13 +36,13 @@ export function layerMenuItems(
     {
       id: 'bringToFront',
       label: S.layers.menuBringToFront,
-      disabled: !hasLayer || index === layers.length - 1,
+      disabled: !hasLayer || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'front')),
       separatorBefore: true,
     },
     {
       id: 'sendToBack',
       label: S.layers.menuSendToBack,
-      disabled: !hasLayer || index <= 0,
+      disabled: !hasLayer || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'back')),
       separatorBefore: false,
     },
     {

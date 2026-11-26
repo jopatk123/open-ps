@@ -6,6 +6,8 @@ open-ps 是一个从零开始（greenfield）的浏览器修图工具：**界面
 
 **下一阶段继续图层工作流（Wave 3，Step 30–31）**：精确移动，随后补齐锁定。 [查看开发路线与验收标准](docs/ROADMAP.md#wave-3-图层工作流step-2631)
 
+在图层面板中，可用 `Tab` 聚焦当前图层，按上下方向键选层，按 `Shift` 扩展选区。拖排时按 `Esc` 可取消。
+
 ## 开发
 
 项目以 Node 24.22.2 为开发和 CI 基准。使用 nvm 时，运行 `nvm install` 和 `nvm use` 读取 `.nvmrc`。

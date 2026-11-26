@@ -124,7 +124,7 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
-      !usesArrowKeys(e.target) &&
+      !(e.code.startsWith('Arrow') && usesArrowKeys(e.target)) &&
       deps.handleToolKey?.(e)
     ) {
       e.preventDefault();

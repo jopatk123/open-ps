@@ -62,4 +62,17 @@ describe('图层面板菜单可用性', () => {
   it('无文档时全部禁用', () => {
     expect(layerMenuItems(undefined, undefined).every((item) => item.disabled)).toBe(true);
   });
+
+  it('置顶和置底由整组选中的顺序决定', () => {
+    seed(s);
+    s.createLayer();
+    s.createLayer();
+    const [bottom, middle, top] = s.activeDocument()!.layers;
+    s.selectLayer(bottom!.id, 'toggle');
+    expect(disabled(top!.id)).toMatchObject({ bringToFront: false, sendToBack: false });
+    expect(disabled(bottom!.id)).toMatchObject({ bringToFront: false, sendToBack: false });
+    s.bringLayerToFront(top!.id);
+    expect(disabled(bottom!.id)).toMatchObject({ bringToFront: true, sendToBack: false });
+    expect(disabled(middle!.id)).toMatchObject({ bringToFront: false, sendToBack: true });
+  });
 });

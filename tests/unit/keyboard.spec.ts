@@ -219,6 +219,8 @@ describe('全局键盘分发', () => {
     const e = press('ArrowDown', { shiftKey: true }, row);
     expect(handleToolKey).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(false);
+    expect(press('BracketRight', {}, row).defaultPrevented).toBe(true);
+    expect(handleToolKey).toHaveBeenCalledOnce();
   });
 
   it('滑杆上的方向键不交给移动工具', () => {
