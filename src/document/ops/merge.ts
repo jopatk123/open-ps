@@ -60,7 +60,7 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
     new ReplaceSurfaceCommand({
       layerId: below.id,
       before: snapshotSurface(below),
-      after: merged,
+      after: { ...merged, mask: undefined },
       label,
     }),
     new SetLayerPropsCommand({
@@ -126,7 +126,7 @@ export function mergeVisibleCommand(doc: Document, label: string): Command | nul
     new ReplaceSurfaceCommand({
       layerId: keep.id,
       before: snapshotSurface(keep),
-      after: { surface: merged.surface, x: merged.x, y: merged.y },
+      after: { surface: merged.surface, x: merged.x, y: merged.y, mask: undefined },
       label,
     }),
     new SetLayerPropsCommand({

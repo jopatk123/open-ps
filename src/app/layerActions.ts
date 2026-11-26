@@ -8,6 +8,7 @@ import {
   snapshotLayerProps,
 } from '../document/history/commands/SetLayerPropsCommand';
 import { collapsedGroupIds, focusedGroupId, setGroupFocus } from '../document/groupSession';
+import { setMaskEditLayer } from '../document/maskSession';
 import {
   actingLayerIds,
   layerSelectAnchor,
@@ -60,6 +61,7 @@ export function selectLayer(
   if (!doc || !doc.layerById(layerId)) return;
   store.commitLayerOpacity();
   setGroupFocus(doc, null);
+  setMaskEditLayer(doc, null);
   const stack = doc.layers.map((layer) => layer.id);
   if (mode === 'toggle') {
     const selected = [...selectedLayerIds(doc)];

@@ -22,7 +22,9 @@ export type LayerMenuCommand =
   | 'mergeDown'
   | 'delete'
   | 'group'
-  | 'ungroup';
+  | 'ungroup'
+  | 'createMask'
+  | 'invertMask';
 
 export interface LayerMenuItem {
   id: LayerMenuCommand;
@@ -88,6 +90,18 @@ export function layerMenuItems(
       disabled:
         container?.type !== 'group' ||
         !canUngroupUnlocked(layers, groupOfLayer(groups, layerId ?? '')),
+      separatorBefore: false,
+    },
+    {
+      id: 'createMask',
+      label: S.layers.menuCreateMask,
+      disabled: !doc?.canCreateMask,
+      separatorBefore: true,
+    },
+    {
+      id: 'invertMask',
+      label: S.layers.menuInvertMask,
+      disabled: !doc?.canInvertMask,
       separatorBefore: false,
     },
     {

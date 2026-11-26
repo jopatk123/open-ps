@@ -228,6 +228,28 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
 
     <!-- 画笔工具 B -->
     <template v-else-if="tool.id === 'brush'">
+      <span v-if="workspace.activeSummary?.editingMaskLayerId" class="group" role="radiogroup">
+        <button
+          type="button"
+          class="ps-icon-btn"
+          :title="S.options.maskHide"
+          :aria-label="S.options.maskHide"
+          :aria-pressed="o.brush.maskMode === 'hide'"
+          @click="o.brush.maskMode = 'hide'"
+        >
+          {{ S.options.maskHide }}
+        </button>
+        <button
+          type="button"
+          class="ps-icon-btn"
+          :title="S.options.maskReveal"
+          :aria-label="S.options.maskReveal"
+          :aria-pressed="o.brush.maskMode === 'reveal'"
+          @click="o.brush.maskMode = 'reveal'"
+        >
+          {{ S.options.maskReveal }}
+        </button>
+      </span>
       <NumberField
         v-model="o.brush.size"
         :label="S.options.size"

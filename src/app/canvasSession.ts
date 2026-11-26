@@ -196,7 +196,13 @@ export function sampleColor(store: WorkspaceHost, docX: number, docY: number): R
   if (shell.toolOptions.eyedropper.sample === 'current') {
     const layer = doc.activeLayer;
     if (!layer) return null;
-    return sampleSurface(layer.surface, docX - layer.x, docY - layer.y, size);
+    const color = sampleSurface(layer.surface, docX - layer.x, docY - layer.y, size);
+    if (!color || !layer.mask) return color;
+    const lx = Math.floor(docX - layer.x);
+    const ly = Math.floor(docY - layer.y);
+    if (lx < 0 || ly < 0 || lx >= layer.surface.width || ly >= layer.surface.height) return color;
+    color.a = Math.round((color.a * (layer.mask[ly * layer.surface.width + lx] ?? 0)) / 255);
+    return color;
   }
   return sampleSurface(view.compositor.composite(), docX, docY, size);
 }

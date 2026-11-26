@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 实现基线为 Wave 4 Step 32（图层组已落地），图层工作流见 §16–§17。Step 33 蒙版仍为待实现设计。
+> 实现基线为 Wave 4 Step 32–33（图层组与图层蒙版已落地），图层工作流见 §16–§17。
 > 产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
@@ -36,6 +36,7 @@ open-ps/
 │  │  ├─ documentLifecycle.ts # 新建/打开/关闭/导出/画布与图像大小
 │  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、锁定、合并、栅格化
 │  │  ├─ groupActions.ts      # 编组、解散、组显隐与折叠
+│  │  ├─ maskActions.ts       # 从选区创建蒙版、反相、切换蒙版编辑目标
 │  │  ├─ layerThumbs.ts       # 图层缩略图版本缓存与绘制
 │  │  ├─ layerMenu.ts         # 面板/右键菜单项与可用性
 │  │  ├─ layerOrder.ts        # 面板拖排预览用的图层顺序计算（转发 document/ops）
@@ -54,13 +55,14 @@ open-ps/
 │  │  ├─ Layer.ts
 │  │  ├─ LayerGroup.ts
 │  │  ├─ groupSession.ts
+│  │  ├─ maskSession.ts        # 蒙版编辑目标（会话状态，不入工程）
 │  │  ├─ Selection.ts
 │  │  ├─ surface.ts           # 像素表面工厂：OffscreenCanvas / HTMLCanvasElement 兜底
 │  │  ├─ history/
 │  │  │  ├─ History.ts
 │  │  │  ├─ Command.ts
 │  │  │  └─ commands/         # PixelPatch、AddLayer、RemoveLayer、Reorder、SetSelection …
-│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、layerLock、layerGroups、blendModes、compositeLayers …
+│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、layerLock、layerGroups、layerMask、blendModes、compositeLayers …
 │  ├─ canvas/                 # 视口与渲染（不依赖 Vue）
 │  │  ├─ Viewport.ts          # 缩放/平移数学、屏幕↔文档坐标
 │  │  ├─ Compositor.ts        # 图层合成 + 合成缓存 + 脏矩形
@@ -98,7 +100,7 @@ open-ps/
 │  │  ├─ encodePdf.ts         # 合成 JPEG → 单页 PDF
 │  │  ├─ zip.ts / crc32.ts    # Store ZIP 写入；Store/Deflate 读取
 │  │  ├─ png.ts               # RGBA ↔ PNG（滤镜 0–4，8 位 RGB/RGBA）
-│  │  ├─ opsManifest.ts       # `.ops` schemaVersion 1
+│  │  ├─ opsManifest.ts       # `.ops` schemaVersion 1–2（groups / masks）
 │  │  ├─ encodeOps.ts / importOps.ts
 │  │  └─ download.ts          # <a download> + iframe 降级
 │  ├─ ui/                     # CS5 外壳（Vue 组件）
@@ -153,6 +155,7 @@ Layer（只有一种）
  ├─ id, name, visible, opacity, locked
  ├─ x, y                           像素表面左上角在文档中的偏移
  ├─ surface                        像素表面（OffscreenCanvas），尺寸可与文档不同
+ ├─ mask?: Uint8Array              可选：与表面同尺寸的灰度蒙版
  └─ text?: TextSource              可选：有则为"文字图层"，栅格化 = 删掉它
 ```
 
@@ -188,6 +191,7 @@ export class Layer {
   x: number;                  // 整数像素偏移
   y: number;
   surface: Surface;           // 像素
+  mask?: Uint8Array;          // 存在 = 有图层蒙版；尺寸与 surface 一致
   text?: TextSource;          // 存在 = 文字图层；像素始终由 text 渲染而来并保持同步
 }
 ```
@@ -321,7 +325,9 @@ export class History {
 | 命令 | 保存内容 | 用于 |
 | --- | --- | --- |
 | `PixelPatchCommand` | 图层 id + 脏矩形 + 前后两份像素数据 | 画笔、仿制、填充、删除、Alt+Backspace、滤镜、色彩调整、智能填充 |
-| `ReplaceSurfaceCommand` | 图层 id + 前后 `surface` 与偏移 | 自由变换、图像大小、裁剪（每层一个，组合成 Composite） |
+| `MaskPatchCommand` | 图层 id + 脏矩形 + 前后灰度 | 蒙版画笔 |
+| `SetLayerMaskCommand` | 图层 id + 前后整张蒙版 | 从选区创建蒙版、反相蒙版 |
+| `ReplaceSurfaceCommand` | 图层 id + 前后 `surface`、偏移与蒙版 | 自由变换、图像大小、裁剪（每层一个，组合成 Composite） |
 | `AddLayerCommand` / `RemoveLayerCommand` | 图层对象 + 下标 | 新建、复制、删除、合并 |
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |
 | `SetLayerPropsCommand` | 前后 `{name, visible, opacity, blendMode, locked, x, y}` | 重命名、显隐、不透明度、混合模式、锁定、移动工具 |
@@ -436,7 +442,7 @@ interface ToolContext {
 | 选择 M | 拖动生成矩形或椭圆 → `fromRect` / `fromEllipse` → 按选项栏羽化 `featherSelection` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框/虚椭圆。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
-| 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。 |
+| 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。蒙版编辑目标下改为混合灰度通道，松手执行 `MaskPatchCommand`，不栅格化文字。 |
 | 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 设前景色。不入历史。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
@@ -581,7 +587,7 @@ type FilterResponse =
 - 合成前按栈序解析有效显隐（像素层显隐与组显隐同时成立），保持成员与下方内容的原有混合顺序。缓存、实时预览、扁平导出、盖印、合并和 `hitTestLayer` 共用这套规则。向下合并仅允许同一容器内的相邻有效可见层，仍沿用 Step 26 的像素比对。合并可见仍产出单层，组元数据与层变更一起进入同一条历史，锁定检查覆盖全部会被移除或替换的层。
 - 画布组平移复用 `LivePaint.moveLayer` 的多个图层 ID，提交时对全部成员应用同一个位移，包含隐藏成员。按有效可见成员内容的联合边界吸附，有效可见内容为空时跳过吸附。位置输入暂保留给单层；组拖排和整组平移在预览前检查实际移动集合内的锁定，并在提交前复核。结构与顺序变更原子提交，折叠只刷新面板。
 
-### 17.2 图层蒙版（Step 33）
+### 17.2 图层蒙版（Step 33，已落地）
 
 - 每层可选一张经大小校验的单通道 `Uint8Array`，尺寸与图层 `Surface` 一致，索引使用图层局部坐标。创建时将文档选区按 `x/y` 投影到表面，选区范围外取 0。反相对每个字节计算 `255 - value`。蒙版随图层位置移动，完整复制时深拷贝，包括跨文档复制。
 - 在 `compositeLayers` 的源像素路径统一应用 `sourceAlpha × mask / 255`，再执行图层不透明度和混合模式；无蒙版层沿用现有绘制路径。分块处理蒙版与脏区交集。缓存、实时预览、导出、取色和盖印使用同一结果。命中测试和内容边界读取遮罩后的 Alpha，蒙版编辑使相关缓存失效。内容缩略图保留原像素，独立灰度缩略图跟随蒙版版本更新。

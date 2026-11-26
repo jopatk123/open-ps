@@ -3,6 +3,7 @@ import type { Layer } from '../Layer';
 import type { Selection } from '../Selection';
 import { readPixels, type PixelBlock } from '../surface';
 import { fadePixelAlpha } from './pixelMix';
+import { applyLayerMaskToBlock } from './layerMask';
 
 function layerRect(layer: Layer): Rect {
   return {
@@ -31,6 +32,7 @@ export function extractLayerSprite(
     width: layer.surface.width,
     height: layer.surface.height,
   });
+  applyLayerMaskToBlock(pixels, layer, rect);
   for (let i = 3; i < pixels.data.length; i += 4) {
     if ((pixels.data[i] ?? 0) > 0) return { rect, pixels };
   }
@@ -47,6 +49,7 @@ export function extractSelectionSprite(
   const rect = bounds ?? hit;
   const local = { ...rect, x: rect.x - layer.x, y: rect.y - layer.y };
   const pixels = readPixels(layer.surface, local);
+  applyLayerMaskToBlock(pixels, layer, rect);
   let any = false;
   for (let y = 0; y < rect.height; y++) {
     for (let x = 0; x < rect.width; x++) {

@@ -1,6 +1,8 @@
 import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
 import { collapsedGroupIds, focusedGroupId } from '../../document/groupSession';
+import { maskEditLayerId } from '../../document/maskSession';
+import { canCreateLayerMask, canInvertLayerMask } from '../../document/ops/layerMask';
 import { syncLayerSelection } from '../../document/layerSelection';
 import { canMergeDown } from '../../document/ops/merge';
 import type { BlendMode } from '../../document/ops/blendModes';
@@ -19,6 +21,7 @@ export interface LayerSummary {
   y: number;
   isText: boolean;
   locked: boolean;
+  hasMask: boolean;
   thumbVersion: number;
 }
 
@@ -49,6 +52,9 @@ export interface DocumentSummary {
   groups: GroupSummary[];
   collapsedGroupIds: GroupId[];
   focusedGroupId: GroupId | null;
+  editingMaskLayerId: LayerId | null;
+  canCreateMask: boolean;
+  canInvertMask: boolean;
   canMergeDown: boolean;
   activeLayerId: LayerId;
   selectedLayerIds: LayerId[];
@@ -71,6 +77,7 @@ export function viewSummaryOf(
 }
 
 export function summaryOf(doc: Document): DocumentSummary {
+  const selectedLayerIds = syncLayerSelection(doc);
   return {
     ...viewSummaryOf(doc),
     id: doc.id,
@@ -93,6 +100,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       y: l.y,
       isText: l.isText,
       locked: l.locked,
+      hasMask: !!l.mask,
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
     groups: doc.groups.map((group) => ({
@@ -103,8 +111,12 @@ export function summaryOf(doc: Document): DocumentSummary {
     })),
     collapsedGroupIds: [...collapsedGroupIds(doc)],
     focusedGroupId: focusedGroupId(doc),
+    editingMaskLayerId: maskEditLayerId(doc),
+    canCreateMask:
+      !focusedGroupId(doc) && canCreateLayerMask(doc.layers, selectedLayerIds, doc.selection),
+    canInvertMask: !focusedGroupId(doc) && canInvertLayerMask(doc.layers, selectedLayerIds),
     canMergeDown: canMergeDown(doc),
     activeLayerId: doc.activeLayerId,
-    selectedLayerIds: syncLayerSelection(doc),
+    selectedLayerIds,
   };
 }

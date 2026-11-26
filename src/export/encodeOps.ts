@@ -3,8 +3,10 @@ import { cloneTextSource } from '../document/Layer';
 import { readPixels } from '../document/surface';
 import { toArrayBuffer, utf8Encode } from './bytes';
 import { encodePng } from './png';
+import { grayToPixels } from '../document/ops/layerMask';
 import {
   OPS_FEATURE_GROUPS,
+  OPS_FEATURE_MASKS,
   OPS_KIND,
   OPS_SCHEMA_VERSION,
   OPS_SCHEMA_VERSION_GROUPS,
@@ -14,8 +16,13 @@ import { packZipStore } from './zip';
 
 export async function encodeOps(doc: Document): Promise<Uint8Array> {
   const hasGroups = doc.groups.length > 0;
+  const hasMasks = doc.layers.some((layer) => !!layer.mask);
+  const requiredFeatures = [
+    ...(hasGroups ? [OPS_FEATURE_GROUPS] : []),
+    ...(hasMasks ? [OPS_FEATURE_MASKS] : []),
+  ];
   const manifest: OpsManifest = {
-    schemaVersion: hasGroups ? OPS_SCHEMA_VERSION_GROUPS : OPS_SCHEMA_VERSION,
+    schemaVersion: requiredFeatures.length ? OPS_SCHEMA_VERSION_GROUPS : OPS_SCHEMA_VERSION,
     kind: OPS_KIND,
     name: doc.name,
     width: doc.width,
@@ -23,7 +30,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
     activeLayerId: doc.activeLayerId,
     nextLayerNumber: doc.nextLayerNumber,
     nextGroupNumber: hasGroups ? doc.nextGroupNumber : undefined,
-    requiredFeatures: hasGroups ? [OPS_FEATURE_GROUPS] : undefined,
+    requiredFeatures: requiredFeatures.length ? requiredFeatures : undefined,
     layers: [],
     groups: hasGroups
       ? doc.groups.map((group) => ({
@@ -37,6 +44,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
   // 在第一次异步压缩前读取完整快照，以便所有图层对应同一次编辑。
   const snapshots = doc.layers.map((layer) => {
     const file = `layers/${layer.id}.png`;
+    const maskFile = layer.mask ? `masks/${layer.id}.png` : undefined;
     manifest.layers.push({
       id: layer.id,
       name: layer.name,
@@ -47,6 +55,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       x: layer.x,
       y: layer.y,
       file,
+      mask: maskFile,
       text: layer.text ? cloneTextSource(layer.text) : null,
     });
     const pixels = readPixels(layer.surface, {
@@ -55,12 +64,18 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       width: layer.surface.width,
       height: layer.surface.height,
     });
-    return { file, pixels };
+    const mask = layer.mask
+      ? grayToPixels(new Uint8Array(layer.mask), layer.surface.width, layer.surface.height)
+      : null;
+    return { file, pixels, maskFile, mask };
   });
   const files: { name: string; data: Uint8Array }[] = [];
   snapshots.reverse();
   for (let snapshot = snapshots.pop(); snapshot; snapshot = snapshots.pop()) {
     files.push({ name: snapshot.file, data: await encodePng(snapshot.pixels) });
+    if (snapshot.maskFile && snapshot.mask) {
+      files.push({ name: snapshot.maskFile, data: await encodePng(snapshot.mask) });
+    }
   }
   files.unshift({ name: 'manifest.json', data: utf8Encode(JSON.stringify(manifest)) });
   return packZipStore(files);

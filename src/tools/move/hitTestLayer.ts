@@ -14,7 +14,10 @@ export function hitTestLayer(doc: Document, point: Point): Layer | null {
     const y = Math.floor(point.y - layer.y);
     if (x < 0 || y < 0 || x >= layer.surface.width || y >= layer.surface.height) continue;
     const alpha = readPixels(layer.surface, { x, y, width: 1, height: 1 }).data[3] ?? 0;
-    if (alpha > 0) return layer;
+    const masked = layer.mask
+      ? Math.round((alpha * (layer.mask[y * layer.surface.width + x] ?? 0)) / 255)
+      : alpha;
+    if (masked > 0) return layer;
   }
   return null;
 }

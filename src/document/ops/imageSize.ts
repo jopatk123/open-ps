@@ -6,6 +6,7 @@ import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/Repl
 import { createSurface, readPixels, writePixels } from '../surface';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 import { resamplePixels, type ResampleMethod } from './resample';
+import { resampledMask } from './layerMask';
 
 export interface ImageSizeOpts {
   width: number;
@@ -44,7 +45,7 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: { surface, x, y },
+        after: { surface, x, y, mask: resampledMask(layer, width, height, opts.method) },
         label: opts.label,
       }),
     );

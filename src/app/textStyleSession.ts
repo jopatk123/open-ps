@@ -7,6 +7,7 @@ import { cloneTextSource, type Layer, type TextSource } from '../document/Layer'
 import type { Document } from '../document/Document';
 import { LayerSurfaceSizeError } from '../document/ops/canvasGeometry';
 import { layerRect } from '../document/ops/floatPixels';
+import { remappedMask } from '../document/ops/layerMask';
 import {
   autoLeadingPx,
   renderText,
@@ -81,9 +82,17 @@ export interface TextStyleGesture {
 export function applyTextSourceToLayer(layer: Layer, source: TextSource, anchor: Point): void {
   const { surface, layout } = renderText(source);
   const origin = textSurfaceOrigin(anchor, layout, source.align);
+  const mask = remappedMask(layer, {
+    x: origin.x,
+    y: origin.y,
+    width: surface.width,
+    height: surface.height,
+  });
   layer.surface = surface;
   layer.x = origin.x;
   layer.y = origin.y;
+  if (mask) layer.mask = mask;
+  else delete layer.mask;
   layer.text = cloneTextSource(source);
 }
 
@@ -112,6 +121,8 @@ export function restoreTextSnapshot(doc: Document, layer: Layer, snap: SurfaceSn
   layer.surface = snap.surface;
   layer.x = snap.x;
   layer.y = snap.y;
+  if (snap.mask) layer.mask = new Uint8Array(snap.mask);
+  else delete layer.mask;
   if (snap.text) layer.text = cloneTextSource(snap.text);
   else delete layer.text;
   doc.notifyPixels(layer.id, unionRect(beforeRect, layerRect(layer)));

@@ -1,6 +1,7 @@
 import type { LayerId } from '../../../lib/id';
 import type { Document } from '../../Document';
 import { cloneTextSource, type TextSource } from '../../Layer';
+import { cloneMask } from '../../ops/layerMask';
 import { cloneSurface, surfaceByteSize, type Surface } from '../../surface';
 import type { Command, CommandAffects } from '../Command';
 
@@ -9,6 +10,7 @@ export interface SurfaceSnapshot {
   x: number;
   y: number;
   text?: TextSource;
+  mask?: Uint8Array;
 }
 
 export class ReplaceSurfaceCommand implements Command {
@@ -31,7 +33,13 @@ export class ReplaceSurfaceCommand implements Command {
   }
 
   get byteSize(): number {
-    return 128 + surfaceByteSize(this.#before.surface) + surfaceByteSize(this.#after.surface);
+    return (
+      128 +
+      surfaceByteSize(this.#before.surface) +
+      surfaceByteSize(this.#after.surface) +
+      (this.#before.mask?.byteLength ?? 0) +
+      (this.#after.mask?.byteLength ?? 0)
+    );
   }
 
   apply(doc: Document): void {
@@ -48,6 +56,8 @@ export class ReplaceSurfaceCommand implements Command {
     layer.surface = snap.surface;
     layer.x = snap.x;
     layer.y = snap.y;
+    if (snap.mask) layer.mask = new Uint8Array(snap.mask);
+    else delete layer.mask;
     if (snap.text) layer.text = cloneTextSource(snap.text);
     else delete layer.text;
   }
@@ -58,12 +68,14 @@ export function snapshotSurface(layer: {
   x: number;
   y: number;
   text?: TextSource;
+  mask?: Uint8Array;
 }): SurfaceSnapshot {
   return {
     surface: layer.surface,
     x: layer.x,
     y: layer.y,
     text: layer.text ? cloneTextSource(layer.text) : undefined,
+    mask: cloneMask(layer.mask),
   };
 }
 
@@ -73,5 +85,6 @@ function cloneSnapshot(snap: SurfaceSnapshot): SurfaceSnapshot {
     x: snap.x,
     y: snap.y,
     text: snap.text ? cloneTextSource(snap.text) : undefined,
+    mask: cloneMask(snap.mask),
   };
 }

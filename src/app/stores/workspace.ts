@@ -91,6 +91,11 @@ import {
   type LayerSelectMode,
 } from '../layerActions';
 import {
+  createMaskFromSelection as runCreateMaskFromSelection,
+  focusLayerMask as runFocusLayerMask,
+  invertActiveMask as runInvertActiveMask,
+} from '../maskActions';
+import {
   groupSelectedLayers as runGroupSelectedLayers,
   renameGroup as runRenameGroup,
   selectGroup as runSelectGroup,
@@ -267,6 +272,15 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     ungroupCurrent() {
       runUngroupCurrent(this);
+    },
+    focusLayerMask(layerId: LayerId) {
+      runFocusLayerMask(this, layerId);
+    },
+    createMaskFromSelection() {
+      runCreateMaskFromSelection(this);
+    },
+    invertActiveMask() {
+      runInvertActiveMask(this);
     },
     toggleVisibility(layerId: LayerId) {
       runToggleVisibility(this, layerId);

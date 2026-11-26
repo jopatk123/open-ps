@@ -9,6 +9,7 @@ import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/Se
 import type { Layer } from '../Layer';
 import { createSurface, drawOnto, get2d } from '../surface';
 import { assertLayerSurfaceSize, originShift, type Anchor } from './canvasGeometry';
+import { remappedMask } from './layerMask';
 
 export type CanvasExtend = 'transparent' | 'white' | 'foreground';
 
@@ -46,7 +47,15 @@ export function canvasSizeCommand(doc: Document, opts: CanvasSizeOpts): Command 
         new ReplaceSurfaceCommand({
           layerId: layer.id,
           before: snapshotSurface(layer),
-          after: grown,
+          after: {
+            ...grown,
+            mask: remappedMask(layer, {
+              x: grown.x,
+              y: grown.y,
+              width: grown.surface.width,
+              height: grown.surface.height,
+            }),
+          },
           label: opts.label,
         }),
       );

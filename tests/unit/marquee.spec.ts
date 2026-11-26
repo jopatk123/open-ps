@@ -34,7 +34,7 @@ function ctxOf(d: Document, space = false): ToolContext {
       move: { autoSelect: false, snap: true },
       marquee: { mode: 'new', shape: 'rect', feather: 0 },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
-      brush: { size: 20, hardness: 100, opacity: 100 },
+      brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
       eyedropper: { sampleSize: 'point', sample: 'all' },
       clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
       fill: { tolerance: 32, contiguous: true, opacity: 100 },

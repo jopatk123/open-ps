@@ -54,6 +54,9 @@ export const S = {
     editText: '编辑文字',
     rasterize: '栅格化',
     freeTransform: '自由变换',
+    createMask: '创建蒙版',
+    invertMask: '反相蒙版',
+    maskBrush: '蒙版画笔',
   },
 
   menus: {
@@ -164,6 +167,8 @@ export const S = {
     textColor: '设置文本颜色',
     toggleCharacterPanel: '切换字符面板',
     freeTransformHint: '拖动边框缩放，框外旋转；Shift 等比/15°，Alt 以中心；Enter 应用，Esc 取消',
+    maskHide: '隐藏',
+    maskReveal: '恢复',
   },
 
   character: {
@@ -244,6 +249,10 @@ export const S = {
     menuDelete: '删除图层',
     menuGroup: '图层编组',
     menuUngroup: '取消编组',
+    menuCreateMask: '从选区创建蒙版',
+    menuInvertMask: '反相蒙版',
+    editLayer: '编辑图层',
+    editMask: '编辑蒙版',
     menuRenameGroup: '重命名组',
     toggleGroup: '折叠/展开组',
     newGroup: '创建组',

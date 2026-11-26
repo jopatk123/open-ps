@@ -13,7 +13,7 @@ export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: SelectionMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
-  brush: { size: number; hardness: number; opacity: number };
+  brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
@@ -27,7 +27,7 @@ function defaultToolOptions(): ToolOptions {
     move: { autoSelect: false, snap: true },
     marquee: { mode: 'new', shape: 'rect', feather: 0 },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
-    brush: { size: 20, hardness: 100, opacity: 100 },
+    brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
     eyedropper: { sampleSize: 'point', sample: 'all' },
     clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
     fill: { tolerance: 32, contiguous: true, opacity: 100 },

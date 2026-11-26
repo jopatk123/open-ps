@@ -157,7 +157,7 @@ describe('图层组', () => {
         JSON.stringify({
           ...JSON.parse(json),
           schemaVersion: 2,
-          requiredFeatures: ['masks'],
+          requiredFeatures: ['vector-masks'],
         }),
       ),
     ).toThrow();

@@ -1,6 +1,7 @@
 import type { Document } from '../document/Document';
 import type { Layer } from '../document/Layer';
 import { layerRect } from '../document/ops/floatPixels';
+import { applyLayerMaskToBlock } from '../document/ops/layerMask';
 import { Selection } from '../document/Selection';
 import { readPixels } from '../document/surface';
 import { runFloodFill } from '../filters/client';
@@ -26,6 +27,7 @@ function floodFillLayer(
     width: layer.surface.width,
     height: layer.surface.height,
   });
+  applyLayerMaskToBlock(pixels, layer, layerRect(layer));
   return runFloodFill(
     {
       data: pixels.data,

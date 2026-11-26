@@ -14,6 +14,7 @@ import {
   setGroupFocus,
   toggleGroupCollapsed,
 } from '../document/groupSession';
+import { setMaskEditLayer } from '../document/maskSession';
 import { selectedLayerIds, setLayerSelection } from '../document/layerSelection';
 import {
   canGroupLayerIds,
@@ -42,6 +43,7 @@ export function selectGroup(store: WorkspaceHost, groupId: GroupId): void {
   doc.selectLayer(active);
   setLayerSelection(doc, [active], active);
   setGroupFocus(doc, groupId);
+  setMaskEditLayer(doc, null);
   store.replaceSummary(doc.id);
 }
 

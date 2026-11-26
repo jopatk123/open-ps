@@ -1,6 +1,9 @@
+import { MaskPatchCommand } from '../../document/history/commands/MaskPatchCommand';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import type { Layer } from '../../document/Layer';
+import { isEditingMask } from '../../document/maskSession';
 import { cloneBlock, layerRect } from '../../document/ops/floatPixels';
+import { blendMaskCoverage } from '../../document/ops/layerMask';
 import type { Selection } from '../../document/Selection';
 import { readPixels } from '../../document/surface';
 import type { RGBA } from '../../lib/color';
@@ -22,6 +25,7 @@ interface Stroke {
   last: Point;
   carry: number;
   size: number;
+  editingMask: boolean;
 }
 
 export class BrushTool implements Tool {
@@ -45,7 +49,10 @@ export class BrushTool implements Tool {
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
     if (!layer || layer.locked) return;
-    const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
+    const editingMask = isEditingMask(ctx.doc) && !!layer.mask;
+    const hit = editingMask
+      ? layerRect(layer)
+      : intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
     const stroke: Stroke = {
@@ -59,10 +66,10 @@ export class BrushTool implements Tool {
       last: e.doc,
       carry: 0,
       size: ctx.options.brush.size,
+      editingMask,
     };
     stamp(stroke, e.doc);
-    if (layer.isText) {
-      // 确认会结束当前手势，只提交确实改变像素的首个盖印。
+    if (layer.isText && !editingMask) {
       const patch = strokePatch(stroke, ctx);
       if (patch && ctx.ensureRasterized(() => ctx.execute(patch))) ctx.execute(patch);
       return;
@@ -134,7 +141,12 @@ export class BrushTool implements Tool {
 }
 
 function isCurrent(stroke: Stroke, ctx: ToolContext): boolean {
-  return ctx.doc.activeLayer === stroke.layer && ctx.doc.history.revision === stroke.revision;
+  return (
+    ctx.doc.activeLayer === stroke.layer &&
+    ctx.doc.history.revision === stroke.revision &&
+    !stroke.layer.locked &&
+    isEditingMask(ctx.doc) === stroke.editingMask
+  );
 }
 
 function stamp(stroke: Stroke, at: Point): void {
@@ -142,26 +154,40 @@ function stamp(stroke: Stroke, at: Point): void {
 }
 
 function publish(stroke: Stroke, ctx: ToolContext): void {
-  const { coverage, layer, color, options } = stroke;
+  const { coverage, layer, color, options, editingMask } = stroke;
   if (!coverage.rect || !coverage.painted) return;
-  ctx.setLivePaint({
-    type: 'brush',
-    layerId: layer.id,
-    rect: coverage.painted,
-    coverageRect: coverage.rect,
-    coverage: coverage.data,
-    color,
-    opacity: options.opacity / 100,
-  });
+  if (editingMask) {
+    ctx.setLivePaint({
+      type: 'maskBrush',
+      layerId: layer.id,
+      rect: coverage.painted,
+      coverageRect: coverage.rect,
+      coverage: coverage.data,
+      hide: options.maskMode === 'hide',
+      opacity: options.opacity / 100,
+    });
+  } else {
+    ctx.setLivePaint({
+      type: 'brush',
+      layerId: layer.id,
+      rect: coverage.painted,
+      coverageRect: coverage.rect,
+      coverage: coverage.data,
+      color,
+      opacity: options.opacity / 100,
+    });
+  }
   ctx.requestRender();
 }
 
 function strokePatch(
-  { layer, coverage, color, options }: Stroke,
+  stroke: Stroke,
   ctx: ToolContext,
-): PixelPatchCommand | null {
+): PixelPatchCommand | MaskPatchCommand | null {
+  const { layer, coverage, color, options, editingMask } = stroke;
   const rect = coverage.painted;
   if (!rect || !coverage.rect) return null;
+  if (editingMask) return maskStrokePatch(layer, coverage, rect, options, ctx);
   const before = readPixels(layer.surface, { ...rect, x: rect.x - layer.x, y: rect.y - layer.y });
   const after = cloneBlock(before);
   blendCoverage(after, rect, coverage.data, coverage.rect, color, options.opacity / 100);
@@ -173,4 +199,45 @@ function strokePatch(
     after,
     label: ctx.historyLabel('brush'),
   });
+}
+
+function maskStrokePatch(
+  layer: Layer,
+  coverage: CoverageMap,
+  rect: Rect,
+  options: ToolOptionsSnapshot['brush'],
+  ctx: ToolContext,
+): MaskPatchCommand | null {
+  if (!layer.mask || !coverage.rect) return null;
+  const before = readMaskRect(layer, rect);
+  const after = new Uint8Array(before);
+  blendMaskCoverage(
+    after,
+    rect,
+    coverage.data,
+    coverage.rect,
+    options.maskMode === 'hide' ? 0 : 255,
+    options.opacity / 100,
+  );
+  if (after.every((value, i) => value === before[i])) return null;
+  return new MaskPatchCommand({
+    layerId: layer.id,
+    rect,
+    before,
+    after,
+    label: ctx.historyLabel('maskBrush'),
+  });
+}
+
+function readMaskRect(layer: Layer, rect: Rect): Uint8Array {
+  const mask = layer.mask!;
+  const w = layer.surface.width;
+  const out = new Uint8Array(rect.width * rect.height);
+  const localX = rect.x - layer.x;
+  const localY = rect.y - layer.y;
+  for (let y = 0; y < rect.height; y++) {
+    const start = (localY + y) * w + localX;
+    out.set(mask.subarray(start, start + rect.width), y * rect.width);
+  }
+  return out;
 }

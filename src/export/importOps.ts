@@ -1,6 +1,7 @@
 import { Document } from '../document/Document';
 import { Layer } from '../document/Layer';
 import { LayerGroup } from '../document/LayerGroup';
+import { pixelsToGray } from '../document/ops/layerMask';
 import { createSurface, writePixels } from '../document/surface';
 import { validateDocumentSize } from '../lib/limits';
 import type { DocumentId } from '../lib/id';
@@ -52,6 +53,22 @@ export async function importOpsBytes(
     }
     const surface = createSurface(pixels.width, pixels.height);
     writePixels(surface, pixels, 0, 0);
+    let mask: Uint8Array | undefined;
+    if (spec.mask) {
+      const maskPng = files.get(spec.mask);
+      if (!maskPng) throw new ImportImageError('decode');
+      let maskPixels;
+      try {
+        maskPixels = await decodePng(maskPng);
+      } catch (err) {
+        if (err instanceof PngError) throw new ImportImageError('decode');
+        throw err;
+      }
+      if (maskPixels.width !== pixels.width || maskPixels.height !== pixels.height) {
+        throw new ImportImageError('decode');
+      }
+      mask = pixelsToGray(maskPixels);
+    }
     layers.push(
       new Layer({
         id: spec.id,
@@ -65,6 +82,7 @@ export async function importOpsBytes(
         x: spec.x,
         y: spec.y,
         surface,
+        mask,
         text: spec.text ?? undefined,
       }),
     );

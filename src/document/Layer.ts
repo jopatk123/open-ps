@@ -39,6 +39,8 @@ export class Layer {
   x: number;
   y: number;
   surface: Surface;
+  /** 与表面同尺寸的灰度蒙版；缺省表示无蒙版。 */
+  mask?: Uint8Array;
   text?: TextSource;
 
   constructor(init: {
@@ -53,6 +55,7 @@ export class Layer {
     x?: number;
     y?: number;
     surface?: Surface;
+    mask?: Uint8Array;
     text?: TextSource;
     fill?: RGBA;
   }) {
@@ -66,6 +69,9 @@ export class Layer {
     this.y = init.y ?? 0;
     this.surface = init.surface ?? createSurface(init.width, init.height);
     if (init.fill) fillSurface(this.surface, init.fill);
+    if (init.mask && init.mask.length === this.surface.width * this.surface.height) {
+      this.mask = new Uint8Array(init.mask);
+    }
     if (init.text) this.text = cloneTextSource(init.text);
   }
 
@@ -85,6 +91,7 @@ export class Layer {
       x: this.x,
       y: this.y,
       surface: cloneSurface(this.surface),
+      mask: this.mask ? new Uint8Array(this.mask) : undefined,
       text: this.text ? cloneTextSource(this.text) : undefined,
     });
   }

@@ -11,6 +11,7 @@ import { createSurface, drawOnto, readPixels, writePixels, type PixelBlock } fro
 import { stampAffine, warpSelection } from './affineSample';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 import { cloneBlock, fadeBySelection, layerRect, stampSprite } from './floatPixels';
+import { cloneMask, remappedMask, warpedMask } from './layerMask';
 
 export function liveTransformRect(sourceRect: Rect, box: TransformBox): Rect {
   return unionRect(sourceRect, aabbOf(box));
@@ -50,7 +51,13 @@ function translateLayer(layer: Layer, offset: { x: number; y: number }, label: s
     return new ReplaceSurfaceCommand({
       layerId: layer.id,
       before: snapshotSurface(layer),
-      after: { surface: layer.surface, x: layer.x + offset.x, y: layer.y + offset.y },
+      after: {
+        surface: layer.surface,
+        x: layer.x + offset.x,
+        y: layer.y + offset.y,
+        mask: cloneMask(layer.mask),
+        text: layer.text,
+      },
       label,
     });
   }
@@ -121,7 +128,7 @@ function resampleLayer(opts: {
   return new ReplaceSurfaceCommand({
     layerId: opts.layer.id,
     before: snapshotSurface(opts.layer),
-    after: { surface, x: aabb.x, y: aabb.y },
+    after: { surface, x: aabb.x, y: aabb.y, mask: warpedMask(opts.layer, opts.box, aabb) },
     label: opts.label,
   });
 }
@@ -148,7 +155,12 @@ function resampleSelection(opts: {
   return new ReplaceSurfaceCommand({
     layerId: opts.layer.id,
     before: snapshotSurface(opts.layer),
-    after: { surface, x: union.x, y: union.y },
+    after: {
+      surface,
+      x: union.x,
+      y: union.y,
+      mask: remappedMask(opts.layer, { x: union.x, y: union.y, width, height }),
+    },
     label: opts.label,
   });
 }

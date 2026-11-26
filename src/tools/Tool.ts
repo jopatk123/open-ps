@@ -29,7 +29,7 @@ export interface ToolOptionsSnapshot {
   move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: MarqueeMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
-  brush: { size: number; hardness: number; opacity: number };
+  brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: { tolerance: number; contiguous: boolean; opacity: number };
@@ -115,7 +115,8 @@ export interface ToolContext {
       | 'crop'
       | 'type'
       | 'editText'
-      | 'freeTransform',
+      | 'freeTransform'
+      | 'maskBrush',
   ): string;
   setToolSession(active: boolean): void;
   setTextEditor(session: TextEditorSession | null): void;

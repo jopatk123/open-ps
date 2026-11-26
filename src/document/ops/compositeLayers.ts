@@ -24,6 +24,8 @@ import {
 import type { TransformBox } from '../../lib/affine';
 import { stampAffine } from './affineSample';
 import { fadeBySelection, layerRect, stampSprite } from './floatPixels';
+import { applyMaskToPixelBlock, layerMaskAt, warpedMask } from './layerMask';
+import { fadePixelAlpha } from './pixelMix';
 
 const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 
@@ -79,6 +81,15 @@ export type LivePaint =
       sourceRect: Rect;
       box: TransformBox;
       selection: Selection | null;
+    }
+  | {
+      type: 'maskBrush';
+      layerId: LayerId;
+      rect: Rect;
+      coverageRect: Rect;
+      coverage: Uint8Array;
+      hide: boolean;
+      opacity: number;
     };
 
 export function compositeLayers(
@@ -129,7 +140,8 @@ function drawLayer(dest: Surface, layer: Layer, clip: Rect, bounds: Rect, live?:
   if (!hit) return;
   const software = isSoftwareCanvas(dest);
   const fallback = !software && needsSoftwareBlend(resolveBlendMode(layer.blendMode));
-  if ((live && live.type !== 'moveLayer') || software || fallback) {
+  const masked = !!layer.mask || live?.type === 'maskBrush';
+  if ((live && live.type !== 'moveLayer') || software || fallback || masked) {
     const rows = fallback ? Math.max(1, Math.floor(FALLBACK_BLOCK_PIXELS / hit.width)) : hit.height;
     const bottom = hit.y + hit.height;
     for (let y = hit.y; y < bottom; y += rows) {
@@ -180,6 +192,7 @@ function drawLayerBlock(
     fadeBySelection(block, hit, live.selection);
     stampSprite(block, hit, live.pixels, live.to);
   }
+  applyEffectiveMask(block, layer, hit, live);
   blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
 }
 
@@ -215,7 +228,53 @@ function drawTransform(
     }
   }
   stampAffine(block, hit, live.source, live.sourceRect, live.box);
+  if (layer.mask && live.selection) {
+    applyMaskToPixelBlock(
+      block,
+      layer.mask,
+      layer.surface.width,
+      layer.surface.height,
+      hit.x - layer.x,
+      hit.y - layer.y,
+    );
+  } else if (layer.mask) {
+    const warped = warpedMask(layer, live.box, hit);
+    applyMaskToPixelBlock(block, warped, hit.width, hit.height, 0, 0);
+  }
   blendBlock(dest, block, hit.x - bounds.x, hit.y - bounds.y, layer);
+}
+
+function applyEffectiveMask(
+  block: PixelBlock,
+  layer: Layer,
+  destRect: Rect,
+  live?: LivePaint,
+): void {
+  if (!layer.mask && live?.type !== 'maskBrush') return;
+  const origin = layerOffset(layer, live);
+  const hide = live?.type === 'maskBrush' && live.hide;
+  const target = hide ? 0 : 255;
+  for (let y = 0; y < block.height; y++) {
+    const docY = destRect.y + y;
+    for (let x = 0; x < block.width; x++) {
+      const docX = destRect.x + x;
+      let m = layerMaskAt(layer, docX - origin.x, docY - origin.y);
+      if (live?.type === 'maskBrush') {
+        const cx = docX - live.coverageRect.x;
+        const cy = docY - live.coverageRect.y;
+        if (cx >= 0 && cy >= 0 && cx < live.coverageRect.width && cy < live.coverageRect.height) {
+          const t = ((live.coverage[cy * live.coverageRect.width + cx] ?? 0) / 255) * live.opacity;
+          if (t > 0) m = Math.round(m * (1 - t) + target * t);
+        }
+      }
+      if (m < 255) fadePixelAlpha(block.data, (y * block.width + x) * 4, m / 255);
+    }
+  }
+}
+
+function layerOffset(layer: Layer, live?: LivePaint): { x: number; y: number } {
+  if (live?.type === 'moveLayer') return { x: layer.x + live.offset.x, y: layer.y + live.offset.y };
+  return { x: layer.x, y: layer.y };
 }
 
 function blendBlock(dest: Surface, img: PixelBlock, dx: number, dy: number, layer: Layer): void {

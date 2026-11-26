@@ -9,6 +9,7 @@ import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/Se
 import type { Layer } from '../Layer';
 import { createSurface, readPixels, writePixels } from '../surface';
 import { layerRect } from './floatPixels';
+import { remappedMask } from './layerMask';
 
 export function normalizeCropRect(rect: Rect, docW: number, docH: number): Rect | null {
   const x0 = Math.max(0, Math.min(docW, Math.round(Math.min(rect.x, rect.x + rect.width))));
@@ -47,7 +48,19 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: next,
+        after: {
+          ...next,
+          mask: remappedMask(
+            layer,
+            {
+              x: next.x,
+              y: next.y,
+              width: next.surface.width,
+              height: next.surface.height,
+            },
+            0,
+          ),
+        },
         label,
       }),
     );

@@ -1,10 +1,13 @@
 import type { Layer } from '../../document/Layer';
+import { applyLayerMaskToBlock } from '../../document/ops/layerMask';
+import { layerRect } from '../../document/ops/floatPixels';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import type { Rect } from '../../lib/geometry';
 import { unionRect } from '../../lib/geometry';
 
 interface CacheEntry {
   surface: Layer['surface'];
+  mask: Uint8Array | undefined;
   revision: number;
   local: Rect | null;
 }
@@ -55,14 +58,22 @@ export function spriteContentBounds(rect: Rect, pixels: PixelBlock): Rect | null
 
 function localContentBounds(layer: Layer, revision: number): Rect | null {
   const hit = cache.get(layer);
-  if (hit && hit.surface === layer.surface && hit.revision === revision) return hit.local;
+  if (
+    hit &&
+    hit.surface === layer.surface &&
+    hit.mask === layer.mask &&
+    hit.revision === revision
+  ) {
+    return hit.local;
+  }
   const pixels = readPixels(layer.surface, {
     x: 0,
     y: 0,
     width: layer.surface.width,
     height: layer.surface.height,
   });
+  applyLayerMaskToBlock(pixels, layer, layerRect(layer));
   const local = opaquePixelBounds(pixels);
-  cache.set(layer, { surface: layer.surface, revision, local });
+  cache.set(layer, { surface: layer.surface, mask: layer.mask, revision, local });
   return local;
 }

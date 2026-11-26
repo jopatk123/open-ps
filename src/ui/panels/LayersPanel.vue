@@ -26,6 +26,7 @@ import NumberField from '../controls/NumberField.vue';
 import PopupMenu from '../controls/PopupMenu.vue';
 import Icon from '../icons/Icon.vue';
 import LayerThumb from './LayerThumb.vue';
+import MaskThumb from './MaskThumb.vue';
 
 const DRAG_THRESHOLD = 4;
 const EDGE_SCROLL_PX = 24;
@@ -511,6 +512,14 @@ function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
     case 'delete':
       workspace.deleteLayer(layerId);
       break;
+    case 'createMask':
+      workspace.selectLayer(layerId);
+      workspace.createMaskFromSelection();
+      break;
+    case 'invertMask':
+      workspace.selectLayer(layerId);
+      workspace.invertActiveMask();
+      break;
   }
   if (ui.isModalOpen) restoreMenuFocus();
   else void nextTick(restoreMenuFocus);
@@ -685,11 +694,31 @@ onBeforeUnmount(() => {
         <span v-else class="lock spacer" />
         <span class="thumb-cell" :class="{ nested: row.kind === 'layer' && row.groupId }">
           <Icon v-if="row.kind === 'group'" name="folder" :size="16" />
-          <LayerThumb
-            v-else-if="tab && layerById.get(row.id)"
-            :document-id="tab.id"
-            :layer="layerById.get(row.id)!"
-          />
+          <template v-else-if="tab && layerById.get(row.id)">
+            <button
+              type="button"
+              class="thumb-btn"
+              :class="{ target: row.id === active?.id && !tab.editingMaskLayerId }"
+              :title="S.layers.editLayer"
+              :aria-label="S.layers.editLayer"
+              :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
+              @pointerdown.stop="workspace.selectLayer(row.id)"
+            >
+              <LayerThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />
+            </button>
+            <button
+              v-if="layerById.get(row.id)?.hasMask"
+              type="button"
+              class="thumb-btn"
+              :class="{ target: tab.editingMaskLayerId === row.id }"
+              :title="S.layers.editMask"
+              :aria-label="S.layers.editMask"
+              :aria-pressed="tab.editingMaskLayerId === row.id"
+              @pointerdown.stop="workspace.focusLayerMask(row.id)"
+            >
+              <MaskThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />
+            </button>
+          </template>
         </span>
         <input
           v-if="editingId === row.id"
@@ -936,9 +965,23 @@ onBeforeUnmount(() => {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 36px;
+  gap: 2px;
+  min-width: 36px;
   height: 100%;
+  padding: 0 2px;
   border-left: 1px solid var(--ps-layer-row-border);
+}
+
+.thumb-btn {
+  display: flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.thumb-btn.target :deep(.thumb) {
+  outline: 1px solid var(--ps-highlight);
+  outline-offset: -1px;
 }
 
 .name {

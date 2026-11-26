@@ -8,7 +8,8 @@ export const OPS_KIND = 'open-ps-project';
 export const OPS_SCHEMA_VERSION = 1;
 export const OPS_SCHEMA_VERSION_GROUPS = 2;
 export const OPS_FEATURE_GROUPS = 'groups';
-export const OPS_KNOWN_FEATURES = [OPS_FEATURE_GROUPS] as const;
+export const OPS_FEATURE_MASKS = 'masks';
+export const OPS_KNOWN_FEATURES = [OPS_FEATURE_GROUPS, OPS_FEATURE_MASKS] as const;
 export const MAX_OPS_LAYERS = MAX_ZIP_ENTRIES - 1;
 
 export interface OpsLayerManifest {
@@ -21,6 +22,7 @@ export interface OpsLayerManifest {
   x: number;
   y: number;
   file: string;
+  mask?: string;
   text: TextSource | null;
 }
 
@@ -163,8 +165,16 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
     x: asInt(raw.x, 0),
     y: asInt(raw.y, 0),
     file,
+    mask: parseMaskFile(raw.mask, id),
     text: parseText(raw.text),
   };
+}
+
+function parseMaskFile(raw: unknown, id: string): string | undefined {
+  if (raw == null) return undefined;
+  const file = asString(raw, `masks/${id}.png`);
+  if (!file.startsWith('masks/') || file.includes('..')) throw new OpsManifestError('mask');
+  return file;
 }
 
 function parseText(raw: unknown): TextSource | null {
