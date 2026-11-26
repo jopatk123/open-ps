@@ -1034,4 +1034,32 @@ describe('workspace store', () => {
     expect(useUiStore().toast?.message).toContain('剪贴板中没有图像');
     expect(s.summaries).toHaveLength(0);
   });
+
+  it('锁定图层后不能填充、删除或重排，显隐和撤销仍可用', () => {
+    seed(s);
+    s.createLayer();
+    const doc = s.activeDocument()!;
+    const top = doc.layers[1]!;
+    s.toggleLayerLock(top.id);
+    expect(top.locked).toBe(true);
+    expect(doc.history.undoLabel).toBe('锁定图层');
+
+    const before = [...readPixels(top.surface, { x: 0, y: 0, width: 1, height: 1 }).data];
+    s.fillForeground();
+    expect([...readPixels(top.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual(before);
+
+    s.deleteLayer(top.id);
+    expect(doc.layers).toHaveLength(2);
+    s.moveLayer(1, 0);
+    expect(doc.layers[1]!.id).toBe(top.id);
+
+    s.toggleVisibility(top.id);
+    expect(top.visible).toBe(false);
+    s.undo();
+    expect(top.visible).toBe(true);
+    s.undo();
+    expect(top.locked).toBe(false);
+    s.fillForeground();
+    expect(readPixels(top.surface, { x: 0, y: 0, width: 1, height: 1 }).data[3]).toBe(255);
+  });
 });

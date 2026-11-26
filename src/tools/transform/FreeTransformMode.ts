@@ -62,7 +62,7 @@ export class FreeTransformMode {
 
   static start(ctx: ToolContext): FreeTransformMode | null {
     const layer = ctx.doc.activeLayer;
-    if (!layer) return null;
+    if (!layer || layer.locked) return null;
     const selection = ctx.doc.selection;
     if (selection?.isEmpty()) return null;
     const sourceRect = selection?.bounds ?? layerRect(layer);

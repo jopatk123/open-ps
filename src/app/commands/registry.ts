@@ -3,6 +3,8 @@ import type { AppCommand, AppContext, MenuPlacement, Shortcut } from './types';
 
 const hasDoc = (ctx: AppContext) => ctx.hasDocument;
 const hasSelection = (ctx: AppContext) => ctx.hasDocument && ctx.hasSelection;
+const canEditActive = (ctx: AppContext) =>
+  ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.activeLayerLocked;
 
 function cmd(
   id: CommandId,
@@ -70,7 +72,7 @@ export const COMMANDS: readonly AppCommand[] = [
       { code: 'Backspace', shift: true },
     ],
     (ctx) => ctx.startContentAwareFill(),
-    (ctx) => hasSelection(ctx) && ctx.activeLayerIndex >= 0 && !ctx.contentAwareFillBusy,
+    (ctx) => canEditActive(ctx) && hasSelection(ctx) && !ctx.contentAwareFillBusy,
   ),
   cmd(
     'edit.copy',
@@ -84,7 +86,7 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'edit', order: 33 },
     [{ code: 'KeyX', ctrl: true }],
     (ctx) => ctx.cut(),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0,
+    canEditActive,
   ),
   {
     ...cmd('edit.paste', { menu: 'edit', order: 34 }, [{ code: 'KeyV', ctrl: true }], (ctx) =>
@@ -97,21 +99,21 @@ export const COMMANDS: readonly AppCommand[] = [
     label: S.commands['edit.clear'],
     shortcuts: [{ code: 'Delete' }, { code: 'Backspace' }],
     run: (ctx) => ctx.clearSelectedPixels(),
-    enabled: hasSelection,
+    enabled: (ctx) => canEditActive(ctx) && hasSelection(ctx),
   },
   {
     id: 'edit.fillForeground',
     label: S.commands['edit.fillForeground'],
     shortcuts: [{ code: 'Backspace', alt: true }],
     run: (ctx) => ctx.fillForeground(),
-    enabled: hasDoc,
+    enabled: canEditActive,
   },
   cmd(
     'edit.freeTransform',
     { menu: 'edit', order: 40, separatorBefore: true },
     [{ code: 'KeyT', ctrl: true, alt: true }],
     (ctx) => ctx.startFreeTransform(),
-    hasDoc,
+    canEditActive,
   ),
 
   // 图像
@@ -134,28 +136,28 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'image', order: 30, separatorBefore: true },
     [],
     (ctx) => ctx.openFilter('brightnessContrast'),
-    hasDoc,
+    canEditActive,
   ),
   cmd(
     'image.hueSaturation',
     { menu: 'image', order: 40 },
     [{ code: 'KeyU', ctrl: true }],
     (ctx) => ctx.openFilter('hueSaturation'),
-    hasDoc,
+    canEditActive,
   ),
   cmd(
     'image.desaturate',
     { menu: 'image', order: 50 },
     [{ code: 'KeyU', ctrl: true, shift: true }],
     (ctx) => ctx.applyColorAdjust('desaturate'),
-    hasDoc,
+    canEditActive,
   ),
   cmd(
     'image.invert',
     { menu: 'image', order: 60 },
     [{ code: 'KeyI', ctrl: true }],
     (ctx) => ctx.applyColorAdjust('invert'),
-    hasDoc,
+    canEditActive,
   ),
 
   // 图层
@@ -189,14 +191,16 @@ export const COMMANDS: readonly AppCommand[] = [
       ctx.hasDocument &&
       ctx.activeLayerIndex > 0 &&
       ctx.activeLayerVisible &&
-      ctx.layerBelowVisible,
+      ctx.layerBelowVisible &&
+      !ctx.activeLayerLocked &&
+      !ctx.layerBelowLocked,
   ),
   cmd(
     'layer.mergeVisible',
     { menu: 'layer', order: 50 },
     [{ code: 'KeyE', ctrl: true, shift: true }],
     (ctx) => ctx.mergeVisible(),
-    (ctx) => ctx.hasDocument && ctx.layerCount > 1 && ctx.hasVisibleLayer,
+    (ctx) => ctx.hasDocument && ctx.layerCount > 1 && ctx.hasVisibleLayer && !ctx.hasLockedLayer,
   ),
   cmd(
     'layer.stampVisible',
@@ -210,7 +214,7 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'layer', order: 60, separatorBefore: true },
     [],
     (ctx) => ctx.rasterizeLayer(),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIsText,
+    (ctx) => canEditActive(ctx) && ctx.activeLayerIsText,
   ),
 
   // 选择
@@ -259,14 +263,14 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'effects', order: 10 },
     [],
     (ctx) => ctx.openFilter('gaussianBlur'),
-    hasDoc,
+    canEditActive,
   ),
   cmd(
     'effects.sharpen',
     { menu: 'effects', order: 20 },
     [],
     (ctx) => ctx.openFilter('sharpen'),
-    hasDoc,
+    canEditActive,
   ),
 
   // 视口（无菜单项，PRODUCT §5.2）

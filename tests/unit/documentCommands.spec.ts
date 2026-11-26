@@ -116,7 +116,7 @@ describe('文档命令', () => {
     expect(names(d)).toEqual(['背景', '图层 1']);
   });
 
-  it('SetLayerProps 修改显隐、名称、不透明度、混合模式', () => {
+  it('SetLayerProps 修改显隐、名称、不透明度、混合模式和锁定', () => {
     const d = doc();
     const layer = d.layers[0]!;
     const before = snapshotLayerProps(layer);
@@ -124,7 +124,14 @@ describe('文档命令', () => {
       new SetLayerPropsCommand({
         layerId: layer.id,
         before,
-        after: { ...before, visible: false, name: '天空', opacity: 0.5, blendMode: 'multiply' },
+        after: {
+          ...before,
+          visible: false,
+          name: '天空',
+          opacity: 0.5,
+          blendMode: 'multiply',
+          locked: true,
+        },
         label: '图层属性',
       }),
     );
@@ -132,11 +139,13 @@ describe('文档命令', () => {
     expect(layer.name).toBe('天空');
     expect(layer.opacity).toBe(0.5);
     expect(layer.blendMode).toBe('multiply');
+    expect(layer.locked).toBe(true);
     d.undo();
     expect(layer.visible).toBe(true);
     expect(layer.name).toBe('背景');
     expect(layer.opacity).toBe(1);
     expect(layer.blendMode).toBe('normal');
+    expect(layer.locked).toBe(false);
   });
 
   it('按不存在的图层 ID 删除时保留文档内容与历史', () => {

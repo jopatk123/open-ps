@@ -1,3 +1,4 @@
+import { canDeleteLayerIds, canReorderLayerIds, layerLocked } from '../document/ops/layerLock';
 import { canMergeDownAt } from '../document/ops/merge';
 import { moveSelectedToEdge, sameLayerOrder } from '../document/ops/layerOrder';
 import type { LayerId } from '../lib/id';
@@ -5,13 +6,30 @@ import type { DocumentSummary } from './stores/workspaceSummary';
 import { S } from './strings';
 
 export type LayerMenuCommand =
-  'rename' | 'duplicate' | 'duplicateTo' | 'bringToFront' | 'sendToBack' | 'mergeDown' | 'delete';
+  | 'rename'
+  | 'lock'
+  | 'duplicate'
+  | 'duplicateTo'
+  | 'bringToFront'
+  | 'sendToBack'
+  | 'mergeDown'
+  | 'delete';
 
 export interface LayerMenuItem {
   id: LayerMenuCommand;
   label: string;
   disabled: boolean;
   separatorBefore: boolean;
+}
+
+export function canDeleteActingLayers(
+  doc: DocumentSummary | null | undefined,
+  layerId: LayerId | undefined,
+): boolean {
+  const layers = doc?.layers ?? [];
+  const selected = doc?.selectedLayerIds ?? [];
+  const acting = layerId && selected.includes(layerId) ? selected : layerId ? [layerId] : [];
+  return canDeleteLayerIds(layers, acting);
 }
 
 export function layerMenuItems(
@@ -24,8 +42,16 @@ export function layerMenuItems(
   const stack = layers.map((layer) => layer.id);
   const selected = doc?.selectedLayerIds ?? [];
   const acting = layerId && selected.includes(layerId) ? selected : layerId ? [layerId] : [];
+  const locked = hasLayer && layerLocked(layers[index]);
+  const reorderBlocked = !hasLayer || !canReorderLayerIds(layers, acting);
   return [
     { id: 'rename', label: S.layers.menuRename, disabled: !hasLayer, separatorBefore: false },
+    {
+      id: 'lock',
+      label: locked ? S.layers.menuUnlock : S.layers.menuLock,
+      disabled: !hasLayer,
+      separatorBefore: false,
+    },
     { id: 'duplicate', label: S.layers.menuDuplicate, disabled: !hasLayer, separatorBefore: false },
     {
       id: 'duplicateTo',
@@ -36,13 +62,13 @@ export function layerMenuItems(
     {
       id: 'bringToFront',
       label: S.layers.menuBringToFront,
-      disabled: !hasLayer || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'front')),
+      disabled: reorderBlocked || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'front')),
       separatorBefore: true,
     },
     {
       id: 'sendToBack',
       label: S.layers.menuSendToBack,
-      disabled: !hasLayer || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'back')),
+      disabled: reorderBlocked || sameLayerOrder(stack, moveSelectedToEdge(stack, acting, 'back')),
       separatorBefore: false,
     },
     {
@@ -54,7 +80,7 @@ export function layerMenuItems(
     {
       id: 'delete',
       label: S.layers.menuDelete,
-      disabled: !hasLayer || layers.length <= 1,
+      disabled: !canDeleteLayerIds(layers, acting),
       separatorBefore: false,
     },
   ];

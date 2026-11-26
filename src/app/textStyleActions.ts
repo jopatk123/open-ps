@@ -61,6 +61,7 @@ function applyCurrentTextStyle(store: TextStyleStore, gesture: boolean, color?: 
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
   if (!doc || !layer?.text) return true;
+  if (layer.locked) return false;
   let session = store.textStyleGesture;
   if (!session || session.documentId !== doc.id || session.layerId !== layer.id) {
     store.commitTextStyleGesture();

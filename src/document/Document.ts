@@ -171,6 +171,7 @@ export class Document {
     layer.visible = props.visible;
     layer.opacity = props.opacity;
     layer.blendMode = props.blendMode;
+    layer.locked = props.locked;
     layer.x = props.x;
     layer.y = props.y;
   }

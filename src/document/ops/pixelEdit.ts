@@ -56,7 +56,7 @@ export function createPixelEdit(
   },
 ): PixelPatchCommand | null {
   const layer = doc.activeLayer;
-  if (!layer) return null;
+  if (!layer || layer.locked) return null;
   const rect = targetRect(layer, opts.selection);
   if (!rect) return null;
   const local = {
@@ -100,7 +100,7 @@ export function createCoverageEdit(
   },
 ): PixelPatchCommand | null {
   const layer = doc.activeLayer;
-  if (!layer) return null;
+  if (!layer || layer.locked) return null;
   const lw = layer.surface.width;
   const lh = layer.surface.height;
   if (opts.coverage.length !== lw * lh) return null;

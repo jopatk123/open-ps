@@ -20,7 +20,7 @@ export class FillTool implements Tool {
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const layer = ctx.doc.activeLayer;
-    if (!layer) return;
+    if (!layer || layer.locked) return;
     const local = layerLocalPoint(layer, e.doc);
     if (!local) return;
     const selection = ctx.doc.selection;

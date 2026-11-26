@@ -162,7 +162,12 @@ export class FilterSession {
     } finally {
       for (const stop of stopListening) stop();
     }
-    if (signal.aborted || this.doc.selection !== selection || this.doc.activeLayer !== this.layer) {
+    if (
+      signal.aborted ||
+      this.doc.selection !== selection ||
+      this.doc.activeLayer !== this.layer ||
+      this.layer.locked
+    ) {
       return false;
     }
     this.#restore();

@@ -8,6 +8,7 @@ export interface LayerProps {
   visible: boolean;
   opacity: number;
   blendMode: BlendMode;
+  locked: boolean;
   x: number;
   y: number;
 }
@@ -43,6 +44,7 @@ export function snapshotLayerProps(layer: {
   visible: boolean;
   opacity: number;
   blendMode: BlendMode;
+  locked?: boolean;
   x: number;
   y: number;
 }): LayerProps {
@@ -51,6 +53,7 @@ export function snapshotLayerProps(layer: {
     visible: layer.visible,
     opacity: layer.opacity,
     blendMode: layer.blendMode,
+    locked: layer.locked === true,
     x: layer.x,
     y: layer.y,
   };

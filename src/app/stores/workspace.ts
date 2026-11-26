@@ -86,6 +86,7 @@ import {
   renameLayer as runRenameLayer,
   selectLayer as runSelectLayer,
   setLayerBlendMode as runSetLayerBlendMode,
+  toggleLayerLock as runToggleLayerLock,
   toggleVisibility as runToggleVisibility,
   type LayerSelectMode,
 } from '../layerActions';
@@ -243,6 +244,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     toggleVisibility(layerId: LayerId) {
       runToggleVisibility(this, layerId);
+    },
+    toggleLayerLock(layerId: LayerId) {
+      runToggleLayerLock(this, layerId);
     },
     renameLayer(layerId: LayerId, name: string) {
       runRenameLayer(this, layerId, name);
@@ -450,7 +454,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (doc) runFeather(doc, radiusPx);
     },
     clearSelectedPixels() {
-      if (!this.activeDocument()?.selection) return;
+      const layer = this.activeDocument()?.activeLayer;
+      if (!this.activeDocument()?.selection || layer?.locked) return;
       const run = () => {
         const doc = this.activeDocument();
         if (doc) runClear(doc);
@@ -459,6 +464,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       run();
     },
     fillForeground() {
+      if (this.activeDocument()?.activeLayer?.locked) return;
       const run = () => {
         const doc = this.activeDocument();
         if (!doc) return;
@@ -469,6 +475,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     startContentAwareFill() {
+      if (this.activeDocument()?.activeLayer?.locked) return;
       const run = () => {
         this.commitLayerOpacity();
         this.cancelCanvasPointer();
@@ -479,11 +486,13 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (this.confirmRasterization(run, false)) run();
     },
     openFilter(id: FilterDialogKind) {
+      if (this.activeDocument()?.activeLayer?.locked) return;
       const open = () => useUiStore().openDialog(id);
       if (!this.confirmRasterization(open, false)) return;
       open();
     },
     applyColorAdjust(kind: 'desaturate' | 'invert') {
+      if (this.activeDocument()?.activeLayer?.locked) return;
       const run = () => {
         void (async () => {
           if (!this.beginFilter()) return;
@@ -539,7 +548,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.cancelCanvasPointer();
       const doc = this.activeDocument();
       const layer = doc?.activeLayer;
-      if (!doc || !layer) return false;
+      if (!doc || !layer || layer.locked) return false;
       this.filterSession = markRaw(new FilterSession(doc, layer));
       return true;
     },

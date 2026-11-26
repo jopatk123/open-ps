@@ -54,6 +54,7 @@ describe('分层工程 .ops', () => {
       y: 2,
       opacity: 0.5,
       blendMode: 'multiply',
+      locked: true,
       text: {
         content: 'Hi',
         fontFamily: 'Arial',
@@ -91,6 +92,8 @@ describe('分层工程 .ops', () => {
     const top = opened.layers[1]!;
     expect(top.name).toBe('贴纸');
     expect(top.blendMode).toBe('multiply');
+    expect(top.locked).toBe(true);
+    expect(opened.layers[0]!.locked).toBe(false);
     expect(top.opacity).toBe(0.5);
     expect(top.x).toBe(1);
     expect(top.y).toBe(2);
@@ -157,5 +160,31 @@ describe('分层工程 .ops', () => {
   it('拒绝错误的 manifest', () => {
     expect(() => parseOpsManifest('{"kind":"nope"}')).toThrow();
     expect(() => parseOpsManifest('not-json')).toThrow();
+  });
+
+  it('旧工程缺少 locked 字段时按未锁定打开', () => {
+    const json = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'open-ps-project',
+      name: '旧',
+      width: 1,
+      height: 1,
+      activeLayerId: 'a',
+      nextLayerNumber: 2,
+      layers: [
+        {
+          id: 'a',
+          name: '背景',
+          visible: true,
+          opacity: 1,
+          blendMode: 'normal',
+          x: 0,
+          y: 0,
+          file: 'layers/a.png',
+          text: null,
+        },
+      ],
+    });
+    expect(parseOpsManifest(json).layers[0]!.locked).toBe(false);
   });
 });

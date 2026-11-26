@@ -44,7 +44,7 @@ export class BrushTool implements Tool {
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
-    if (!layer) return;
+    if (!layer || layer.locked) return;
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;

@@ -218,6 +218,7 @@ test('菜单支持空格激活和 Tab 离开', async ({ page, releaseUrl }) => {
   await trigger.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -516,6 +517,55 @@ test('移动工具可输入图层原点，多选时禁用，吸附默认开启',
   await expect(x).toBeDisabled();
   await expect(y).toBeDisabled();
   await expect(snap).toBeChecked();
+});
+
+test('锁定图层后不能填充或删除，显隐可切换，撤销后解锁', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await setZoom(page, 100);
+
+  const panel = page.getByRole('region', { name: '图层' });
+  await panel.getByRole('button', { name: '创建新图层' }).click();
+  const layers = panel.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const top = layers.first();
+  await top.getByRole('button', { name: '锁定/解锁图层' }).click();
+  await expect(top.getByRole('button', { name: '锁定/解锁图层' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await setForeground(page, 'ff0000');
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sampleCenterRgb(page)).toEqual([255, 255, 255]);
+
+  await expect(panel.getByRole('button', { name: '删除图层' })).toBeDisabled();
+  await page.getByRole('menubar').getByRole('menuitem', { name: '图层', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: /向下合并/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+
+  await top.getByRole('button', { name: '指示图层可见性' }).click();
+  await expect(top.getByRole('button', { name: '指示图层可见性' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(top.getByRole('button', { name: '指示图层可见性' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(top.getByRole('button', { name: '锁定/解锁图层' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sampleCenterRgb(page)).toEqual([255, 0, 0]);
 });
 
 test('移动吸附同步预览坐标并显示参考线，关掉后按实际位移移动', async ({ page, releaseUrl }) => {

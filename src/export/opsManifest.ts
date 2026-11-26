@@ -13,6 +13,7 @@ export interface OpsLayerManifest {
   visible: boolean;
   opacity: number;
   blendMode: BlendMode;
+  locked?: boolean;
   x: number;
   y: number;
   file: string;
@@ -88,6 +89,7 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
     visible: raw.visible !== false,
     opacity,
     blendMode: blend,
+    locked: raw.locked === true,
     x: asInt(raw.x, 0),
     y: asInt(raw.y, 0),
     file,

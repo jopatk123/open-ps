@@ -86,7 +86,7 @@ export class FloodFillJob {
       this.#cancel = cancel;
       void result
         .then((mask) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || layer.locked || ctx.doc.activeLayer !== layer) return;
           stop();
           apply(mask);
         })

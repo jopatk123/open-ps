@@ -1,7 +1,7 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与已落地能力同步（Wave 1–2 / Step 1–25，以及 Wave 3 Step 26–30：安全向下合并、盖印可见图层、图层缩略图与面板/右键菜单、移动工具自动选择、图层多选与长列表、精确移动）。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
-> Wave 3 图层工作流的技术设计见 §16，当前实现基线为 Step 30。
+> 状态：与已落地能力同步（Wave 1–2 / Step 1–25，以及 Wave 3 Step 26–31：安全向下合并、盖印可见图层、图层缩略图与面板/右键菜单、移动工具自动选择、图层多选与长列表、精确移动、基础图层锁定）。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> Wave 3 图层工作流的技术设计见 §16，当前实现基线为 Step 31。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -34,7 +34,7 @@ open-ps/
 │  │  ├─ stores/              # Pinia：workspace（薄入口）、shell、ui
 │  │  ├─ workspaceHost.ts     # store 与协调模块共用的宿主形状
 │  │  ├─ documentLifecycle.ts # 新建/打开/关闭/导出/画布与图像大小
-│  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、合并、栅格化
+│  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、锁定、合并、栅格化
 │  │  ├─ layerThumbs.ts       # 图层缩略图版本缓存与绘制
 │  │  ├─ layerMenu.ts         # 面板/右键菜单项与可用性
 │  │  ├─ layerOrder.ts        # 面板拖排预览用的图层顺序计算（转发 document/ops）
@@ -57,7 +57,7 @@ open-ps/
 │  │  │  ├─ History.ts
 │  │  │  ├─ Command.ts
 │  │  │  └─ commands/         # PixelPatch、AddLayer、RemoveLayer、Reorder、SetSelection …
-│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、blendModes、compositeLayers …
+│  │  └─ ops/                 # 文档级操作：canvasSize、imageSize、crop、merge、layerLock、blendModes、compositeLayers …
 │  ├─ canvas/                 # 视口与渲染（不依赖 Vue）
 │  │  ├─ Viewport.ts          # 缩放/平移数学、屏幕↔文档坐标
 │  │  ├─ Compositor.ts        # 图层合成 + 合成缓存 + 脏矩形
@@ -147,7 +147,7 @@ Document
  └─ view: ViewState                缩放、平移（每个文档独立，不进历史）
 
 Layer（只有一种）
- ├─ id, name, visible, opacity
+ ├─ id, name, visible, opacity, locked
  ├─ x, y                           像素表面左上角在文档中的偏移
  ├─ surface                        像素表面（OffscreenCanvas），尺寸可与文档不同
  └─ text?: TextSource              可选：有则为"文字图层"，栅格化 = 删掉它
@@ -181,6 +181,7 @@ export class Layer {
   visible: boolean;
   opacity: number;            // 0..1
   blendMode: BlendMode;       // 缺省 'normal'；16 种 CS5 常用模式
+  locked: boolean;            // 缺省 false；一档锁定，见 §16.3
   x: number;                  // 整数像素偏移
   y: number;
   surface: Surface;           // 像素
@@ -278,7 +279,7 @@ interface DocumentSummary {
   hasSelection: boolean;
   canUndo: boolean; canRedo: boolean;
   undoLabel?: string; redoLabel?: string;
-  layers: Array<{ id; name; visible; opacity; blendMode; isText: boolean; thumbVersion: number }>;
+  layers: Array<{ id; name; visible; opacity; blendMode; locked; isText: boolean; thumbVersion: number }>;
   activeLayerId: LayerId;
   selectedLayerIds: LayerId[];
 }
@@ -320,7 +321,7 @@ export class History {
 | `ReplaceSurfaceCommand` | 图层 id + 前后 `surface` 与偏移 | 自由变换、图像大小、裁剪（每层一个，组合成 Composite） |
 | `AddLayerCommand` / `RemoveLayerCommand` | 图层对象 + 下标 | 新建、复制、删除、合并 |
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |
-| `SetLayerPropsCommand` | 前后 `{name, visible, opacity, x, y, text}` | 重命名、显隐、不透明度、移动工具、栅格化 |
+| `SetLayerPropsCommand` | 前后 `{name, visible, opacity, blendMode, locked, x, y}` | 重命名、显隐、不透明度、混合模式、锁定、移动工具 |
 | `SetSelectionCommand` | 前后 `Selection` 引用 | 所有选区变化 |
 | `ResizeCanvasCommand` | 前后宽高和选区；图层变更由同一步的其他命令记录 | 画布大小、图像大小、裁剪 |
 | `SetActiveLayerCommand` | — | **不入历史**（PS 也不记录选中图层的切换） |
@@ -488,7 +489,7 @@ type FilterResponse =
 ## 11. 文件进出（`src/export/`）
 
 - 打开栅格：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。
-- 打开工程：`isOpsFile`（扩展名 `.ops`）→ 解析 ZIP → 校验 `manifest.json` → 解码各层 PNG → 还原 `Layer`（含 `text` / `blendMode` / 偏移）。选区与历史为空；文档尺寸仍受 PRODUCT §8.4 上限约束。
+- 打开工程：`isOpsFile`（扩展名 `.ops`）→ 解析 ZIP → 校验 `manifest.json` → 解码各层 PNG → 还原 `Layer`（含 `text` / `blendMode` / `locked` / 偏移）。选区与历史为空；文档尺寸仍受 PRODUCT §8.4 上限约束。缺省未锁定。
 - 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。PDF Worker 从发布包按需加载，CMap、标准字体和 Wasm 从包内 `pdfjs/binaries.json` 读取。对话框按已完成页数显示进度，取消时销毁 PDF.js 加载任务，整份文件渲染完成后才打开文档标签。
 - 导出栅格：`Compositor` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
 - 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为画布像素点。不嵌入 ICC、字体或多页。
@@ -512,7 +513,7 @@ type FilterResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差，含色彩调整）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。Step 25 覆盖保存/打开 `.ops` 与草稿恢复。Step 26–30 覆盖安全向下合并/盖印、图层缩略图与菜单、移动工具自动选择、图层多选与批量显隐/移动/删除、精确移动位置输入与吸附开关。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。Step 25 覆盖保存/打开 `.ops` 与草稿恢复。Step 26–31 覆盖安全向下合并/盖印、图层缩略图与菜单、移动工具自动选择、图层多选与批量显隐/移动/删除、精确移动位置输入与吸附开关、基础图层锁定。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 
@@ -541,9 +542,9 @@ type FilterResponse =
 | 取消首屏 300KB gzip 硬门槛 | 该预算不是 Toy 限制；入口 1MiB 与按需拆包才是硬约束。PDF.js 不得进入 `index.html` |
 | PDF 只栅格化进出 | 文档模型只有像素图层；导出用自写 JPEG-in-PDF，避免再引入写库 |
 
-## 16. Wave 3 图层工作流（计划）
+## 16. Wave 3 图层工作流
 
-实施顺序和每步验收标准见 [路线图](./ROADMAP.md#wave-3-图层工作流step-2631)，用户行为见 [产品规格](./PRODUCT.md#wave-3-图层工作流计划)。
+实施顺序和每步验收标准见 [路线图](./ROADMAP.md#wave-3-图层工作流step-2631)，用户行为见 [产品规格](./PRODUCT.md#wave-3-图层工作流)。
 
 ### 16.1 合并与盖印（Step 26，已落地）
 
@@ -561,9 +562,9 @@ type FilterResponse =
 - **长列表与多选（Step 29，已落地）**。用 `WeakMap<Document, …>` 维护选中 ID 集合和范围锚点，不写入工程。摘要携带 `selectedLayerIds`；活动层仍供单层工具使用。活动层若已不在选中集合中，则收拢为当前层。批量显隐/删除/重排与画布整层移动走 `CompositeCommand` 或一次顺序替换。菜单和动作复用 `document/ops/layerOrder.ts` 计算整组的置顶/置底顺序。拖排在列表边缘自动滚动，在列表内松手提交顺序。`Esc` 或 `pointercancel` 取消拖排，窗口失焦或单独丢失指针捕获时提交最后一次有效预览。
 - **精确移动（Step 30，已落地）**。选项栏 `X / Y` 只在单层、无像素选区时写入，每次只更新对应坐标，连续拖改合并为一个 `SetLayerPropsCommand`。开启吸附且拖动产生位移时才计算 Alpha 外边界，图层局部边界按 `history.contentRevision` 与表面引用缓存，再结合当前图层偏移转为文档坐标。吸附阈值仍以屏幕像素定义；预览、提交和 overlay 参考线共用同一位移结果。参考线随拖动结束、取消或切换文档清理。方向键仍直接提交、不吸附。
 
-### 16.3 锁定与持久化（Step 31）
+### 16.3 锁定与持久化（Step 31，已落地）
 
-- 锁定是可撤销的图层属性。命令可用性与写入路径共用锁定策略，覆盖面板、快捷键、画布工具、破坏性合并及 Worker 提交。异步操作在写回前重新检查图层、锁定状态和会话修订。
-- `.ops` manifest 增加可选锁定字段，缺省为未锁定。同步更新图层属性快照、工程编解码和草稿恢复用例。图层多选、悬停、菜单和缩略图缓存属于会话状态，不写入工程。
+- 锁定是可撤销的图层属性（`SetLayerPropsCommand.locked`）。`document/ops/layerLock.ts` 与 `canMergeDown` / `canMergeVisible` 供命令可用性、面板菜单、图层动作和画布工具共用。覆盖像素/文字编辑、不透明度、混合模式、移动、重排、变换、删除、栅格化、剪切与破坏性合并；选中、显隐、复制、盖印、文档级裁剪/尺寸仍可用。异步滤镜、填充和智能填充在写回前重新检查锁定状态。
+- `.ops` manifest 增加可选 `locked` 字段，缺省为未锁定。图层属性快照、工程编解码和草稿恢复同步该字段。图层多选、悬停、菜单和缩略图缓存属于会话状态，不写入工程。
 
 图层组和蒙版列为后续候选。组涉及文档层级、绘制顺序、父级显隐与批量撤销。蒙版涉及独立灰度数据、合成、图层几何变换、撤销和工程格式。各自先定义最小模型、旧工程兼容和像素验收，再进入实施。

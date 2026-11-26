@@ -35,6 +35,7 @@ export class Layer {
   /** 0..1 */
   opacity: number;
   blendMode: BlendMode;
+  locked: boolean;
   x: number;
   y: number;
   surface: Surface;
@@ -48,6 +49,7 @@ export class Layer {
     visible?: boolean;
     opacity?: number;
     blendMode?: BlendMode;
+    locked?: boolean;
     x?: number;
     y?: number;
     surface?: Surface;
@@ -59,6 +61,7 @@ export class Layer {
     this.visible = init.visible ?? true;
     this.opacity = init.opacity ?? 1;
     this.blendMode = init.blendMode ?? 'normal';
+    this.locked = init.locked === true;
     this.x = init.x ?? 0;
     this.y = init.y ?? 0;
     this.surface = init.surface ?? createSurface(init.width, init.height);
@@ -78,6 +81,7 @@ export class Layer {
       visible: this.visible,
       opacity: this.opacity,
       blendMode: this.blendMode,
+      locked: this.locked,
       x: this.x,
       y: this.y,
       surface: cloneSurface(this.surface),

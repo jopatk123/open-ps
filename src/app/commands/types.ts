@@ -42,7 +42,10 @@ export interface AppContext {
   activeLayerIndex: number;
   activeLayerIsText: boolean;
   activeLayerVisible: boolean;
+  activeLayerLocked: boolean;
   layerBelowVisible: boolean;
+  layerBelowLocked: boolean;
+  hasLockedLayer: boolean;
   openDialog(id: DialogId): void;
   openExport(format?: 'png' | 'jpeg' | 'webp' | 'pdf' | 'ops'): void;
   startContentAwareFill(): void;

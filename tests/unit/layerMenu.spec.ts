@@ -34,6 +34,7 @@ describe('图层面板菜单可用性', () => {
     const id = s.activeDocument()!.activeLayerId;
     expect(disabled(id)).toMatchObject({
       rename: false,
+      lock: false,
       duplicate: false,
       duplicateTo: false,
       bringToFront: true,
@@ -57,6 +58,33 @@ describe('图层面板菜单可用性', () => {
     });
     s.toggleVisibility(mid.id);
     expect(disabled(mid.id).mergeDown).toBe(true);
+  });
+
+  it('锁定层禁用删除、置顶置底和向下合并，解锁后恢复', () => {
+    seed(s);
+    s.createLayer();
+    const doc = s.activeDocument()!;
+    const top = doc.layers[1]!;
+    expect(disabled(top.id).lock).toBe(false);
+    s.toggleLayerLock(top.id);
+    expect(top.locked).toBe(true);
+    expect(s.activeSummary?.layers.find((layer) => layer.id === top.id)?.locked).toBe(true);
+    expect(disabled(top.id)).toMatchObject({
+      rename: false,
+      lock: false,
+      duplicate: false,
+      bringToFront: true,
+      sendToBack: true,
+      mergeDown: true,
+      delete: true,
+    });
+    expect(layerMenuItems(s.activeSummary, top.id).find((item) => item.id === 'lock')?.label).toBe(
+      '解锁图层',
+    );
+    s.undo();
+    expect(top.locked).toBe(false);
+    expect(disabled(top.id).delete).toBe(false);
+    expect(disabled(top.id).mergeDown).toBe(false);
   });
 
   it('无文档时全部禁用', () => {

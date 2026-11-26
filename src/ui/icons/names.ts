@@ -3,6 +3,8 @@ import type { ToolId } from '../../app/toolDefs';
 export type IconName =
   | ToolId
   | 'eye'
+  | 'lock'
+  | 'lockOpen'
   | 'newLayer'
   | 'trash'
   | 'close'

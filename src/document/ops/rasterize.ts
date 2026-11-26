@@ -4,7 +4,7 @@ import type { Layer } from '../Layer';
 
 /** 丢掉文字元数据，像素保留。 */
 export function rasterizeCommand(layer: Layer, label: string): Command | null {
-  if (!layer.text) return null;
+  if (!layer.text || layer.locked) return null;
   return new ReplaceSurfaceCommand({
     layerId: layer.id,
     before: snapshotSurface(layer),

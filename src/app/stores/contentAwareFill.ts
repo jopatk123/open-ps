@@ -12,7 +12,7 @@ export const useContentAwareFillStore = defineStore('contentAwareFill', {
   actions: {
     async run(doc: Document) {
       const { activeLayer: layer, selection } = doc;
-      if (this.job || !layer || !selection) return;
+      if (this.job || !layer || layer.locked || !selection) return;
 
       const controller = markRaw(new AbortController());
       const { signal } = controller;
@@ -31,7 +31,14 @@ export const useContentAwareFillStore = defineStore('contentAwareFill', {
         const patch = await prepareContentAwareFill(layer, selection, signal, (value) => {
           if (this.job?.controller === controller) this.job.progress = value;
         });
-        if (signal.aborted || doc.activeLayer !== layer || doc.selection !== selection) return;
+        if (
+          signal.aborted ||
+          doc.activeLayer !== layer ||
+          layer.locked ||
+          doc.selection !== selection
+        ) {
+          return;
+        }
         if (patch === 'no-source') {
           useUiStore().showToast(S.errors.cafNoSource);
         } else if (patch) {

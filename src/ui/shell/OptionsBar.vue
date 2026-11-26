@@ -37,8 +37,13 @@ function liveMoveOffset() {
 const originEditable = computed(() => {
   const tab = workspace.activeSummary;
   if (!tab || tab.hasSelection || tab.selectedLayerIds.length > 1) return false;
+  if (workspace.activeLayer?.locked) return false;
   return !liveMoveOffset();
 });
+
+const textStyleLocked = computed(
+  () => !workspace.textEditor && !!workspace.activeLayer?.locked && !!workspace.activeLayer?.isText,
+);
 
 const originX = computed(() => (workspace.activeLayer?.x ?? 0) + (liveMoveOffset()?.x ?? 0));
 const originY = computed(() => (workspace.activeLayer?.y ?? 0) + (liveMoveOffset()?.y ?? 0));
@@ -340,6 +345,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
         class="ps-select font"
         :aria-label="S.options.fontFamily"
         :title="S.options.fontFamily"
+        :disabled="textStyleLocked"
         :value="o.text.fontFamily"
         @change="
           workspace.patchTextStyle({ fontFamily: ($event.target as HTMLSelectElement).value })
@@ -354,6 +360,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
         :max="1000"
         suffix=" px"
         :width="58"
+        :disabled="textStyleLocked"
         @update:model-value="workspace.patchTextStyle({ fontSize: $event }, true)"
         @change-end="workspace.commitTextStyleGesture()"
       />
@@ -367,6 +374,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           :title="a.label"
           :aria-label="a.label"
           :aria-pressed="o.text.align === a.id"
+          :disabled="textStyleLocked"
           @click="workspace.patchTextStyle({ align: a.id })"
         >
           <Icon :name="a.icon" :size="18" />
@@ -379,6 +387,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
         :title="S.options.textColor"
         :aria-label="S.options.textColor"
         :style="{ backgroundColor: shell.foregroundColor }"
+        :disabled="textStyleLocked"
         @click="ui.openDialog('textColorPicker')"
       />
       <button

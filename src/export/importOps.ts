@@ -60,6 +60,7 @@ export async function importOpsBytes(
         visible: spec.visible,
         opacity: spec.opacity,
         blendMode: spec.blendMode,
+        locked: spec.locked,
         x: spec.x,
         y: spec.y,
         surface,

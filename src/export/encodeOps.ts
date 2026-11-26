@@ -26,6 +26,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       visible: layer.visible,
       opacity: layer.opacity,
       blendMode: layer.blendMode,
+      locked: layer.locked,
       x: layer.x,
       y: layer.y,
       file,

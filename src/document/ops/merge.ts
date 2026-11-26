@@ -11,8 +11,13 @@ import { assertLayerSurfaceSize } from './canvasGeometry';
 import { compositeLayers } from './compositeLayers';
 import { layerRect } from './floatPixels';
 
-export function canMergeDownAt(layers: readonly Pick<Layer, 'visible'>[], index: number): boolean {
-  return index > 0 && !!layers[index]?.visible && !!layers[index - 1]?.visible;
+export function canMergeDownAt(
+  layers: readonly Pick<Layer, 'visible' | 'locked'>[],
+  index: number,
+): boolean {
+  const top = layers[index];
+  const below = layers[index - 1];
+  return index > 0 && !!top?.visible && !!below?.visible && !top.locked && !below.locked;
 }
 
 export function canMergeDown(doc: Document): boolean {
@@ -21,6 +26,14 @@ export function canMergeDown(doc: Document): boolean {
 
 export function canStampVisible(doc: Document): boolean {
   return doc.layers.some((layer) => layer.visible);
+}
+
+export function canMergeVisible(doc: Document): boolean {
+  return (
+    doc.layers.length >= 2 &&
+    doc.layers.some((layer) => layer.visible) &&
+    !doc.layers.some((layer) => layer.locked)
+  );
 }
 
 export function mergeDownCommand(doc: Document, label: string): Command | null {
@@ -88,8 +101,8 @@ function preservesAppearance(doc: Document, topIndex: number, baked: Layer): boo
 }
 
 export function mergeVisibleCommand(doc: Document, label: string): Command | null {
+  if (!canMergeVisible(doc)) return null;
   const visible = doc.layers.filter((l) => l.visible);
-  if (doc.layers.length < 2 || visible.length === 0) return null;
   const merged = stampLayers(visible);
   const keep = visible[0]!;
   const parts: Command[] = [

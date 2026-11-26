@@ -66,6 +66,10 @@ export class TextTool implements Tool {
     if (this.#session) return;
     const hit = hitTextLayer(ctx, e.doc);
     if (hit) {
+      if (hit.locked) {
+        ctx.doc.selectLayer(hit.id);
+        return;
+      }
       this.#beginEdit(hit, ctx);
       return;
     }

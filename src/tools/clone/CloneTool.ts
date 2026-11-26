@@ -59,7 +59,7 @@ export class CloneTool implements Tool {
     const sample = this.#samples.get(ctx.doc);
     if (!sample || ctx.options.clone.opacity === 0) return;
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
-    if (!layer) return;
+    if (!layer || layer.locked) return;
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;

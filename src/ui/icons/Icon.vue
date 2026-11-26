@@ -108,6 +108,16 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
       <path d="M1.5 10C4.2 5.6 15.8 5.6 18.5 10 15.8 14.4 4.2 14.4 1.5 10z" />
       <circle cx="10" cy="10" r="2.6" fill="currentColor" stroke="none" />
     </template>
+    <template v-else-if="name === 'lock'">
+      <rect x="5.5" y="9" width="9" height="7.5" rx="1" fill="currentColor" fill-opacity="0.15" />
+      <path d="M7 9.2V6.8a3 3 0 0 1 6 0V9.2" />
+      <path d="M5.5 9.2h9v7.3h-9z" />
+    </template>
+    <template v-else-if="name === 'lockOpen'">
+      <rect x="5.5" y="9" width="9" height="7.5" rx="1" fill="currentColor" fill-opacity="0.08" />
+      <path d="M7 9.2V6.6a3 3 0 0 1 5.7-1.3" />
+      <path d="M5.5 9.2h9v7.3h-9z" />
+    </template>
     <template v-else-if="name === 'newLayer'">
       <path d="M5 3.5h7l3 3v10H5z" fill="#fff" />
       <path d="M12 3.5v3h3" />

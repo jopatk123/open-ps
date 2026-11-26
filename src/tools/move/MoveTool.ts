@@ -6,6 +6,7 @@ import {
 } from '../../document/history/commands/SetLayerPropsCommand';
 import { SetSelectionCommand } from '../../document/history/commands/SetSelectionCommand';
 import { selectedLayerIds } from '../../document/layerSelection';
+import { layerLocked } from '../../document/ops/layerLock';
 import type { Layer } from '../../document/Layer';
 import {
   cloneBlock,
@@ -127,7 +128,7 @@ function movingLayers(ctx: ToolContext): Layer[] {
 function beginDrag(origin: Point, ctx: ToolContext): Drag | null {
   const layers = movingLayers(ctx);
   const layer = ctx.doc.activeLayer;
-  if (!layer || layers.length === 0) return null;
+  if (!layer || layers.length === 0 || layers.some(layerLocked)) return null;
   const drag: Drag = {
     layer,
     layers,

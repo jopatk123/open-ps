@@ -123,6 +123,7 @@ describe('本地草稿', () => {
       nextLayerNumber: 1,
       fill: { r: 9, g: 9, b: 9, a: 255 },
     });
+    doc.layers[0]!.locked = true;
     const bytes = await encodeOps(doc);
     const backend = memoryBackend([
       {
@@ -143,6 +144,7 @@ describe('本地草稿', () => {
     expect(store.activeSummary?.dirty).toBe(true);
     expect(store.activeDocumentId).toBe('gone');
     expect(await backend.list()).toHaveLength(1);
+    expect(store.activeDocument()!.layers[0]!.locked).toBe(true);
     const restored = store.activeDocument()!;
     store.confirmExport({
       documentId: restored.id,

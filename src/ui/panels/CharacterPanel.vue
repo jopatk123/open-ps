@@ -26,6 +26,10 @@ function patch<K extends keyof typeof t.value>(
   workspace.patchTextStyle({ [key]: value }, gesture);
 }
 
+const styleLocked = computed(
+  () => !workspace.textEditor && !!workspace.activeLayer?.locked && !!workspace.activeLayer?.isText,
+);
+
 const toggles = [
   { key: 'fauxBold', icon: 'fauxBold', label: C.fauxBold },
   { key: 'fauxItalic', icon: 'fauxItalic', label: C.fauxItalic },
@@ -45,6 +49,7 @@ const toggles = [
         :title="C.reset"
         :aria-label="C.reset"
         data-character="reset"
+        :disabled="styleLocked"
         @click="workspace.resetCharacterStyle()"
       >
         <Icon name="resetCharacter" :size="14" />
@@ -67,6 +72,7 @@ const toggles = [
         <select
           class="ps-select"
           :aria-label="S.options.fontFamily"
+          :disabled="styleLocked"
           :value="t.fontFamily"
           @change="patch('fontFamily', ($event.target as HTMLSelectElement).value)"
         >
@@ -83,6 +89,7 @@ const toggles = [
           :max="1000"
           suffix=" px"
           :width="52"
+          :disabled="styleLocked"
           @update:model-value="patch('fontSize', $event, true)"
           @change-end="workspace.commitTextStyleGesture()"
         />
@@ -95,6 +102,7 @@ const toggles = [
             :max="2000"
             suffix=" px"
             :width="52"
+            :disabled="styleLocked"
             @update:model-value="patch('leadingPx', $event, true)"
             @change-end="workspace.commitTextStyleGesture()"
           />
@@ -103,6 +111,7 @@ const toggles = [
             class="auto"
             :aria-pressed="t.leadingPx == null"
             :title="C.leadingAuto"
+            :disabled="styleLocked"
             @click="patch('leadingPx', t.leadingPx == null ? Math.min(2000, leadingValue) : null)"
           >
             {{ C.leadingAuto }}
@@ -115,6 +124,7 @@ const toggles = [
           :min="-1000"
           :max="1000"
           :width="52"
+          :disabled="styleLocked"
           @update:model-value="patch('tracking', $event, true)"
           @change-end="workspace.commitTextStyleGesture()"
         />
@@ -125,6 +135,7 @@ const toggles = [
           :aria-label="C.color"
           :style="{ backgroundColor: shell.foregroundColor }"
           data-character="color"
+          :disabled="styleLocked"
           @click="ui.openDialog('textColorPicker')"
         />
         <NumberField
@@ -135,6 +146,7 @@ const toggles = [
           :max="1000"
           suffix="%"
           :width="52"
+          :disabled="styleLocked"
           @update:model-value="patch('scaleY', $event, true)"
           @change-end="workspace.commitTextStyleGesture()"
         />
@@ -146,6 +158,7 @@ const toggles = [
           :max="1000"
           suffix="%"
           :width="52"
+          :disabled="styleLocked"
           @update:model-value="patch('scaleX', $event, true)"
           @change-end="workspace.commitTextStyleGesture()"
         />
@@ -161,6 +174,7 @@ const toggles = [
           :aria-label="item.label"
           :aria-pressed="t[item.key]"
           :data-character="item.key"
+          :disabled="styleLocked"
           @click="patch(item.key, !t[item.key])"
         >
           <Icon :name="item.icon" :size="16" />

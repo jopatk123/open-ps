@@ -26,7 +26,14 @@ import {
   rangeLayerIds,
 } from '../document/ops/layerOrder';
 import {
+  canDeleteLayerIds,
+  canEditLayerPixels,
+  canReorderLayerIds,
+  layerLocked,
+} from '../document/ops/layerLock';
+import {
   canMergeDown,
+  canMergeVisible,
   canStampVisible,
   mergeDownCommand,
   mergeVisibleCommand,
@@ -91,6 +98,31 @@ export function selectLayer(
   store.replaceSummary(doc.id);
 }
 
+export function toggleLayerLock(store: WorkspaceHost, layerId: LayerId): void {
+  store.commitLayerOpacity();
+  const doc = store.activeDocument();
+  const layer = doc?.layerById(layerId);
+  if (!doc || !layer) return;
+  const locked = !layer.locked;
+  const ids = actingLayerIds(doc, layerId);
+  const parts = ids.flatMap((id) => {
+    const item = doc.layerById(id);
+    if (!item || item.locked === locked) return [];
+    const before = snapshotLayerProps(item);
+    return [
+      new SetLayerPropsCommand({
+        layerId: id,
+        before,
+        after: { ...before, locked },
+        label: locked ? S.history.lockLayer : S.history.unlockLayer,
+      }),
+    ];
+  });
+  if (parts.length === 0) return;
+  const label = locked ? S.history.lockLayer : S.history.unlockLayer;
+  doc.execute(parts.length === 1 ? parts[0]! : new CompositeCommand(label, parts));
+}
+
 export function toggleVisibility(store: WorkspaceHost, layerId: LayerId): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
@@ -125,7 +157,7 @@ export function setLayerBlendMode(
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   const layer = doc?.layerById(layerId);
-  if (!doc || !layer || layer.blendMode === blendMode) return;
+  if (!doc || !layer || layerLocked(layer) || layer.blendMode === blendMode) return;
   const before = snapshotLayerProps(layer);
   const after = { ...before, blendMode };
   doc.execute(
@@ -159,7 +191,7 @@ export function renameLayer(store: WorkspaceHost, layerId: LayerId, name: string
 export function previewLayerOpacity(store: WorkspaceHost, layerId: LayerId, opacity: number): void {
   const doc = store.activeDocument();
   const layer = doc?.layerById(layerId);
-  if (!doc || !layer || !Number.isFinite(opacity)) return;
+  if (!doc || !layer || layerLocked(layer) || !Number.isFinite(opacity)) return;
   const next = Math.max(0, Math.min(1, opacity / 100));
   if (next === layer.opacity) return;
   const gesture = store.opacityGesture;
@@ -193,7 +225,7 @@ export function commitLayerOpacity(store: WorkspaceHost): void {
 }
 
 function canEditLayerOrigin(doc: Document): boolean {
-  return !doc.selection && selectedLayerIds(doc).length <= 1;
+  return !doc.selection && selectedLayerIds(doc).length <= 1 && canEditLayerPixels(doc.activeLayer);
 }
 
 export function previewLayerOrigin(store: WorkspaceHost, axis: 'x' | 'y', value: number): void {
@@ -240,7 +272,8 @@ export function commitLayerOrigin(store: WorkspaceHost): void {
 export function moveLayer(store: WorkspaceHost, from: number, to: number): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
-  if (!doc || from === to) return;
+  const moved = doc?.layers[from];
+  if (!doc || from === to || !moved || layerLocked(moved)) return;
   doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
 }
 
@@ -250,6 +283,13 @@ export function reorderLayers(store: WorkspaceHost, order: readonly LayerId[]): 
   if (!doc) return;
   const before = doc.layers.map((layer) => layer.id);
   if (!shouldReorderLayers(before, order)) return;
+  if (
+    doc.layers.some(
+      (layer) => layerLocked(layer) && before.indexOf(layer.id) !== order.indexOf(layer.id),
+    )
+  ) {
+    return;
+  }
   doc.execute(new ReorderLayersCommand({ before, after: order, label: S.history.reorderLayer }));
 }
 
@@ -265,6 +305,7 @@ export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void 
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
   const acting = actingLayerIds(doc, layerId);
+  if (!canReorderLayerIds(doc.layers, acting)) return;
   if (acting.length === 1) {
     const from = doc.layerIndex(layerId);
     if (from < 0) return;
@@ -279,6 +320,7 @@ export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
   if (!doc) return;
   const stack = doc.layers.map((layer) => layer.id);
   const acting = actingLayerIds(doc, layerId);
+  if (!canReorderLayerIds(doc.layers, acting)) return;
   if (acting.length === 1) {
     const from = doc.layerIndex(layerId);
     if (from < 0) return;
@@ -332,7 +374,7 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   if (!doc || doc.layers.length <= 1) return;
   const acting = actingLayerIds(doc, layerId).filter((id) => doc.layerById(id));
-  if (acting.length === 0) return;
+  if (!canDeleteLayerIds(doc.layers, acting)) return;
   const deleteSet = new Set(acting);
   if (deleteSet.size >= doc.layers.length) deleteSet.delete(doc.layers[0]!.id);
   if (deleteSet.size === 0) return;
@@ -363,7 +405,7 @@ export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {
 export function rasterizeActiveLayer(store: WorkspaceHost): void {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
-  if (!doc || !layer) return;
+  if (!doc || !layer || layerLocked(layer)) return;
   const cmd = rasterizeCommand(layer, S.history.rasterize);
   if (cmd) doc.execute(cmd);
 }
@@ -376,6 +418,7 @@ export function confirmRasterization(
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
   if (!doc || !layer?.isText) return true;
+  if (layerLocked(layer)) return false;
   const revision = doc.history.revision;
   useUiStore().askConfirm({
     title: S.dialogs.rasterize.title,
@@ -440,7 +483,7 @@ export function stampVisible(store: WorkspaceHost): void {
 export function mergeVisible(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
-  if (!doc || doc.layers.length < 2 || !doc.layers.some((l) => l.visible)) return;
+  if (!doc || !canMergeVisible(doc)) return;
   const hidden = doc.layers.some((l) => !l.visible);
   const run = () => {
     if (store.activeDocument() !== doc) return;

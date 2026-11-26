@@ -29,7 +29,10 @@ export function useAppContext() {
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,
+      activeLayerLocked: !!active?.locked,
       layerBelowVisible: !!below?.visible,
+      layerBelowLocked: !!below?.locked,
+      hasLockedLayer: tab?.layers.some((layer) => layer.locked) ?? false,
       openDialog: (id) => ui.openDialog(id),
       openExport: (format) => {
         ui.preferredExportFormat = format ?? null;

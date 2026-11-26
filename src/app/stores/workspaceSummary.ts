@@ -16,6 +16,7 @@ export interface LayerSummary {
   x: number;
   y: number;
   isText: boolean;
+  locked: boolean;
   thumbVersion: number;
 }
 
@@ -78,6 +79,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       x: l.x,
       y: l.y,
       isText: l.isText,
+      locked: l.locked,
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
     activeLayerId: doc.activeLayerId,

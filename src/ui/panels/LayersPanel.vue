@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { layerMenuItems, type LayerMenuCommand } from '../../app/layerMenu';
+import { canDeleteActingLayers, layerMenuItems, type LayerMenuCommand } from '../../app/layerMenu';
 import { useUiStore } from '../../app/stores/ui';
 import {
   BLEND_MODE_GROUPS,
@@ -42,6 +42,9 @@ const blendMode = computed({
     if (active.value) workspace.setLayerBlendMode(active.value.id, v);
   },
 });
+
+const activeLocked = computed(() => !!active.value?.locked);
+const canDeleteActive = computed(() => canDeleteActingLayers(tab.value, active.value?.id));
 
 const menuItems = computed(() => layerMenuItems(tab.value, ui.layerMenu?.layerId ?? undefined));
 
@@ -346,6 +349,9 @@ function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
       restoreFocus.value = null;
       return;
     }
+    case 'lock':
+      workspace.toggleLayerLock(layerId);
+      break;
     case 'duplicate':
       workspace.duplicateLayer(layerId);
       break;
@@ -410,7 +416,7 @@ onBeforeUnmount(() => {
         v-model="blendMode"
         class="ps-select blend"
         data-document-history
-        :disabled="!active"
+        :disabled="!active || activeLocked"
         :aria-label="S.layers.blendMode"
       >
         <template v-for="(group, gi) in BLEND_MODE_GROUPS" :key="gi">
@@ -429,7 +435,7 @@ onBeforeUnmount(() => {
         suffix="%"
         :width="42"
         slider
-        :disabled="!active"
+        :disabled="!active || activeLocked"
         @change-end="workspace.commitLayerOpacity()"
       />
     </div>
@@ -473,6 +479,18 @@ onBeforeUnmount(() => {
         >
           <Icon v-if="l.visible" name="eye" :size="16" />
         </button>
+        <button
+          type="button"
+          class="lock"
+          :class="{ on: l.locked }"
+          :title="l.locked ? S.layers.unlockLayer : S.layers.lockLayer"
+          :aria-label="S.layers.toggleLock"
+          :aria-pressed="l.locked"
+          @pointerdown.stop
+          @click="workspace.toggleLayerLock(l.id)"
+        >
+          <Icon :name="l.locked ? 'lock' : 'lockOpen'" :size="14" />
+        </button>
         <span class="thumb-cell">
           <LayerThumb v-if="tab" :document-id="tab.id" :layer="l" />
         </span>
@@ -508,7 +526,7 @@ onBeforeUnmount(() => {
         class="ps-icon-btn"
         :title="S.layers.deleteLayer"
         :aria-label="S.layers.deleteLayer"
-        :disabled="!tab || rows.length <= 1"
+        :disabled="!canDeleteActive"
         @click="active && workspace.deleteLayer(active.id)"
       >
         <Icon name="trash" :size="18" />
@@ -644,7 +662,8 @@ onBeforeUnmount(() => {
   bottom: -1px;
 }
 
-.eye {
+.eye,
+.lock {
   display: flex;
   flex: none;
   align-items: center;
@@ -656,6 +675,19 @@ onBeforeUnmount(() => {
   color: var(--ps-text);
   border: 1px solid var(--ps-bevel-dark);
   background: var(--ps-chrome-bg-light);
+}
+
+.lock {
+  width: 18px;
+  height: 18px;
+  margin-right: 0;
+  color: var(--ps-text-muted);
+  border-color: transparent;
+  background: transparent;
+}
+
+.lock.on {
+  color: var(--ps-text);
 }
 
 .thumb-cell {

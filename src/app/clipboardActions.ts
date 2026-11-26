@@ -3,6 +3,7 @@ import { createDocument } from '../document/createDocument';
 import { AddLayerCommand } from '../document/history/commands/AddLayerCommand';
 import { Layer } from '../document/Layer';
 import { extractLayerSprite } from '../document/ops/floatPixels';
+import { canEditLayerPixels } from '../document/ops/layerLock';
 import { createSurface, writePixels, type PixelBlock } from '../document/surface';
 import { ImportImageError } from '../export/importImage';
 import type { Rect } from '../lib/geometry';
@@ -31,6 +32,7 @@ export function copyActiveLayer(store: WorkspaceHost): void {
 
 export function cutActiveLayer(store: WorkspaceHost): void {
   store.commitLayerOpacity();
+  if (!canEditLayerPixels(store.activeDocument()?.activeLayer)) return;
   const cut = () => copyOrCut(store, true);
   // 像素命令同时移除文字源，撤销剪切时一起恢复。
   if (store.confirmRasterization(cut, false)) cut();
@@ -40,6 +42,7 @@ function copyOrCut(store: WorkspaceHost, cut: boolean): void {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
   if (!doc || !layer) return;
+  if (cut && !canEditLayerPixels(layer)) return;
   const sprite = extractLayerSprite(layer, doc.selection);
   if (!sprite) {
     useUiStore().showToast(S.errors.noPixelsInSelection);
