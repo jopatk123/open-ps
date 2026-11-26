@@ -64,12 +64,12 @@ describe('画笔盖印', () => {
     tool.pointerDown(pointer(2.01, 3.01), ctx);
     tool.pointerMove(pointer(4.01, 3.01), ctx);
     tool.pointerCancel(ctx);
-    expect([...readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data]).toEqual(
-      [255, 0, 0, 255],
-    );
-    expect([...readPixels(d.activeLayer!.surface, { x: 4, y: 3, width: 1, height: 1 }).data]).toEqual(
-      [255, 0, 0, 255],
-    );
+    expect([
+      ...readPixels(d.activeLayer!.surface, { x: 2, y: 3, width: 1, height: 1 }).data,
+    ]).toEqual([255, 0, 0, 255]);
+    expect([
+      ...readPixels(d.activeLayer!.surface, { x: 4, y: 3, width: 1, height: 1 }).data,
+    ]).toEqual([255, 0, 0, 255]);
     expect(d.history.undoLabel).toBe('画笔');
     expect(tool.busy()).toBe(false);
   });

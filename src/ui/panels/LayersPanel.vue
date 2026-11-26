@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   BLEND_MODE_GROUPS,
   useWorkspaceStore,
@@ -67,6 +67,8 @@ function onRenameKeydown(e: KeyboardEvent) {
 
 // ---------- 拖动排序 / 拖到"创建新图层"复制 ----------
 interface DragState {
+  pointerId: number;
+  row: HTMLElement;
   layerId: LayerSummary['id'];
   /** 显示顺序中的下标（0 = 最上层） */
   from: number;
@@ -82,13 +84,15 @@ const newButton = ref<HTMLButtonElement | null>(null);
 const drag = ref<DragState | null>(null);
 
 function onRowPointerDown(e: PointerEvent, l: LayerSummary, index: number) {
-  if (e.button !== 0 || editingId.value === l.id) return;
+  if (e.button !== 0 || drag.value || editingId.value === l.id) return;
   // 数值输入框失焦时才提交，先把输入写回原图层。
   if (l.id !== active.value?.id && document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
   workspace.selectLayer(l.id);
   drag.value = {
+    pointerId: e.pointerId,
+    row: e.currentTarget as HTMLElement,
     layerId: l.id,
     from: index,
     startY: e.clientY,
@@ -99,13 +103,17 @@ function onRowPointerDown(e: PointerEvent, l: LayerSummary, index: number) {
   window.addEventListener('pointermove', onDragMove);
   window.addEventListener('pointerup', onDragEnd);
   window.addEventListener('pointercancel', onDragEnd);
+  window.addEventListener('blur', finishDrag);
 }
 
 function onDragMove(e: PointerEvent) {
   const d = drag.value;
-  if (!d) return;
-  if (!d.active && Math.abs(e.clientY - d.startY) < DRAG_THRESHOLD) return;
-  d.active = true;
+  if (!d || d.pointerId !== e.pointerId) return;
+  if (!d.active) {
+    if (Math.abs(e.clientY - d.startY) < DRAG_THRESHOLD) return;
+    d.row.setPointerCapture(d.pointerId);
+    d.active = true;
+  }
   const els = list.value?.querySelectorAll<HTMLElement>('.layer-row') ?? [];
   let at = els.length;
   for (let i = 0; i < els.length; i++) {
@@ -125,21 +133,24 @@ function onDragMove(e: PointerEvent) {
     e.clientY <= nb.bottom;
 }
 
-function removeDragListeners() {
+function cancelDrag() {
+  const d = drag.value;
+  drag.value = null;
   window.removeEventListener('pointermove', onDragMove);
   window.removeEventListener('pointerup', onDragEnd);
   window.removeEventListener('pointercancel', onDragEnd);
+  window.removeEventListener('blur', finishDrag);
+  if (d?.active && d.row.hasPointerCapture(d.pointerId)) d.row.releasePointerCapture(d.pointerId);
 }
 
-function cancelDrag() {
-  removeDragListeners();
-  drag.value = null;
+function onDragEnd(e: PointerEvent) {
+  if (drag.value?.pointerId === e.pointerId) finishDrag();
 }
 
-function onDragEnd() {
+function finishDrag() {
   const d = drag.value;
   cancelDrag();
-  if (!d?.active) return;
+  if (!d?.active || rows.value[d.from]?.id !== d.layerId) return;
   if (d.overNew) {
     workspace.duplicateLayer(d.layerId);
     return;
@@ -157,7 +168,8 @@ function dropClass(i: number) {
   return '';
 }
 
-onBeforeUnmount(removeDragListeners);
+watch(() => workspace.activeDocumentId, cancelDrag, { flush: 'sync' });
+onBeforeUnmount(cancelDrag);
 </script>
 
 <template>
@@ -211,6 +223,7 @@ onBeforeUnmount(removeDragListeners);
         :aria-selected="l.id === active?.id"
         :data-layer="l.name"
         @pointerdown="onRowPointerDown($event, l, i)"
+        @lostpointercapture.self="onDragEnd"
       >
         <button
           type="button"

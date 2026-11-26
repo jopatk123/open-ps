@@ -66,13 +66,24 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 // ---------- 拖动标题栏 ----------
-let dragStart: { x: number; y: number; ox: number; oy: number; rect: DOMRect } | null = null;
+let dragStart: {
+  pointerId: number;
+  handle: HTMLElement;
+  x: number;
+  y: number;
+  ox: number;
+  oy: number;
+  rect: DOMRect;
+} | null = null;
 
 function onDragStart(e: PointerEvent) {
-  if (e.button !== 0 || !box.value) return;
+  if (e.button !== 0 || dragStart || !box.value) return;
   e.preventDefault();
-  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  const handle = e.currentTarget as HTMLElement;
+  handle.setPointerCapture?.(e.pointerId);
   dragStart = {
+    pointerId: e.pointerId,
+    handle,
     x: e.clientX,
     y: e.clientY,
     ox: offset.value.x,
@@ -82,7 +93,7 @@ function onDragStart(e: PointerEvent) {
 }
 
 function onDragMove(e: PointerEvent) {
-  if (!dragStart) return;
+  if (dragStart?.pointerId !== e.pointerId) return;
   const { rect } = dragStart;
   const minDx = 40 - rect.right;
   const maxDx = window.innerWidth - 40 - rect.left;
@@ -93,8 +104,16 @@ function onDragMove(e: PointerEvent) {
   offset.value = { x: dragStart.ox + dx, y: dragStart.oy + dy };
 }
 
-function onDragEnd() {
+function onDragEnd(e: PointerEvent) {
+  if (dragStart?.pointerId === e.pointerId) stopDrag();
+}
+
+function stopDrag() {
+  const drag = dragStart;
   dragStart = null;
+  if (drag?.handle.hasPointerCapture?.(drag.pointerId)) {
+    drag.handle.releasePointerCapture(drag.pointerId);
+  }
 }
 
 let previousFocus: Element | null = null;
@@ -102,6 +121,7 @@ let previousFocus: Element | null = null;
 onMounted(() => {
   previousFocus = document.activeElement;
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('blur', stopDrag);
   const first = content.value?.querySelector<HTMLElement>(FOCUSABLE);
   const target = first ?? okButton.value;
   target?.focus();
@@ -110,6 +130,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('blur', stopDrag);
+  stopDrag();
   if (previousFocus instanceof HTMLElement) previousFocus.focus();
 });
 </script>
@@ -135,7 +157,7 @@ onBeforeUnmount(() => {
         @pointermove="onDragMove"
         @pointerup="onDragEnd"
         @pointercancel="onDragEnd"
-        @lostpointercapture="onDragEnd"
+        @lostpointercapture.self="onDragEnd"
       >
         <span :id="titleId" class="title">{{ title }}</span>
         <button

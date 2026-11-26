@@ -179,19 +179,9 @@ export class ToolManager {
 
   pointerCancel(pointerId: number, ctx: ToolContext | null): void {
     if (this.#pointerId !== pointerId) return;
-    if (this.#pan) {
-      this.#dropPointer();
-      return;
-    }
-    const transform = this.#transform;
+    const tool = this.#pan || this.#eye ? null : (this.#transform ?? this.#active);
     this.#dropPointer();
-    if (!ctx) return;
-    if (transform) {
-      transform.pointerCancel(ctx);
-      return;
-    }
-    if (this.#active.pointerCancel) this.#active.pointerCancel(ctx);
-    else this.#active.deactivate?.(ctx);
+    if (ctx) tool?.pointerCancel?.(ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {

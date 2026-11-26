@@ -151,14 +151,12 @@ function onPointerEnd(e: PointerEvent) {
 }
 
 function onPointerCancel(e: PointerEvent) {
-  if (captured !== e.pointerId) return;
-  workspace.cancelCanvasPointer(e.pointerId);
-  releaseCapture();
+  interruptPointer(e.pointerId);
 }
 
-function onLostPointerCapture(e: PointerEvent) {
-  if (captured !== e.pointerId) return;
-  workspace.cancelCanvasPointer(e.pointerId);
+function interruptPointer(id: number) {
+  if (captured !== id) return;
+  workspace.cancelCanvasPointer(id);
   releaseCapture();
 }
 
@@ -181,21 +179,10 @@ function releaseCapture() {
   if (id !== null && host.value?.hasPointerCapture(id)) host.value.releasePointerCapture(id);
 }
 
-function cancelPointer() {
-  const id = captured;
-  if (id !== null) workspace.cancelCanvasPointer(id);
-  else workspace.cancelCanvasPointer();
-  releaseCapture();
-}
-
 function onWindowBlur() {
   onGestureEnd();
-  if (workspace.textEditor) {
-    workspace.releaseHand();
-    releaseCapture();
-    return;
-  }
-  cancelPointer();
+  if (captured !== null) interruptPointer(captured);
+  else workspace.handleCanvasHover(null);
 }
 
 function onGestureStart(e: Event) {
@@ -256,7 +243,8 @@ onBeforeUnmount(() => {
   resolution?.removeEventListener('change', measure);
   window.removeEventListener('resize', measure);
   window.removeEventListener('blur', onWindowBlur);
-  cancelPointer();
+  workspace.cancelCanvasPointer();
+  releaseCapture();
   stopAnts();
   host.value?.removeEventListener('wheel', onWheel);
   host.value?.removeEventListener('gesturestart', onGestureStart);
@@ -298,7 +286,7 @@ watch(editorEl, (el) => {
     @drop.prevent
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
-    @lostpointercapture="onLostPointerCapture"
+    @lostpointercapture.self="onPointerCancel"
     @pointerleave="workspace.handleCanvasHover(null)"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />

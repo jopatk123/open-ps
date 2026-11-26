@@ -18,9 +18,6 @@ export class FillTool implements Tool {
     this.#job.cancel();
   }
 
-  /** 单击已启动填充任务，指针中断不应取消 Worker。 */
-  pointerCancel(): void {}
-
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const layer = ctx.doc.activeLayer;
     if (!layer) return;

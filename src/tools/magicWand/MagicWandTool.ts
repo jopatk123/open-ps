@@ -18,9 +18,6 @@ export class MagicWandTool implements Tool {
     this.#job.cancel();
   }
 
-  /** 单击已启动选区任务，指针中断不应取消 Worker。 */
-  pointerCancel(): void {}
-
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const layer = ctx.doc.activeLayer;
     if (!layer) return;
