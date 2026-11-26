@@ -217,6 +217,14 @@ export const S = {
   layers: {
     panelTitle: '图层',
     panelMenu: '面板菜单',
+    contextMenu: '图层菜单',
+    menuRename: '重命名图层',
+    menuDuplicate: '复制图层',
+    menuDuplicateTo: '复制图层到…',
+    menuBringToFront: '置顶',
+    menuSendToBack: '置底',
+    menuMergeDown: '向下合并',
+    menuDelete: '删除图层',
     blendMode: '混合模式',
     blendModes: {
       normal: '正常',

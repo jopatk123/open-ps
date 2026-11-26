@@ -1,7 +1,7 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 状态：与已落地能力同步（Wave 1–2 / Step 1–25，以及 Wave 3 Step 26：安全向下合并与盖印可见图层）。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
-> Wave 3 图层工作流的技术设计见 §16，当前实现基线为 Step 26。
+> 状态：与已落地能力同步（Wave 1–2 / Step 1–25，以及 Wave 3 Step 26–27：安全向下合并、盖印可见图层、图层缩略图与面板/右键菜单）。产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> Wave 3 图层工作流的技术设计见 §16，当前实现基线为 Step 27。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -35,6 +35,8 @@ open-ps/
 │  │  ├─ workspaceHost.ts     # store 与协调模块共用的宿主形状
 │  │  ├─ documentLifecycle.ts # 新建/打开/关闭/导出/画布与图像大小
 │  │  ├─ layerActions.ts      # 图层 CRUD、不透明度手势、合并、栅格化
+│  │  ├─ layerThumbs.ts       # 图层缩略图版本缓存与绘制
+│  │  ├─ layerMenu.ts         # 面板/右键菜单项与可用性
 │  │  ├─ canvasSession.ts     # 视口、指针、工具上下文、自由变换会话
 │  │  ├─ selectionActions.ts
 │  │  ├─ clipboard.ts         # 内部剪贴板快照、paste 解析、PixelBlock ↔ PNG
@@ -273,13 +275,13 @@ interface DocumentSummary {
   hasSelection: boolean;
   canUndo: boolean; canRedo: boolean;
   undoLabel?: string; redoLabel?: string;
-  layers: Array<{ id; name; visible; opacity; blendMode; isText: boolean; filled: boolean; thumbVersion: number }>;
+  layers: Array<{ id; name; visible; opacity; blendMode; isText: boolean; thumbVersion: number }>;
   activeLayerId: LayerId;
 }
 ```
 
-- 当前 `structure`、`selection`、`history`、`pixels` 事件都触发文档摘要重建。摘要中的 `thumbVersion` 固定为 0。
-- `LayersPanel` 根据 `isText` 与 `filled` 显示文字标识、白底或棋盘格占位。实际像素预览与按层失效见 §16。
+- 当前 `structure`、`selection`、`history`、`pixels` 事件都触发文档摘要重建。`thumbVersion` 来自按文档/图层隔离的会话缓存：像素变化或表面替换时递增，关闭文档时清理。
+- `LayersPanel` 用小画布从图层表面缩放绘制缩略图（透明露棋盘格）；文字层仍显示 `T`。面板菜单与右键菜单走 `layerActions`，右键先选中目标层再执行；整层复制不走选区拷贝路径。
 
 ## 5. 历史记录（命令模式，`src/document/history/`）
 
@@ -547,8 +549,8 @@ type FilterResponse =
 
 ### 16.2 面板与移动工具（Step 27–30）
 
-- **缩略图**。以文档和图层 ID 隔离缓存，按像素变化或表面替换失效。用小画布从原图层表面缩放绘制，合并同一帧的重复刷新，关闭文档时清理缓存。Pinia 摘要只携带标识和版本。覆盖笔触提交、撤销/重做、表面替换与多文档切换。
-- **菜单**。图层操作统一走 `layerActions` 与现有命令可用性逻辑。右键命令以目标图层 ID 为准，复用整层复制路径；快捷键继续走当前的选区复制路径。覆盖不可用状态、菜单关闭后焦点恢复、输入框内按键与画布快捷键隔离。
+- **缩略图（Step 27，已落地）**。以文档和图层 ID 隔离缓存，按像素变化或表面替换失效。用小画布从原图层表面缩放绘制，合并同一帧的重复刷新，关闭文档时清理缓存。Pinia 摘要只携带标识和版本。覆盖笔触提交、撤销/重做、表面替换与多文档切换。
+- **菜单（Step 27，已落地）**。图层操作统一走 `layerActions` 与现有命令可用性逻辑。右键命令以目标图层 ID 为准，复用整层复制路径；快捷键继续走当前的选区复制路径。覆盖不可用状态、菜单关闭后焦点恢复、输入框内按键与画布快捷键隔离。
 - **画布点选**。移动会话开始时从栈顶向下命中，先以图层矩形和可见状态过滤，再把文档坐标换成图层局部坐标读取像素 Alpha。选中后由既有移动会话锁定目标，持续拖动时沿用当前修订校验、预览和撤销机制。覆盖透明穿透、偏移、文字和有选区时的分支。
 - **长列表与多选**。按文档维护选中 ID 集合和范围锚点，保留单个活动层供现有工具使用。结构变化后清理失效 ID，关闭文档时释放选中状态。批量修改走同一个历史事务，撤销/重做覆盖顺序、属性和活动层恢复。拖动排序的边缘滚动与 `Esc` 取消用浏览器测试，现有失焦/丢失指针捕获的提交语义继续覆盖。
 - **精确移动**。使用现有移动提交路径更新单层原点坐标。按像素内容版本缓存 Alpha 外边界，结合当前图层偏移转换为文档坐标；吸附阈值仍以屏幕像素定义。预览和提交共用位移计算，参考线随拖动结束、取消或切换文档清理。

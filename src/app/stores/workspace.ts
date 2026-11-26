@@ -66,6 +66,7 @@ import {
 import {
   commitLayerOpacity as runCommitLayerOpacity,
   confirmRasterization as runConfirmRasterization,
+  bringLayerToFront as runBringLayerToFront,
   createLayer as runCreateLayer,
   deleteLayer as runDeleteLayer,
   duplicateLayer as runDuplicateLayer,
@@ -74,6 +75,7 @@ import {
   mergeVisible as runMergeVisible,
   stampVisible as runStampVisible,
   moveLayer as runMoveLayer,
+  sendLayerToBack as runSendLayerToBack,
   previewLayerOpacity as runPreviewLayerOpacity,
   rasterizeActiveLayer as runRasterizeActiveLayer,
   renameLayer as runRenameLayer,
@@ -247,6 +249,12 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     moveLayer(from: number, to: number) {
       runMoveLayer(this, from, to);
+    },
+    bringLayerToFront(layerId: LayerId) {
+      runBringLayerToFront(this, layerId);
+    },
+    sendLayerToBack(layerId: LayerId) {
+      runSendLayerToBack(this, layerId);
     },
     createLayer() {
       runCreateLayer(this);

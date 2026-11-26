@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { layerMenuItems, type LayerMenuCommand } from '../../app/layerMenu';
+import { useUiStore } from '../../app/stores/ui';
 import {
   BLEND_MODE_GROUPS,
   useWorkspaceStore,
@@ -7,13 +9,16 @@ import {
   type LayerSummary,
 } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
+import type { LayerId } from '../../lib/id';
 import NumberField from '../controls/NumberField.vue';
+import PopupMenu from '../controls/PopupMenu.vue';
 import Icon from '../icons/Icon.vue';
+import LayerThumb from './LayerThumb.vue';
 
-const THUMB_MAX = 30;
 const DRAG_THRESHOLD = 4;
 
 const workspace = useWorkspaceStore();
+const ui = useUiStore();
 const tab = computed(() => workspace.activeSummary);
 const active = computed(() => workspace.activeLayer);
 /** 列表顶部为最上层 */
@@ -33,12 +38,9 @@ const blendMode = computed({
   },
 });
 
-const thumbStyle = computed(() => {
-  const w = tab.value?.width ?? 1;
-  const h = tab.value?.height ?? 1;
-  const s = THUMB_MAX / Math.max(w, h);
-  return { width: `${Math.round(w * s)}px`, height: `${Math.round(h * s)}px` };
-});
+const menuItems = computed(() =>
+  layerMenuItems(workspace.activeDocument(), ui.layerMenu?.layerId ?? undefined),
+);
 
 // ---------- 重命名 ----------
 const editingId = ref<LayerSummary['id'] | null>(null);
@@ -168,17 +170,118 @@ function dropClass(i: number) {
   return '';
 }
 
-watch(() => workspace.activeDocumentId, cancelDrag, { flush: 'sync' });
-onBeforeUnmount(cancelDrag);
+const restoreFocus = ref<HTMLElement | null>(null);
+const panelMenuBtn = ref<HTMLButtonElement | null>(null);
+
+function openContextMenu(e: MouseEvent, layer: LayerSummary) {
+  e.preventDefault();
+  cancelDrag();
+  workspace.selectLayer(layer.id);
+  restoreFocus.value = e.currentTarget as HTMLElement;
+  ui.openLayerMenu({ source: 'context', layerId: layer.id, x: e.clientX, y: e.clientY });
+}
+
+function togglePanelMenu() {
+  if (ui.layerMenu?.source === 'panel') {
+    ui.closeLayerMenu();
+    return;
+  }
+  const rect = panelMenuBtn.value?.getBoundingClientRect();
+  restoreFocus.value = panelMenuBtn.value;
+  ui.openLayerMenu({
+    source: 'panel',
+    layerId: active.value?.id ?? null,
+    x: rect ? rect.left : 0,
+    y: rect ? rect.bottom : 0,
+  });
+}
+
+function closeLayerMenu() {
+  if (!ui.layerMenu) return;
+  ui.closeLayerMenu();
+  restoreMenuFocus();
+}
+
+function restoreMenuFocus() {
+  const el = restoreFocus.value;
+  restoreFocus.value = null;
+  el?.focus();
+}
+
+function onMenuActivate(id: string) {
+  const layerId = ui.layerMenu?.layerId;
+  ui.closeLayerMenu();
+  if (!layerId) {
+    restoreMenuFocus();
+    return;
+  }
+  runLayerMenu(id as LayerMenuCommand, layerId);
+}
+
+function runLayerMenu(id: LayerMenuCommand, layerId: LayerId) {
+  switch (id) {
+    case 'rename': {
+      const layer = rows.value.find((item) => item.id === layerId);
+      if (layer) void startRename(layer);
+      restoreFocus.value = null;
+      return;
+    }
+    case 'duplicate':
+      workspace.duplicateLayer(layerId);
+      break;
+    case 'duplicateTo':
+      workspace.selectLayer(layerId);
+      ui.openDialog('duplicateTo');
+      restoreFocus.value = null;
+      return;
+    case 'bringToFront':
+      workspace.bringLayerToFront(layerId);
+      break;
+    case 'sendToBack':
+      workspace.sendLayerToBack(layerId);
+      break;
+    case 'mergeDown':
+      workspace.selectLayer(layerId);
+      workspace.mergeDown();
+      restoreFocus.value = null;
+      return;
+    case 'delete':
+      workspace.deleteLayer(layerId);
+      break;
+  }
+  restoreMenuFocus();
+}
+
+watch(
+  () => workspace.activeDocumentId,
+  () => {
+    cancelDrag();
+    ui.closeLayerMenu();
+  },
+  { flush: 'sync' },
+);
+onBeforeUnmount(() => {
+  cancelDrag();
+  ui.closeLayerMenu();
+});
 </script>
 
 <template>
   <section class="layers-panel" :aria-label="S.layers.panelTitle">
     <div class="panel-tabs">
       <span class="panel-tab active">{{ S.layers.panelTitle }}</span>
-      <span class="panel-menu" :title="S.layers.panelMenu" aria-hidden="true">
+      <button
+        ref="panelMenuBtn"
+        type="button"
+        class="panel-menu"
+        :title="S.layers.panelMenu"
+        :aria-label="S.layers.panelMenu"
+        aria-haspopup="menu"
+        :aria-expanded="ui.layerMenu?.source === 'panel'"
+        @click="togglePanelMenu"
+      >
         <Icon name="panelMenu" :size="16" />
-      </span>
+      </button>
     </div>
 
     <div class="layer-props">
@@ -222,8 +325,10 @@ onBeforeUnmount(cancelDrag);
         ]"
         :aria-selected="l.id === active?.id"
         :data-layer="l.name"
+        tabindex="-1"
         @pointerdown="onRowPointerDown($event, l, i)"
         @lostpointercapture.self="onDragEnd"
+        @contextmenu="openContextMenu($event, l)"
       >
         <button
           type="button"
@@ -237,13 +342,7 @@ onBeforeUnmount(cancelDrag);
           <Icon v-if="l.visible" name="eye" :size="16" />
         </button>
         <span class="thumb-cell">
-          <span v-if="l.isText" class="thumb text-thumb"><Icon name="text" :size="18" /></span>
-          <span
-            v-else
-            class="thumb"
-            :class="l.filled ? 'filled' : 'ps-checker'"
-            :style="thumbStyle"
-          />
+          <LayerThumb v-if="tab" :document-id="tab.id" :layer="l" />
         </span>
         <input
           v-if="editingId === l.id"
@@ -283,6 +382,19 @@ onBeforeUnmount(cancelDrag);
         <Icon name="trash" :size="18" />
       </button>
     </div>
+
+    <Teleport to="body">
+      <PopupMenu
+        v-if="ui.layerMenu"
+        :items="menuItems"
+        :x="ui.layerMenu.x"
+        :y="ui.layerMenu.y"
+        :label="ui.layerMenu.source === 'panel' ? S.layers.panelMenu : S.layers.contextMenu"
+        :exclude="ui.layerMenu.source === 'panel' ? panelMenuBtn : null"
+        @activate="onMenuActivate"
+        @close="closeLayerMenu"
+      />
+    </Teleport>
   </section>
 </template>
 
@@ -321,7 +433,14 @@ onBeforeUnmount(cancelDrag);
   display: flex;
   align-items: center;
   margin: 0 4px 1px auto;
+  padding: 0;
   color: var(--ps-text-muted);
+  border: none;
+  background: transparent;
+}
+
+.panel-menu:focus-visible {
+  outline: 1px solid var(--ps-highlight);
 }
 
 .layer-props {
@@ -406,26 +525,6 @@ onBeforeUnmount(cancelDrag);
   width: 36px;
   height: 100%;
   border-left: 1px solid var(--ps-layer-row-border);
-}
-
-.thumb {
-  display: block;
-  --checker: 6px;
-  border: 1px solid #777;
-}
-
-.thumb.filled {
-  background: #fff;
-}
-
-.text-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  color: var(--ps-text);
-  background: var(--ps-chrome-bg-light);
 }
 
 .name {

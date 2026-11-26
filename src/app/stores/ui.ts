@@ -1,7 +1,15 @@
 import { defineStore } from 'pinia';
 import type { PdfImportChoice, PdfInspect } from '../../export/pdfTypes';
 import type { ExportFormat } from '../../export/formats';
+import type { LayerId } from '../../lib/id';
 import type { DialogId, MenuId } from '../commands/types';
+
+export interface LayerMenuState {
+  source: 'panel' | 'context';
+  layerId: LayerId | null;
+  x: number;
+  y: number;
+}
 
 const TOAST_MS = 2400;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -26,6 +34,7 @@ export interface PdfImportRequest extends PdfInspect {
 export const useUiStore = defineStore('ui', {
   state: () => ({
     openMenu: null as MenuId | null,
+    layerMenu: null as LayerMenuState | null,
     dialog: null as DialogId | null,
     confirm: null as ConfirmRequest | null,
     pdfImport: null as PdfImportRequest | null,
@@ -38,14 +47,24 @@ export const useUiStore = defineStore('ui', {
   getters: {
     isModalOpen: (state) =>
       state.dialog !== null || state.confirm !== null || state.pdfImport !== null,
+    isMenuOpen: (state) => state.openMenu !== null || state.layerMenu !== null,
   },
 
   actions: {
     setOpenMenu(id: MenuId | null) {
       this.openMenu = id;
+      if (id !== null) this.layerMenu = null;
+    },
+    openLayerMenu(menu: LayerMenuState) {
+      this.openMenu = null;
+      this.layerMenu = menu;
+    },
+    closeLayerMenu() {
+      this.layerMenu = null;
     },
     openDialog(id: DialogId) {
       this.openMenu = null;
+      this.layerMenu = null;
       this.dialog = id;
     },
     closeDialog() {
@@ -53,6 +72,7 @@ export const useUiStore = defineStore('ui', {
     },
     askConfirm(req: ConfirmRequest) {
       this.openMenu = null;
+      this.layerMenu = null;
       this.confirm = req;
     },
     acceptConfirm() {
@@ -67,6 +87,7 @@ export const useUiStore = defineStore('ui', {
     },
     beginPdfImport(req: Omit<PdfImportRequest, 'working' | 'progress'>) {
       this.openMenu = null;
+      this.layerMenu = null;
       this.pdfImport = { ...req, working: false, progress: 0 };
     },
     setPdfImportWorking(working: boolean, progress = 0) {

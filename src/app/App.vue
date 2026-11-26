@@ -36,7 +36,7 @@ const keyDeps = {
   commands: COMMANDS,
   isMac: IS_MAC,
   getContext: () => ctx.value,
-  isBlocked: () => ui.isModalOpen || ui.openMenu !== null,
+  isBlocked: () => ui.isModalOpen || ui.isMenuOpen,
   runCommand,
   setTool: (id: ToolId) => shell.setTool(id),
   resetForeground: () => shell.resetForeground(),

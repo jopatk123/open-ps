@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useShellStore } from '../../src/app/stores/shell';
 import { __resetClipboardForTests } from '../../src/app/clipboardActions';
+import { layerThumbVersion, resetLayerThumbsForTests } from '../../src/app/layerThumbs';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { Selection } from '../../src/document/Selection';
 import { readPixels, writePixels } from '../../src/document/surface';
@@ -53,6 +54,7 @@ describe('workspace store', () => {
     vi.mocked(importImageFile).mockReset();
     vi.mocked(loadPdfEngine).mockReset();
     __resetClipboardForTests();
+    resetLayerThumbsForTests();
   });
 
   it('启动时没有文档，新建后标题格式与 CS5 一致', () => {
@@ -377,15 +379,60 @@ describe('workspace store', () => {
     expect(s.activeSummary?.zoomLabel).toBe('100');
   });
 
-  it('平移和缩放复用图层摘要，避免重复读取图层像素', () => {
+  it('平移和缩放复用图层摘要，不提高缩略图版本', () => {
     s.setHostSize(800, 600, 1);
     seed(s);
-    const layer = s.activeDocument()!.activeLayer!;
-    const readThumbnail = vi.spyOn(layer, 'filled', 'get');
+    const version = s.activeSummary!.layers[0]!.thumbVersion;
     s.panBy(20, 20);
     s.zoomIn();
-    expect(readThumbnail).not.toHaveBeenCalled();
+    expect(s.activeSummary!.layers[0]!.thumbVersion).toBe(version);
     expect(s.activeSummary?.zoomLabel).toBe('50');
+  });
+
+  it('像素提交和撤销提高缩略图版本，关闭文档后清掉缓存', () => {
+    seed(s, 'transparent');
+    const docId = s.activeDocumentId as string;
+    const layerId = s.activeSummary!.layers[0]!.id;
+    const initial = s.activeSummary!.layers[0]!.thumbVersion;
+    expect(initial).toBe(1);
+    s.fillForeground();
+    const afterFill = s.activeSummary!.layers[0]!.thumbVersion;
+    expect(afterFill).toBeGreaterThan(initial);
+    s.undo();
+    expect(s.activeSummary!.layers[0]!.thumbVersion).toBeGreaterThan(afterFill);
+    s.closeDocument(docId);
+    expect(layerThumbVersion(docId, layerId)).toBe(0);
+  });
+
+  it('缩略图版本按文档隔离', () => {
+    seed(s);
+    s.fillForeground();
+    const firstId = s.activeDocumentId;
+    const firstVersion = s.activeSummary!.layers[0]!.thumbVersion;
+    seed(s);
+    expect(s.activeSummary!.layers[0]!.thumbVersion).toBe(1);
+    s.activateTab(firstId);
+    expect(s.activeSummary!.layers[0]!.thumbVersion).toBe(firstVersion);
+  });
+
+  it('置顶置底一步撤销，复制图层忽略像素选区', () => {
+    seed(s);
+    s.createLayer();
+    s.createLayer();
+    const doc = s.activeDocument()!;
+    const bottom = doc.layers[0]!;
+    s.bringLayerToFront(bottom.id);
+    expect(doc.layers.at(-1)?.id).toBe(bottom.id);
+    s.sendLayerToBack(bottom.id);
+    expect(doc.layers[0]?.id).toBe(bottom.id);
+    s.undo();
+    expect(doc.layers.at(-1)?.id).toBe(bottom.id);
+
+    doc.selection = Selection.fromRect(doc.width, doc.height, { x: 0, y: 0, width: 2, height: 2 });
+    s.replaceSummary(doc.id);
+    s.duplicateLayer(bottom.id);
+    expect(doc.activeLayer?.surface.width).toBe(bottom.surface.width);
+    expect(doc.activeLayer?.surface.height).toBe(bottom.surface.height);
   });
 
   it('横向修饰滚轮不会放大，行单位滚轮能平移', () => {

@@ -2,6 +2,7 @@ import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
 import type { BlendMode } from '../../document/ops/blendModes';
 import type { DocumentId, LayerId } from '../../lib/id';
+import { layerThumbVersion } from '../layerThumbs';
 import { S } from '../strings';
 
 export interface LayerSummary {
@@ -12,7 +13,6 @@ export interface LayerSummary {
   opacity: number;
   blendMode: BlendMode;
   isText: boolean;
-  filled: boolean;
   thumbVersion: number;
 }
 
@@ -72,8 +72,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       opacity: opacity100(l.opacity),
       blendMode: l.blendMode,
       isText: l.isText,
-      filled: l.filled,
-      thumbVersion: 0,
+      thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
     activeLayerId: doc.activeLayerId,
   };

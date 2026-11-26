@@ -113,3 +113,94 @@ test('正常混合取整会变色时提示盖印，画面一致时可合并并�
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
   await expect.poll(() => sampleCenterRgb(page)).toEqual([0, 0, 0]);
 });
+
+function sampleThumb(page: Page, layer: string) {
+  return page.locator(`[data-layer="${layer}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+    const x = Math.floor(canvas.width / 2);
+    const y = Math.floor(canvas.height / 2);
+    return [...canvas.getContext('2d')!.getImageData(x, y, 1, 1).data];
+  });
+}
+
+test('图层面板显示真实缩略图，撤销和切换文档不串图', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  await setZoom(page, 100);
+  await setForeground(page, 'ff0000');
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
+
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 255, 255, 255]);
+  await page.keyboard.press('ControlOrMeta+KeyY');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
+
+  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /新建/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新建' });
+  await dialog.locator('#new-width').fill('32');
+  await dialog.locator('#new-height').fill('32');
+  await dialog.getByRole('button', { name: '确定' }).click();
+  await setForeground(page, '0000ff');
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([0, 0, 255, 255]);
+
+  await page.getByRole('tab', { name: /未命名-1/ }).click();
+  await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
+});
+
+test('右键菜单作用于目标层并复制整层，面板菜单可重命名', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 64, height: 64 });
+  await setZoom(page, 100);
+  const panel = page.getByRole('region', { name: '图层' });
+  const layers = panel.getByRole('listbox', { name: '图层' }).getByRole('option');
+
+  await layers.click({ button: 'right' });
+  const context = page.getByRole('menu', { name: '图层菜单' });
+  await expect(context.getByRole('menuitem', { name: '删除图层' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+
+  await setForeground(page, 'ff0000');
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('Alt+Backspace');
+  await page.keyboard.press('m');
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.up();
+
+  await layers.click({ button: 'right' });
+  await context.getByRole('menuitem', { name: '复制图层', exact: true }).click();
+  await expect(layers).toHaveText(['背景 副本', '背景']);
+  await expect.poll(() => sampleThumb(page, '背景 副本')).toEqual([255, 0, 0, 255]);
+
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await page.getByLabel('画布').click();
+  await page.keyboard.press('ControlOrMeta+KeyJ');
+  await expect(layers).toHaveText(['背景 副本', '背景']);
+  await expect.poll(async () => (await sampleThumb(page, '背景 副本'))[3]).toBe(0);
+
+  await panel.getByRole('button', { name: '创建新图层' }).click();
+  await page.locator('[data-layer="背景"]').click({ button: 'right' });
+  await context.getByRole('menuitem', { name: '置顶' }).click();
+  await expect(layers).toHaveText(['背景', '图层 1', '背景 副本']);
+
+  await panel.getByRole('button', { name: '面板菜单' }).click();
+  const panelMenu = page.getByRole('menu', { name: '面板菜单' });
+  await panelMenu.getByRole('menuitem', { name: '重命名图层' }).click();
+  const rename = panel.getByRole('listbox').getByRole('textbox');
+  await expect(rename).toBeFocused();
+  await page.keyboard.type('x');
+  await expect(rename).toHaveValue(/x/);
+  await rename.fill('顶层');
+  await rename.press('Enter');
+  await expect(layers.first()).toHaveAttribute('data-layer', '顶层');
+});

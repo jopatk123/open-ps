@@ -9,7 +9,7 @@ import { encodeDocument } from '../export/encode';
 import { exportFileName, type ExportFormat } from '../export/formats';
 import type { Command } from '../document/history/Command';
 import { hexToRgba, RGBA_WHITE } from '../lib/color';
-import type { DocumentId } from '../lib/id';
+import type { DocumentId, LayerId } from '../lib/id';
 import { DocumentView } from './documentView';
 import {
   importErrorMessage,
@@ -23,6 +23,7 @@ import { onDocumentClosed, scheduleDraft } from './drafts';
 import { S } from './strings';
 import { useContentAwareFillStore } from './stores/contentAwareFill';
 import { useUiStore } from './stores/ui';
+import { discardLayerThumbs, syncLayerThumbVersions } from './layerThumbs';
 import { summaryOf } from './stores/workspaceSummary';
 import type { WorkspaceHost } from './workspaceHost';
 
@@ -100,6 +101,7 @@ export function closeDocument(store: WorkspaceHost, id: DocumentId): void {
   store.views.get(id)?.dispose();
   store.views.delete(id);
   store.documents.delete(id);
+  discardLayerThumbs(id);
   onDocumentClosed(id);
   store.summaries.splice(i, 1);
   if (store.activeDocumentId === id) {
@@ -208,7 +210,8 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
   store.documents.set(doc.id, doc);
   const view = markRaw(new DocumentView(doc));
   store.views.set(doc.id, view);
-  const refresh = () => {
+  const refresh = (dirtyLayerId?: LayerId) => {
+    syncLayerThumbVersions(doc, dirtyLayerId);
     if (store.transformSession && store.activeDocumentId === doc.id) {
       const ctx = store.makeToolContext();
       if (ctx) store.toolManager.cancelStaleTransform(ctx);
@@ -227,7 +230,7 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
     refresh();
   });
   const off2 = doc.events.on('history', refresh);
-  const off3 = doc.events.on('pixels', refresh);
+  const off3 = doc.events.on('pixels', ({ layerId }) => refresh(layerId));
   const off4 = doc.events.on('selection', refresh);
   const onDraft = () => scheduleDraft(store, doc);
   const offDraft1 = doc.events.on('structure', onDraft);
@@ -242,6 +245,7 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
     offDraft2();
     offDraft3();
   });
+  syncLayerThumbVersions(doc);
   store.summaries.push(summaryOf(doc));
   store.activateTab(doc.id);
 }

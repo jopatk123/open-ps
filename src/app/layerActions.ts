@@ -128,6 +128,22 @@ export function moveLayer(store: WorkspaceHost, from: number, to: number): void 
   doc.execute(new ReorderLayerCommand({ from, to, label: S.history.reorderLayer }));
 }
 
+export function bringLayerToFront(store: WorkspaceHost, layerId: LayerId): void {
+  const doc = store.activeDocument();
+  if (!doc) return;
+  const from = doc.layerIndex(layerId);
+  if (from < 0) return;
+  moveLayer(store, from, doc.layers.length - 1);
+}
+
+export function sendLayerToBack(store: WorkspaceHost, layerId: LayerId): void {
+  const doc = store.activeDocument();
+  if (!doc) return;
+  const from = doc.layerIndex(layerId);
+  if (from < 0) return;
+  moveLayer(store, from, 0);
+}
+
 export function createLayer(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
