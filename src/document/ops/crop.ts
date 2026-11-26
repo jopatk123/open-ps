@@ -3,7 +3,11 @@ import { validateDocumentSize } from '../createDocument';
 import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
 import { ResizeCanvasCommand } from '../history/commands/ResizeCanvasCommand';
-import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
+import {
+  ReplaceSurfaceCommand,
+  snapshotSurface,
+  type SurfaceSnapshot,
+} from '../history/commands/ReplaceSurfaceCommand';
 import { SetSelectionCommand } from '../history/commands/SetSelectionCommand';
 import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
 import type { Layer } from '../Layer';
@@ -48,19 +52,7 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: {
-          ...next,
-          mask: remappedMask(
-            layer,
-            {
-              x: next.x,
-              y: next.y,
-              width: next.surface.width,
-              height: next.surface.height,
-            },
-            0,
-          ),
-        },
+        after: next,
         label,
       }),
     );
@@ -80,12 +72,15 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
   return new CompositeCommand(label, parts);
 }
 
-function cropLayer(
-  layer: Layer,
-  crop: Rect,
-  hit: Rect | null,
-): { surface: ReturnType<typeof createSurface>; x: number; y: number } {
-  if (!hit) return { surface: createSurface(1, 1), x: 0, y: 0 };
+function cropLayer(layer: Layer, crop: Rect, hit: Rect | null): SurfaceSnapshot {
+  if (!hit) {
+    return {
+      surface: createSurface(1, 1),
+      x: 0,
+      y: 0,
+      mask: layer.mask ? new Uint8Array(1) : undefined,
+    };
+  }
   const pixels = readPixels(layer.surface, {
     x: hit.x - layer.x,
     y: hit.y - layer.y,
@@ -94,5 +89,10 @@ function cropLayer(
   });
   const surface = createSurface(hit.width, hit.height);
   writePixels(surface, pixels, 0, 0);
-  return { surface, x: hit.x - crop.x, y: hit.y - crop.y };
+  return {
+    surface,
+    x: hit.x - crop.x,
+    y: hit.y - crop.y,
+    mask: remappedMask(layer, hit),
+  };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { beginTextStyleGesture, tryApplyTextSource } from '../../src/app/textStyleSession';
 import { createDocument } from '../../src/document/createDocument';
 import { rasterizeCommand } from '../../src/document/ops/rasterize';
 import { RGBA_WHITE } from '../../src/lib/color';
@@ -48,6 +49,8 @@ describe('文字工具', () => {
     tool.setContent('Hi', ctx);
     tool.commit(ctx);
     const layer = d.activeLayer!;
+    const originalMask = new Uint8Array(layer.surface.width * layer.surface.height).fill(128);
+    layer.mask = originalMask;
 
     tool.pointerDown(pointer(layer.x + 4, layer.y + 4), ctx);
     expect(tool.editing()).toBe(true);
@@ -58,8 +61,14 @@ describe('文字工具', () => {
     tool.setContent('Hey', ctx);
     expect(tool.keyDown({ code: 'Enter', ctrlKey: true } as KeyboardEvent, ctx)).toBe(true);
     expect(layer.text?.content).toBe('Hey');
+    expect(layer.mask?.length).toBe(layer.surface.width * layer.surface.height);
+    expect(layer.mask?.[0]).toBe(128);
     d.undo();
     expect(layer.text?.content).toBe('Hi');
+    expect(layer.mask).toEqual(originalMask);
+    d.redo();
+    expect(layer.text?.content).toBe('Hey');
+    expect(layer.mask?.[0]).toBe(128);
   });
 
   it('栅格化丢掉文字信息且可撤销', () => {
@@ -77,6 +86,27 @@ describe('文字工具', () => {
     d.undo();
     expect(layer.isText).toBe(true);
     expect(layer.text?.content).toBe('T');
+  });
+
+  it('同一文字样式手势中先缩小再还原，保留原蒙版边缘灰度', () => {
+    const d = doc();
+    const ctx = toolContext(d);
+    const tool = new TextTool();
+    tool.pointerDown(pointer(8, 6), ctx);
+    tool.setContent('Hello', ctx);
+    expect(tool.commit(ctx)).toBe(true);
+    const layer = d.activeLayer!;
+    const source = layer.text!;
+    const width = layer.surface.width;
+    const originalMask = new Uint8Array(width * layer.surface.height).fill(255);
+    originalMask[width - 1] = 64;
+    layer.mask = originalMask;
+    const gesture = beginTextStyleGesture(d, layer)!;
+
+    expect(tryApplyTextSource(d, layer, { ...source, fontSizePx: 8 }, gesture).ok).toBe(true);
+    expect(layer.surface.width).toBeLessThan(width);
+    expect(tryApplyTextSource(d, layer, source, gesture).ok).toBe(true);
+    expect(layer.mask).toEqual(originalMask);
   });
 
   it('文字图层在编辑期间被锁定时，提交会释放编辑器并保留原文', () => {

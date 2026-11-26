@@ -19,7 +19,8 @@ export class RemoveLayerCommand implements Command {
   }
 
   get byteSize(): number {
-    return 256 + (this.#layer ? surfaceByteSize(this.#layer.surface) : 0);
+    const layer = this.#layer;
+    return 256 + (layer ? surfaceByteSize(layer.surface) + (layer.mask?.byteLength ?? 0) : 0);
   }
 
   apply(doc: Document): void {

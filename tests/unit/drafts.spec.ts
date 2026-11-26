@@ -13,6 +13,7 @@ import {
 import { useUiStore } from '../../src/app/stores/ui';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { createDocument } from '../../src/document/createDocument';
+import { LayerGroup } from '../../src/document/LayerGroup';
 import { encodeOps } from '../../src/export/encodeOps';
 
 function memoryBackend(seed: DraftRecord[] = []): DraftBackend {
@@ -124,6 +125,8 @@ describe('本地草稿', () => {
       fill: { r: 9, g: 9, b: 9, a: 255 },
     });
     doc.layers[0]!.locked = true;
+    doc.layers[0]!.mask = new Uint8Array([0, 128, 192, 255]);
+    doc.setGroups([new LayerGroup({ name: '草稿组', memberIds: [doc.activeLayerId] })]);
     const bytes = await encodeOps(doc);
     const backend = memoryBackend([
       {
@@ -146,6 +149,9 @@ describe('本地草稿', () => {
     expect(await backend.list()).toHaveLength(1);
     expect(store.activeDocument()!.layers[0]!.locked).toBe(true);
     const restored = store.activeDocument()!;
+    expect(restored.activeLayer?.mask).toEqual(new Uint8Array([0, 128, 192, 255]));
+    expect(restored.groups[0]?.memberIds).toEqual([restored.activeLayerId]);
+    expect(store.activeSummary?.editingMaskLayerId).toBeNull();
     store.confirmExport({
       documentId: restored.id,
       revision: restored.history.contentRevision,

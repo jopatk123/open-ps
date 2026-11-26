@@ -49,12 +49,15 @@ export function canvasSizeCommand(doc: Document, opts: CanvasSizeOpts): Command 
           before: snapshotSurface(layer),
           after: {
             ...grown,
-            mask: remappedMask(layer, {
-              x: grown.x,
-              y: grown.y,
-              width: grown.surface.width,
-              height: grown.surface.height,
-            }),
+            mask: remappedMask(
+              { ...layer, x: after.x, y: after.y },
+              {
+                x: grown.x,
+                y: grown.y,
+                width: grown.surface.width,
+                height: grown.surface.height,
+              },
+            ),
           },
           label: opts.label,
         }),

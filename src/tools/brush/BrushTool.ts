@@ -50,9 +50,7 @@ export class BrushTool implements Tool {
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
     if (!layer || layer.locked) return;
     const editingMask = isEditingMask(ctx.doc) && !!layer.mask;
-    const hit = editingMask
-      ? layerRect(layer)
-      : intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
+    const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
     const stroke: Stroke = {

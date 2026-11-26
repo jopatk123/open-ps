@@ -64,9 +64,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       width: layer.surface.width,
       height: layer.surface.height,
     });
-    const mask = layer.mask
-      ? grayToPixels(new Uint8Array(layer.mask), layer.surface.width, layer.surface.height)
-      : null;
+    const mask = layer.mask?.slice();
     return { file, pixels, maskFile, mask };
   });
   const files: { name: string; data: Uint8Array }[] = [];
@@ -74,7 +72,9 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
   for (let snapshot = snapshots.pop(); snapshot; snapshot = snapshots.pop()) {
     files.push({ name: snapshot.file, data: await encodePng(snapshot.pixels) });
     if (snapshot.maskFile && snapshot.mask) {
-      files.push({ name: snapshot.maskFile, data: await encodePng(snapshot.mask) });
+      const { width, height } = snapshot.pixels;
+      const mask = grayToPixels(snapshot.mask, width, height);
+      files.push({ name: snapshot.maskFile, data: await encodePng(mask) });
     }
   }
   files.unshift({ name: 'manifest.json', data: utf8Encode(JSON.stringify(manifest)) });

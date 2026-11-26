@@ -702,7 +702,7 @@ onBeforeUnmount(() => {
               :title="S.layers.editLayer"
               :aria-label="S.layers.editLayer"
               :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
-              @pointerdown.stop="workspace.selectLayer(row.id)"
+              @click.stop="$event.detail === 0 && workspace.selectLayer(row.id)"
             >
               <LayerThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />
             </button>
@@ -714,7 +714,8 @@ onBeforeUnmount(() => {
               :title="S.layers.editMask"
               :aria-label="S.layers.editMask"
               :aria-pressed="tab.editingMaskLayerId === row.id"
-              @pointerdown.stop="workspace.focusLayerMask(row.id)"
+              @pointerdown.stop
+              @click="workspace.focusLayerMask(row.id)"
             >
               <MaskThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />
             </button>

@@ -1,18 +1,9 @@
 import { intersectRect, unionRect, type Rect } from '../../lib/geometry';
-import type { Layer } from '../Layer';
+import { layerRect, type Layer } from '../Layer';
 import type { Selection } from '../Selection';
 import { readPixels, type PixelBlock } from '../surface';
 import { fadePixelAlpha } from './pixelMix';
 import { applyLayerMaskToBlock } from './layerMask';
-
-function layerRect(layer: Layer): Rect {
-  return {
-    x: layer.x,
-    y: layer.y,
-    width: layer.surface.width,
-    height: layer.surface.height,
-  };
-}
 
 function cloneBlock(block: PixelBlock): PixelBlock {
   return { data: new Uint8ClampedArray(block.data), width: block.width, height: block.height };
@@ -23,7 +14,7 @@ export function extractLayerSprite(
   layer: Layer,
   selection: Selection | null,
 ): { rect: Rect; pixels: PixelBlock } | null {
-  if (selection) return extractSelectionSprite(layer, selection);
+  if (selection) return readSelectionSprite(layer, selection, undefined, true);
   const rect = layerRect(layer);
   if (rect.width <= 0 || rect.height <= 0) return null;
   const pixels = readPixels(layer.surface, {
@@ -44,12 +35,21 @@ export function extractSelectionSprite(
   selection: Selection,
   bounds?: Rect,
 ): { rect: Rect; pixels: PixelBlock } | null {
+  return readSelectionSprite(layer, selection, bounds, false);
+}
+
+function readSelectionSprite(
+  layer: Layer,
+  selection: Selection,
+  bounds: Rect | undefined,
+  applyMask: boolean,
+): { rect: Rect; pixels: PixelBlock } | null {
   const hit = intersectRect(selection.bounds, layerRect(layer));
   if (!hit) return null;
   const rect = bounds ?? hit;
   const local = { ...rect, x: rect.x - layer.x, y: rect.y - layer.y };
   const pixels = readPixels(layer.surface, local);
-  applyLayerMaskToBlock(pixels, layer, rect);
+  if (applyMask) applyLayerMaskToBlock(pixels, layer, rect);
   let any = false;
   for (let y = 0; y < rect.height; y++) {
     for (let x = 0; x < rect.width; x++) {

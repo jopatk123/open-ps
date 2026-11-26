@@ -81,6 +81,28 @@ describe('自由变换提交', () => {
     expect(layer.x).toBe(0);
   });
 
+  it('白色蒙版保持整层仿射采样产生的边缘透明度', () => {
+    const d = solidDoc(8, 8);
+    const layer = d.activeLayer!;
+    const sourceRect = { x: 0, y: 0, width: 8, height: 8 };
+    const opts = {
+      layer,
+      source: readPixels(layer.surface, sourceRect),
+      sourceRect,
+      box: { cx: 4, cy: 4, width: 6, height: 6, rotation: Math.PI / 4 },
+      selection: null,
+      label: '自由变换',
+    };
+    const compositor = new Compositor(d);
+    d.execute(freeTransformCommand(opts)!);
+    const plain = readPixels(compositor.composite(), sourceRect);
+    d.undo();
+    layer.mask = new Uint8Array(64).fill(255);
+    d.execute(freeTransformCommand(opts)!);
+    expect(readPixels(compositor.composite(), sourceRect).data).toEqual(plain.data);
+    compositor.dispose();
+  });
+
   it('有选区时抬起像素并变换选区', () => {
     const d = createDocument({
       name: 't',
@@ -144,7 +166,7 @@ describe('自由变换模式', () => {
     expect(doc.history.undoCount).toBe(0);
   });
 
-  it('跨出图层边界的选区平移与预览一致，并可撤销重做', () => {
+  it.each([false, true])('跨出图层边界的选区平移与预览一致，并可撤销重做（蒙版：%s）', (masked) => {
     const d = solidDoc(64, 64);
     const layer = d.activeLayer!;
     layer.surface = new Layer({
@@ -155,6 +177,7 @@ describe('自由变换模式', () => {
     }).surface;
     layer.x = 8;
     layer.y = 8;
+    if (masked) layer.mask = new Uint8Array(16 * 16).fill(128);
     const selection = Selection.fromRect(64, 64, { x: 4, y: 8, width: 16, height: 16 });
     d.setSelection(selection);
     const manager = new ToolManager();
@@ -175,10 +198,14 @@ describe('自由变换模式', () => {
     const previewPixels = readPixels(preview.surface, { ...preview.rect, x: 0, y: 0 }).data;
     manager.commitMode(ctx);
     expect(readPixels(compositor.composite(), preview.rect).data).toEqual(previewPixels);
+    expect(readPixels(compositor.composite(), { x: 32, y: 16, width: 1, height: 1 }).data[3]).toBe(
+      255,
+    );
     expect(d.selection?.bounds).toEqual({ ...selection.bounds, x: 24 });
     expect(layer.x + layer.surface.width).toBe(40);
     d.undo();
     expect(layer.surface.width).toBe(16);
+    if (masked) expect(layer.mask).toEqual(new Uint8Array(16 * 16).fill(128));
     expect(d.selection).toBe(selection);
     d.redo();
     expect(readPixels(compositor.composite(), preview.rect).data).toEqual(previewPixels);

@@ -165,14 +165,14 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
     x: asInt(raw.x, 0),
     y: asInt(raw.y, 0),
     file,
-    mask: parseMaskFile(raw.mask, id),
+    mask: parseMaskFile(raw.mask),
     text: parseText(raw.text),
   };
 }
 
-function parseMaskFile(raw: unknown, id: string): string | undefined {
+function parseMaskFile(raw: unknown): string | undefined {
   if (raw == null) return undefined;
-  const file = asString(raw, `masks/${id}.png`);
+  const file = asString(raw);
   if (!file.startsWith('masks/') || file.includes('..')) throw new OpsManifestError('mask');
   return file;
 }

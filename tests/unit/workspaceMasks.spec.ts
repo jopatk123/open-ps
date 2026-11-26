@@ -4,6 +4,7 @@ import { resetLayerThumbsForTests } from '../../src/app/layerThumbs';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
 import { Selection } from '../../src/document/Selection';
 import { isEditingMask } from '../../src/document/maskSession';
+import { Layer } from '../../src/document/Layer';
 
 describe('工作区图层蒙版', () => {
   beforeEach(() => {
@@ -40,5 +41,41 @@ describe('工作区图层蒙版', () => {
     expect(isEditingMask(doc)).toBe(false);
     s.focusLayerMask(layer.id);
     expect(isEditingMask(doc)).toBe(true);
+  });
+
+  it('仅允许对与选区实际重叠的单个图层创建蒙版', () => {
+    const s = useWorkspaceStore();
+    s.createNewDocument({
+      name: '',
+      width: 5,
+      height: 1,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    const doc = s.activeDocument()!;
+    const base = doc.activeLayer!;
+    const layer = new Layer({ name: '图层', x: 2, width: 1, height: 1 });
+    doc.insertLayer(layer, 1);
+    s.selectLayer(layer.id);
+    doc.setSelection(Selection.fromMask(5, 1, new Uint8Array([255, 0, 0, 0, 255])));
+    s.replaceSummary(doc.id);
+    expect(s.activeSummary?.canCreateMask).toBe(false);
+    s.createMaskFromSelection();
+    expect(layer.mask).toBeUndefined();
+
+    doc.setSelection(Selection.fromRect(5, 1, { x: 2, y: 0, width: 1, height: 1 }));
+    s.selectLayer(base.id, 'toggle');
+    expect(s.activeSummary?.canCreateMask).toBe(false);
+    s.createMaskFromSelection();
+    expect(base.mask).toBeUndefined();
+    expect(layer.mask).toBeUndefined();
+
+    s.selectLayer(layer.id);
+    s.createMaskFromSelection();
+    expect(layer.mask).toEqual(new Uint8Array([255]));
+    expect(isEditingMask(doc)).toBe(true);
+    s.duplicateLayer(layer.id);
+    expect(doc.activeLayer?.mask).toEqual(layer.mask);
+    expect(s.activeSummary?.editingMaskLayerId).toBeNull();
   });
 });

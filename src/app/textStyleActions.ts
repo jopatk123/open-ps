@@ -90,7 +90,7 @@ function flushTextStyle(store: TextStyleStore) {
   session.pending = null;
   if (!doc || !layer) return;
   if (pending) {
-    const result = tryApplyTextSource(doc, layer, pending, session.anchor);
+    const result = tryApplyTextSource(doc, layer, pending, session);
     if (!result.ok) {
       store.textStyleGesture = null;
       restoreTextSnapshot(doc, layer, session.before);

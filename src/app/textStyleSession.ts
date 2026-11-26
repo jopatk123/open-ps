@@ -79,33 +79,28 @@ export interface TextStyleGesture {
   pending: TextSource | null;
 }
 
-export function applyTextSourceToLayer(layer: Layer, source: TextSource, anchor: Point): void {
-  const { surface, layout } = renderText(source);
-  const origin = textSurfaceOrigin(anchor, layout, source.align);
-  const mask = remappedMask(layer, {
-    x: origin.x,
-    y: origin.y,
-    width: surface.width,
-    height: surface.height,
-  });
-  layer.surface = surface;
-  layer.x = origin.x;
-  layer.y = origin.y;
-  if (mask) layer.mask = mask;
-  else delete layer.mask;
-  layer.text = cloneTextSource(source);
-}
-
 export function tryApplyTextSource(
   doc: Document,
   layer: Layer,
   source: TextSource,
-  anchor: Point,
+  gesture: TextStyleGesture,
 ): { ok: true } | { ok: false; error: LayerSurfaceSizeError } {
   if (layer.text && textSourcesEqual(layer.text, source)) return { ok: true };
   const beforeRect = layerRect(layer);
   try {
-    applyTextSourceToLayer(layer, source, anchor);
+    const { surface, layout } = renderText(source);
+    const origin = textSurfaceOrigin(gesture.anchor, layout, source.align);
+    const mask = remappedMask(gesture.before, {
+      ...origin,
+      width: surface.width,
+      height: surface.height,
+    });
+    layer.surface = surface;
+    layer.x = origin.x;
+    layer.y = origin.y;
+    if (mask) layer.mask = mask;
+    else delete layer.mask;
+    layer.text = cloneTextSource(source);
   } catch (error) {
     if (!(error instanceof LayerSurfaceSizeError)) throw error;
     return { ok: false, error };

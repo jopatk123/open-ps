@@ -6,8 +6,7 @@ const targets = new WeakMap<Document, LayerId | null>();
 export function maskEditLayerId(doc: Document): LayerId | null {
   const id = targets.get(doc) ?? null;
   if (!id) return null;
-  const layer = doc.layerById(id);
-  if (!layer?.mask) {
+  if (doc.activeLayerId !== id || !doc.activeLayer?.mask) {
     targets.set(doc, null);
     return null;
   }
@@ -19,7 +18,7 @@ export function isEditingMask(doc: Document): boolean {
 }
 
 export function setMaskEditLayer(doc: Document, layerId: LayerId | null): void {
-  if (!layerId || !doc.layerById(layerId)?.mask) {
+  if (!layerId || doc.activeLayerId !== layerId || !doc.activeLayer?.mask) {
     targets.set(doc, null);
     return;
   }

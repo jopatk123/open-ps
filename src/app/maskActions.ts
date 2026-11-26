@@ -28,6 +28,7 @@ export function createMaskFromSelection(store: WorkspaceHost): void {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
   if (!doc || !layer || layer.locked || layer.mask || isGroupFocused(doc)) return;
+  if (selectedLayerIds(doc).length !== 1) return;
   if (!doc.selection || !selectionIntersectsLayer(layer, doc.selection)) return;
   doc.execute(
     replaceLayerMaskCommand(

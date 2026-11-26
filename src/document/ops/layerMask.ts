@@ -1,11 +1,10 @@
 import { aabbOf, type TransformBox } from '../../lib/affine';
 import { intersectRect, type Rect } from '../../lib/geometry';
-import type { Layer } from '../Layer';
+import { layerRect, type Layer } from '../Layer';
 import type { Selection } from '../Selection';
 import { fadePixelAlpha } from './pixelMix';
 import { resamplePixels, type ResampleMethod } from './resample';
 import type { PixelBlock } from '../surface';
-import { layerRect } from './floatPixels';
 
 export function cloneMask(mask: Uint8Array | undefined): Uint8Array | undefined {
   return mask ? new Uint8Array(mask) : undefined;
@@ -156,18 +155,19 @@ export function applyMaskToPixelBlock(
   maskH: number,
   localX: number,
   localY: number,
+  outside: 0 | 255 = 0,
 ): void {
   if (!mask) return;
   for (let y = 0; y < block.height; y++) {
     const ly = localY + y;
     if (ly < 0 || ly >= maskH) {
-      zeroRow(block, y);
+      if (outside === 0) zeroRow(block, y);
       continue;
     }
     const row = ly * maskW;
     for (let x = 0; x < block.width; x++) {
       const lx = localX + x;
-      const m = lx < 0 || lx >= maskW ? 0 : (mask[row + lx] ?? 0);
+      const m = lx < 0 || lx >= maskW ? outside : (mask[row + lx] ?? 0);
       if (m >= 255) continue;
       fadePixelAlpha(block.data, (y * block.width + x) * 4, m / 255);
     }
@@ -208,18 +208,34 @@ export function blendMaskCoverage(
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const ci = (y - coverageRect.y) * coverageRect.width + (x - coverageRect.x);
-      const t = ((coverage[ci] ?? 0) / 255) * op;
-      if (t <= 0) continue;
       const di = (y - destRect.y) * destRect.width + (x - destRect.x);
-      const src = dest[di] ?? 0;
-      dest[di] = Math.round(src * (1 - t) + target * t);
+      dest[di] = blendMaskValue(dest[di]!, coverage[ci]!, target, op);
     }
   }
 }
 
+export function blendMaskValue(
+  value: number,
+  coverage: number,
+  target: 0 | 255,
+  opacity: number,
+): number {
+  const t = (coverage / 255) * opacity;
+  return Math.round(value * (1 - t) + target * t);
+}
+
 export function selectionIntersectsLayer(layer: Layer, selection: Selection | null): boolean {
   if (!selection) return false;
-  return intersectRect(layerRect(layer), selection.bounds) !== null;
+  const hit = intersectRect(layerRect(layer), selection.bounds);
+  if (!hit) return false;
+  if (selection.isRectangular) return true;
+  for (let y = hit.y; y < hit.y + hit.height; y++) {
+    const start = y * selection.width + hit.x;
+    for (let i = start; i < start + hit.width; i++) {
+      if (selection.mask[i]) return true;
+    }
+  }
+  return false;
 }
 
 export function canCreateLayerMask(
@@ -262,22 +278,22 @@ export function pixelsToGray(block: PixelBlock): Uint8Array {
 
 function sampleGray(src: Uint8Array, w: number, h: number, u: number, v: number): number {
   if (u <= -1 || v <= -1 || u >= w || v >= h) return 0;
+  // 像素采样已经计算过边缘透明度，蒙版在同一采样范围内延用边缘灰度。
+  u = Math.max(0, Math.min(w - 1, u));
+  v = Math.max(0, Math.min(h - 1, v));
   const x0 = Math.floor(u);
   const y0 = Math.floor(v);
   const tx = u - x0;
   const ty = v - y0;
-  const c00 = grayAt(src, w, h, x0, y0);
-  const c10 = grayAt(src, w, h, x0 + 1, y0);
-  const c01 = grayAt(src, w, h, x0, y0 + 1);
-  const c11 = grayAt(src, w, h, x0 + 1, y0 + 1);
+  const x1 = Math.min(w - 1, x0 + 1);
+  const y1 = Math.min(h - 1, y0 + 1);
+  const c00 = src[y0 * w + x0]!;
+  const c10 = src[y0 * w + x1]!;
+  const c01 = src[y1 * w + x0]!;
+  const c11 = src[y1 * w + x1]!;
   return Math.round(
     c00 * (1 - tx) * (1 - ty) + c10 * tx * (1 - ty) + c01 * (1 - tx) * ty + c11 * tx * ty,
   );
-}
-
-function grayAt(src: Uint8Array, w: number, h: number, x: number, y: number): number {
-  if (x < 0 || y < 0 || x >= w || y >= h) return 0;
-  return src[y * w + x] ?? 0;
 }
 
 function zeroRow(block: PixelBlock, y: number): void {

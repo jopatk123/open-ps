@@ -26,7 +26,7 @@ export class AddLayerCommand implements Command {
   }
 
   get byteSize(): number {
-    return 256 + surfaceByteSize(this.#layer.surface);
+    return 256 + surfaceByteSize(this.#layer.surface) + (this.#layer.mask?.byteLength ?? 0);
   }
 
   apply(doc: Document): void {

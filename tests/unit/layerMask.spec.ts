@@ -4,6 +4,7 @@ import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
 import { cropCommand } from '../../src/document/ops/crop';
 import { compositeLayers } from '../../src/document/ops/compositeLayers';
+import { canvasSizeCommand } from '../../src/document/ops/canvasSize';
 import { extractLayerSprite } from '../../src/document/ops/floatPixels';
 import { imageSizeCommand } from '../../src/document/ops/imageSize';
 import {
@@ -21,10 +22,13 @@ import { utf8Decode } from '../../src/export/bytes';
 import { unpackZip } from '../../src/export/zip';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { hitTestLayer } from '../../src/tools/move/hitTestLayer';
+import { MoveTool } from '../../src/tools/move/MoveTool';
 import { BrushTool } from '../../src/tools/brush/BrushTool';
 import { setMaskEditLayer } from '../../src/document/maskSession';
 import { pointer, toolContext } from './toolContext';
 import { replaceLayerMaskCommand } from '../../src/document/history/commands/SetLayerMaskCommand';
+import { flattenDocument } from '../../src/export/encode';
+import { LayerGroup } from '../../src/document/LayerGroup';
 
 function solid(r: number, g: number, b: number, a = 255) {
   return { data: new Uint8ClampedArray([r, g, b, a]), width: 1, height: 1 };
@@ -171,6 +175,66 @@ describe('图层蒙版', () => {
     expect(d.layers.at(-1)?.mask).toBeUndefined();
   });
 
+  it('偏移裁剪读取同一位置的蒙版，居中扩展画布时同步平移并显示填充', () => {
+    const d = createDocument({
+      name: 't',
+      width: 4,
+      height: 2,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+      fill: RGBA_WHITE,
+    });
+    const layer = d.activeLayer!;
+    const original = new Uint8Array([0, 20, 40, 60, 80, 100, 120, 140]);
+    layer.mask = original.slice();
+    d.execute(cropCommand(d, { x: 1, y: 1, width: 2, height: 1 }, '裁剪')!);
+    expect(layer.mask).toEqual(new Uint8Array([100, 120]));
+    d.undo();
+    expect(layer.mask).toEqual(original);
+
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 6,
+        height: 2,
+        relative: false,
+        anchorX: 1,
+        anchorY: 1,
+        extend: 'white',
+        foreground: RGBA_WHITE,
+        label: '画布大小',
+      })!,
+    );
+    const grown = new Uint8Array([255, 0, 20, 40, 60, 255, 255, 80, 100, 120, 140, 255]);
+    expect(layer.mask).toEqual(grown);
+    d.undo();
+    expect(layer.mask).toEqual(original);
+    d.redo();
+    expect(layer.mask).toEqual(grown);
+  });
+
+  it('移动选区保留原始像素，目标位置的蒙版只作用一次', () => {
+    const d = createDocument({
+      name: 't',
+      width: 4,
+      height: 1,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const layer = d.activeLayer!;
+    writePixels(layer.surface, solid(255, 0, 0), 0, 0);
+    layer.mask = new Uint8Array([0, 128, 255, 255]);
+    d.setSelection(Selection.fromRect(4, 1, { x: 0, y: 0, width: 1, height: 1 }));
+    const tool = new MoveTool();
+    const ctx = toolContext(d);
+    tool.keyDown({ code: 'ArrowRight' } as KeyboardEvent, ctx);
+    const rect = { x: 1, y: 0, width: 1, height: 1 };
+    expect(readPixels(layer.surface, rect).data[3]).toBe(255);
+    const composite = createSurface(4, 1);
+    compositeLayers(d.layers, composite, rect);
+    expect(readPixels(composite, rect).data[3]).toBe(128);
+    expect(layer.mask).toEqual(new Uint8Array([0, 128, 255, 255]));
+  });
+
   it('工程往返保留蒙版，旧工程缺省无蒙版，带组与蒙版写 schema 2', async () => {
     const d = createDocument({
       name: '蒙版',
@@ -185,17 +249,40 @@ describe('图层蒙版', () => {
       width: 2,
       height: 1,
       fill: { r: 10, g: 20, b: 30, a: 255 },
-      mask: new Uint8Array([40, 200]),
+      opacity: 0.5,
+      blendMode: 'multiply',
+      mask: new Uint8Array([0, 200]),
     });
     d.insertLayer(overlay, 1);
+    const group = new LayerGroup({ name: '组', memberIds: [overlay.id] });
+    d.setGroups([group]);
+    expect(hitTestLayer(d, { x: 0, y: 0 })?.name).toBe('背景');
+    expect(hitTestLayer(d, { x: 1, y: 0 })?.id).toBe(overlay.id);
+    const bounds = { x: 0, y: 0, width: 2, height: 1 };
+    const screen = createSurface(2, 1);
+    compositeLayers(d.layers, screen, bounds, { groups: d.groups });
+    const visible = readPixels(screen, bounds).data;
+    expect([...visible]).toEqual([255, 255, 255, 255, 159, 163, 167, 255]);
+    expect(readPixels(flattenDocument(d, 'png'), bounds).data).toEqual(visible);
+    d.execute(stampVisibleCommand(d, '盖印可见图层', '盖印')!);
+    expect(readPixels(d.activeLayer!.surface, bounds).data).toEqual(visible);
+    d.undo();
+    expect(d.layers[1]?.mask).toEqual(new Uint8Array([0, 200]));
     const bytes = await encodeOps(d);
     const opened = await importOpsBytes(bytes);
-    expect([...opened.layers[1]!.mask!]).toEqual([40, 200]);
+    expect([...opened.layers[1]!.mask!]).toEqual([0, 200]);
+    expect(opened.groups[0]?.memberIds).toEqual([overlay.id]);
+    expect(readPixels(flattenDocument(opened, 'png'), bounds).data).toEqual(visible);
+    opened.setGroups([new LayerGroup({ ...group, visible: false })]);
+    expect(hitTestLayer(opened, { x: 1, y: 0 })?.name).toBe('背景');
+    expect([...readPixels(flattenDocument(opened, 'png'), bounds).data]).toEqual([
+      255, 255, 255, 255, 255, 255, 255, 255,
+    ]);
     const entries = await unpackZip(bytes);
     const json = utf8Decode(entries.find((entry) => entry.name === 'manifest.json')!.data);
     const manifest = parseOpsManifest(json);
     expect(manifest.schemaVersion).toBe(2);
-    expect(manifest.requiredFeatures).toEqual(['masks']);
+    expect(manifest.requiredFeatures).toEqual(['groups', 'masks']);
     expect(manifest.layers[1]?.mask).toBe(`masks/${overlay.id}.png`);
 
     const plain = parseOpsManifest(

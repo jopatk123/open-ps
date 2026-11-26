@@ -8,6 +8,7 @@ import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import { layerRect } from '../../document/ops/floatPixels';
 import { insertLayerAboveCommand } from '../../document/ops/insertLayer';
 import { groupOfLayer, isEffectivelyVisible } from '../../document/ops/layerGroups';
+import { remappedMask } from '../../document/ops/layerMask';
 import {
   renderText,
   textEditAnchor,
@@ -148,7 +149,12 @@ export class TextTool implements Tool {
       new ReplaceSurfaceCommand({
         layerId: layer.id,
         before: snapshotSurface(layer),
-        after: { surface, x: origin.x, y: origin.y, text: source },
+        after: {
+          surface,
+          ...origin,
+          text: source,
+          mask: remappedMask(layer, { ...origin, width: surface.width, height: surface.height }),
+        },
         label: ctx.historyLabel('editText'),
       }),
     );
