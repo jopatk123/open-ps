@@ -8,7 +8,15 @@ import {
   snapshotLayerProps,
 } from '../document/history/commands/SetLayerPropsCommand';
 import { Layer } from '../document/Layer';
-import { mergeDownCommand, mergeVisibleCommand } from '../document/ops/merge';
+import { LayerSurfaceSizeError } from '../document/ops/canvasGeometry';
+import {
+  canMergeDown,
+  canStampVisible,
+  mergeDownCommand,
+  mergeDownPreservesAppearance,
+  mergeVisibleCommand,
+  stampVisibleCommand,
+} from '../document/ops/merge';
 import { rasterizeCommand } from '../document/ops/rasterize';
 import type { BlendMode } from '../document/ops/blendModes';
 import type { DocumentId, LayerId } from '../lib/id';
@@ -217,8 +225,49 @@ export function mergeDown(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   store.cancelCanvasPointer();
   const doc = store.activeDocument();
-  if (!doc) return;
+  if (!doc || !canMergeDown(doc)) return;
+  const topId = doc.activeLayerId;
+  const revision = doc.history.revision;
+  let preserves: boolean;
+  try {
+    preserves = mergeDownPreservesAppearance(doc);
+  } catch (error) {
+    if (!(error instanceof LayerSurfaceSizeError)) throw error;
+    useUiStore().showToast(S.errors.layerSurfaceTooLarge(error.width, error.height));
+    return;
+  }
+  if (!preserves) {
+    useUiStore().askConfirm({
+      title: S.dialogs.mergeDownUnsafe.title,
+      message: S.dialogs.mergeDownUnsafe.message,
+      okText: S.commands['layer.stampVisible'],
+      onOk: () => {
+        if (
+          store.activeDocument() !== doc ||
+          doc.activeLayerId !== topId ||
+          doc.history.revision !== revision
+        ) {
+          return;
+        }
+        stampVisible(store);
+      },
+    });
+    return;
+  }
   runGeometryEdit(doc, () => mergeDownCommand(doc, S.history.mergeDown));
+}
+
+export function stampVisible(store: WorkspaceHost): void {
+  store.commitLayerOpacity();
+  store.cancelCanvasPointer();
+  const doc = store.activeDocument();
+  if (!doc || !canStampVisible(doc)) return;
+  const cmd = stampVisibleCommand(
+    doc,
+    S.history.stampVisible,
+    S.layers.layerName(doc.nextLayerNumber),
+  );
+  if (cmd) doc.execute(cmd);
 }
 
 export function mergeVisible(store: WorkspaceHost): void {

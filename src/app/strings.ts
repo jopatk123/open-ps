@@ -36,6 +36,7 @@ export const S = {
     imageSize: '图像大小',
     mergeDown: '向下合并',
     mergeVisible: '合并图层',
+    stampVisible: '盖印可见图层',
     duplicateTo: '复制图层',
     gaussianBlur: '高斯模糊',
     sharpen: '锐化',
@@ -83,6 +84,7 @@ export const S = {
     'layer.new': '新建图层',
     'layer.mergeDown': '向下合并',
     'layer.mergeVisible': '合并所有图层',
+    'layer.stampVisible': '盖印可见图层',
     'layer.rasterize': '栅格化',
     'select.all': '全选',
     'select.deselect': '取消选择',
@@ -384,6 +386,11 @@ export const S = {
     mergeVisible: {
       title: '合并图层',
       discardHidden: '是否扔掉隐藏的图层？',
+    },
+    mergeDownUnsafe: {
+      title: '无法向下合并',
+      message:
+        '当前图层的混合效果依赖下方画面，独立合并会改变外观。可改用「盖印可见图层」把当前画面放到新图层，并保留原图层。',
     },
     rasterize: {
       title: '栅格化',

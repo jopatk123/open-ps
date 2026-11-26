@@ -10,6 +10,7 @@ let toastSeq = 0;
 export interface ConfirmRequest {
   title: string;
   message: string;
+  okText?: string;
   onOk: () => void;
   onCancel?: () => void;
 }

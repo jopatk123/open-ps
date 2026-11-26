@@ -39,6 +39,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     fillForeground: () => {},
     mergeDown: () => {},
     mergeVisible: () => {},
+    stampVisible: () => {},
     rasterizeLayer: () => {},
     openFilter: () => {},
     applyColorAdjust: () => {},

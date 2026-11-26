@@ -65,6 +65,7 @@ export interface AppContext {
   fillForeground(): void;
   mergeDown(): void;
   mergeVisible(): void;
+  stampVisible(): void;
   rasterizeLayer(): void;
   openFilter(
     id: Extract<DialogId, 'gaussianBlur' | 'sharpen' | 'brightnessContrast' | 'hueSaturation'>,

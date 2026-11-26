@@ -9,6 +9,7 @@ const ui = useUiStore();
   <Dialog
     v-if="ui.confirm"
     :title="ui.confirm.title"
+    :ok-text="ui.confirm.okText"
     @ok="ui.acceptConfirm()"
     @cancel="ui.cancelConfirm()"
   >
@@ -18,7 +19,7 @@ const ui = useUiStore();
 
 <style scoped>
 .message {
-  width: 280px;
+  width: 320px;
   margin: 4px 0 8px;
   line-height: 1.5;
 }

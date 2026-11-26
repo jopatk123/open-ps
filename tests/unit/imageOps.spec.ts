@@ -11,10 +11,21 @@ import { originShift } from '../../src/document/ops/canvasGeometry';
 import { canvasSizeCommand } from '../../src/document/ops/canvasSize';
 import { cropCommand } from '../../src/document/ops/crop';
 import { imageSizeCommand } from '../../src/document/ops/imageSize';
-import { mergeDownCommand, mergeVisibleCommand } from '../../src/document/ops/merge';
+import { compositeLayers } from '../../src/document/ops/compositeLayers';
+import {
+  mergeDownCommand,
+  mergeDownPreservesAppearance,
+  mergeVisibleCommand,
+  stampVisibleCommand,
+} from '../../src/document/ops/merge';
 import { resamplePixels } from '../../src/document/ops/resample';
 import { Selection } from '../../src/document/Selection';
-import { isSoftwareCanvas, readPixels, writePixels } from '../../src/document/surface';
+import {
+  createSurface,
+  isSoftwareCanvas,
+  readPixels,
+  writePixels,
+} from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
 
 function doc(w = 8, h = 6) {
@@ -36,6 +47,23 @@ function pixel(d: ReturnType<typeof doc>, x: number, y: number, layer = 0) {
 
 function paint(layer: Layer, x: number, y: number, color: [number, number, number, number]) {
   writePixels(layer.surface, { data: new Uint8ClampedArray(color), width: 1, height: 1 }, x, y);
+}
+
+function canvasPixel(d: ReturnType<typeof doc>, x: number, y: number) {
+  const surface = createSurface(d.width, d.height);
+  compositeLayers(d.layers, surface, { x: 0, y: 0, width: d.width, height: d.height });
+  const data = readPixels(surface, { x, y, width: 1, height: 1 }).data;
+  return [data[0], data[1], data[2], data[3]];
+}
+
+function grayLayer(name: string, value: number, opts: { blendMode?: Layer['blendMode'] } = {}) {
+  return new Layer({
+    name,
+    width: 1,
+    height: 1,
+    fill: { r: value, g: value, b: value, a: 255 },
+    blendMode: opts.blendMode,
+  });
 }
 
 it('替换文字图层像素后移除旧文字信息，撤销时恢复', () => {
@@ -343,6 +371,99 @@ describe('合并图层', () => {
     d.execute(mergeVisibleCommand(d, '合并图层')!);
     expect(d.layers).toHaveLength(1);
     expect(pixel(d, 0, 0)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('栈底正片叠底向下合并保持画布灰度 78', () => {
+    const d = doc(1, 1);
+    paint(d.layers[0]!, 0, 0, [100, 100, 100, 255]);
+    const top = grayLayer('图层 1', 200, { blendMode: 'multiply' });
+    d.insertLayer(top, 1);
+    d.selectLayer(top.id);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    expect(mergeDownPreservesAppearance(d)).toBe(true);
+    d.execute(mergeDownCommand(d, '向下合并')!);
+    expect(d.layers).toHaveLength(1);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    d.undo();
+    expect(d.layers).toHaveLength(2);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+  });
+
+  it('三层正片叠底不能独立向下合并，避免画面从 78 变成 200', () => {
+    const d = doc(1, 1);
+    paint(d.layers[0]!, 0, 0, [100, 100, 100, 255]);
+    const mid = new Layer({ name: '中间', width: 1, height: 1 });
+    const top = grayLayer('图层 1', 200, { blendMode: 'multiply' });
+    d.insertLayer(mid, 1);
+    d.insertLayer(top, 2);
+    d.selectLayer(top.id);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    expect(mergeDownPreservesAppearance(d)).toBe(false);
+    d.execute(mergeDownCommand(d, '向下合并')!);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(200);
+    d.undo();
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+  });
+
+  it('普通混合的三层可以安全向下合并', () => {
+    const d = doc(1, 1);
+    paint(d.layers[0]!, 0, 0, [100, 100, 100, 255]);
+    const mid = new Layer({ name: '中间', width: 1, height: 1 });
+    const top = grayLayer('图层 1', 200);
+    d.insertLayer(mid, 1);
+    d.insertLayer(top, 2);
+    d.selectLayer(top.id);
+    expect(mergeDownPreservesAppearance(d)).toBe(true);
+    const before = canvasPixel(d, 0, 0);
+    d.execute(mergeDownCommand(d, '向下合并')!);
+    expect(canvasPixel(d, 0, 0)).toEqual(before);
+  });
+
+  it('盖印可见图层匹配画布合成并保留源层', () => {
+    const d = doc(2, 2);
+    paint(d.layers[0]!, 0, 0, [100, 100, 100, 255]);
+    const hidden = grayLayer('隐藏', 0);
+    hidden.visible = false;
+    const top = new Layer({
+      name: '图层 1',
+      width: 2,
+      height: 1,
+      x: -1,
+      blendMode: 'multiply',
+    });
+    paint(top, 0, 0, [10, 10, 10, 255]);
+    paint(top, 1, 0, [200, 200, 200, 255]);
+    d.insertLayer(hidden, 1);
+    d.insertLayer(top, 2);
+    d.selectLayer(top.id);
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    const text: TextSource = {
+      content: '字',
+      fontFamily: 'sans-serif',
+      fontSizePx: 12,
+      color: RGBA_WHITE,
+      align: 'left',
+    };
+    top.text = text;
+    d.execute(stampVisibleCommand(d, '盖印可见图层', '图层 2')!);
+    expect(d.layers.map((l) => l.name)).toEqual(['背景', '隐藏', '图层 1', '图层 2']);
+    expect(d.layers[1]!.visible).toBe(false);
+    expect(d.layers[2]!.text).toEqual(text);
+    const stamp = d.layers[3]!;
+    expect(stamp.blendMode).toBe('normal');
+    expect(stamp.x).toBe(0);
+    expect(stamp.surface.width).toBe(2);
+    expect(pixel(d, 0, 0, 3)[0]).toBe(78);
+    expect(pixel(d, 0, 0, 3)[3]).toBe(255);
+    d.layers.slice(0, 3).forEach((layer) => {
+      layer.visible = false;
+    });
+    expect(canvasPixel(d, 0, 0)[0]).toBe(78);
+    d.undo();
+    expect(d.layers.map((l) => l.name)).toEqual(['背景', '隐藏', '图层 1']);
+    expect(d.activeLayer).toBe(top);
+    expect(top.text).toEqual(text);
+    expect(top.x).toBe(-1);
   });
 
   it('合并只含零不透明度的可见图层时得到透明结果', () => {

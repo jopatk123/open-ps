@@ -199,6 +199,13 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.hasDocument && ctx.layerCount > 1 && ctx.hasVisibleLayer,
   ),
   cmd(
+    'layer.stampVisible',
+    { menu: 'layer', order: 55 },
+    [{ code: 'KeyE', ctrl: true, shift: true, alt: true }],
+    (ctx) => ctx.stampVisible(),
+    (ctx) => ctx.hasDocument && ctx.hasVisibleLayer,
+  ),
+  cmd(
     'layer.rasterize',
     { menu: 'layer', order: 60, separatorBefore: true },
     [],

@@ -55,6 +55,7 @@ export function useAppContext() {
       fillForeground: () => workspace.fillForeground(),
       mergeDown: () => workspace.mergeDown(),
       mergeVisible: () => workspace.mergeVisible(),
+      stampVisible: () => workspace.stampVisible(),
       rasterizeLayer: () => workspace.rasterizeActiveLayer(),
       openFilter: (id) => workspace.openFilter(id),
       applyColorAdjust: (kind) => workspace.applyColorAdjust(kind),

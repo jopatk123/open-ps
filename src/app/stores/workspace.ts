@@ -72,6 +72,7 @@ import {
   duplicateLayerTo as runDuplicateLayerTo,
   mergeDown as runMergeDown,
   mergeVisible as runMergeVisible,
+  stampVisible as runStampVisible,
   moveLayer as runMoveLayer,
   previewLayerOpacity as runPreviewLayerOpacity,
   rasterizeActiveLayer as runRasterizeActiveLayer,
@@ -276,6 +277,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     mergeVisible() {
       runMergeVisible(this);
+    },
+    stampVisible() {
+      runStampVisible(this);
     },
     applyCanvasSize(
       opts: Omit<CanvasSizeOpts, 'label' | 'foreground'> & { foregroundHex: string },

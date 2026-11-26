@@ -561,12 +561,64 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['背景', '图层 1']);
     s.mergeDown();
     expect(names(s)).toEqual(['背景']);
+    expect(useUiStore().confirm).toBeNull();
     s.undo();
     expect(names(s)).toEqual(['背景', '图层 1']);
     s.duplicateLayerTo({ name: '拷贝', targetId: 'new' });
     expect(s.summaries).toHaveLength(2);
     expect(s.activeSummary?.layers.map((l) => l.name)).toEqual(['拷贝']);
     expect(s.activeSummary?.width).toBe(1920);
+  });
+
+  it('无法保持外观的向下合并会提示盖印，且只对发起操作的标签生效', () => {
+    s.createNewDocument({
+      name: '',
+      width: 1,
+      height: 1,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    const first = s.activeDocument()!;
+    writePixels(
+      first.layers[0]!.surface,
+      { data: new Uint8ClampedArray([100, 100, 100, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    s.createLayer();
+    s.createLayer();
+    writePixels(
+      first.activeLayer!.surface,
+      { data: new Uint8ClampedArray([200, 200, 200, 255]), width: 1, height: 1 },
+      0,
+      0,
+    );
+    s.setLayerBlendMode(first.activeLayerId, 'multiply');
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2']);
+    s.mergeDown();
+    const ui = useUiStore();
+    expect(ui.confirm?.title).toBe('无法向下合并');
+    expect(first.layers).toHaveLength(3);
+
+    s.createNewDocument({
+      name: '',
+      width: 2,
+      height: 2,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    const second = s.activeDocument()!;
+    ui.acceptConfirm();
+    expect(first.layers).toHaveLength(3);
+    expect(second.layers).toHaveLength(1);
+
+    s.activateTab(first.id);
+    s.mergeDown();
+    ui.acceptConfirm();
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2', '图层 3']);
+    expect(s.activeLayer?.name).toBe('图层 3');
+    s.undo();
+    expect(names(s)).toEqual(['背景', '图层 1', '图层 2']);
   });
 
   it('像素操作前确认栅格化文字图层', () => {

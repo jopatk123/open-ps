@@ -1,11 +1,12 @@
 import { unionRect } from '../../lib/geometry';
 import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
+import { AddLayerCommand } from '../history/commands/AddLayerCommand';
 import { RemoveLayerCommand } from '../history/commands/RemoveLayerCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
 import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
-import type { Layer } from '../Layer';
-import { createSurface } from '../surface';
+import { Layer } from '../Layer';
+import { createSurface, readPixels, type Surface } from '../surface';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 import { compositeLayers } from './compositeLayers';
 import { layerRect } from './floatPixels';
@@ -16,6 +17,41 @@ export function canMergeDown(doc: Document): boolean {
   const top = doc.layers[i];
   const below = doc.layers[i - 1];
   return !!top?.visible && !!below?.visible;
+}
+
+export function canStampVisible(doc: Document): boolean {
+  return doc.layers.some((layer) => layer.visible);
+}
+
+/**
+ * 当前实现把两层独立合成后烘焙为正常 / 100%。
+ * 若这样放回图层栈会改变画布外观，则不能安全向下合并。
+ */
+export function mergeDownPreservesAppearance(doc: Document): boolean {
+  if (!canMergeDown(doc)) return false;
+  const topIndex = doc.layerIndex(doc.activeLayerId);
+  const top = doc.layers[topIndex]!;
+  const below = doc.layers[topIndex - 1]!;
+  if (topIndex === 1 || (top.blendMode === 'normal' && below.blendMode === 'normal')) return true;
+  const merged = stampLayers([below, top]);
+  const baked = new Layer({
+    name: below.name,
+    width: merged.surface.width,
+    height: merged.surface.height,
+    surface: merged.surface,
+    x: merged.x,
+    y: merged.y,
+    opacity: 1,
+    blendMode: 'normal',
+    visible: true,
+  });
+  const before = compositeCanvas(doc.layers, doc.width, doc.height);
+  const after = compositeCanvas(
+    [...doc.layers.slice(0, topIndex - 1), baked, ...doc.layers.slice(topIndex + 1)],
+    doc.width,
+    doc.height,
+  );
+  return equalBytes(before, after);
 }
 
 export function mergeDownCommand(doc: Document, label: string): Command | null {
@@ -96,6 +132,27 @@ export function mergeVisibleCommand(doc: Document, label: string): Command | nul
   return new CompositeCommand(label, parts);
 }
 
+export function stampVisibleCommand(doc: Document, label: string, name: string): Command | null {
+  if (!canStampVisible(doc)) return null;
+  const visible = doc.layers.filter((layer) => layer.visible);
+  const bounds = { x: 0, y: 0, width: doc.width, height: doc.height };
+  const surface = createSurface(bounds.width, bounds.height);
+  compositeLayers(visible, surface, bounds);
+  const layer = new Layer({
+    name,
+    width: bounds.width,
+    height: bounds.height,
+    surface,
+  });
+  return new AddLayerCommand({
+    layer,
+    index: doc.layers.length,
+    prevActiveId: doc.activeLayerId,
+    numberDelta: 1,
+    label,
+  });
+}
+
 function stampLayers(layers: readonly Layer[]): {
   surface: ReturnType<typeof createSurface>;
   x: number;
@@ -111,4 +168,22 @@ function stampLayers(layers: readonly Layer[]): {
   const surface = createSurface(bounds.width, bounds.height);
   compositeLayers(contributing, surface, bounds, { originX: bounds.x, originY: bounds.y });
   return { surface, x: bounds.x, y: bounds.y };
+}
+
+function compositeCanvas(
+  layers: readonly Layer[],
+  width: number,
+  height: number,
+): Uint8ClampedArray {
+  const surface: Surface = createSurface(width, height);
+  compositeLayers(layers, surface, { x: 0, y: 0, width, height });
+  return readPixels(surface, { x: 0, y: 0, width, height }).data;
+}
+
+function equalBytes(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
