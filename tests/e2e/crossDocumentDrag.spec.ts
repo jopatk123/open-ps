@@ -130,6 +130,85 @@ test('跨标签拖拽保留抓取位置，实时预览，在目标活动层上�
   await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([255, 255, 255]);
 });
 
+test('松手后可立即把副本从当前画布拖到另一个标签', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await createDocument(page, size);
+  await createDocument(page, size);
+  const host = page.getByRole('region', { name: '画布' });
+  const tabs = page.getByRole('tab');
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const middle = await center(host);
+  await page.getByRole('checkbox', { name: '自动选择' }).check();
+
+  // 先从刚收到副本的画布继续拖，再点回最初的来源重拖。
+  for (const [index, source] of [
+    [1, undefined],
+    [0, undefined],
+    [0, 2],
+  ] as const) {
+    if (source !== undefined) await tabs.nth(source).click();
+    const target = tabs.nth(index);
+    await pressAndMove(page, middle, { x: middle.x + 8, y: middle.y + 8 });
+    const tab = await center(target);
+    await page.mouse.move(tab.x, tab.y, { steps: 5 });
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await page.mouse.move(middle.x + 5, middle.y + 5, { steps: 5 });
+    await expect(host).toHaveClass(/layer-drop-ready/);
+    await page.mouse.up();
+  }
+  await expect(layers).toHaveText(['背景', '背景', '背景']);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['背景', '背景']);
+  await tabs.nth(1).click();
+  await expect(layers).toHaveText(['背景', '背景']);
+});
+
+test('快速跨标签拖拽可在标签直接松手，也可立刻进入目标画布放置', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await createDocument(page, size);
+  await createDocument(page, size);
+  const host = page.getByRole('region', { name: '画布' });
+  const middle = await center(host);
+  const tabs = page.getByRole('tab');
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const x = page.getByRole('textbox', { name: 'X:' });
+  await x.fill('12');
+  await x.press('Enter');
+  const time = Date.now();
+  await page.clock.install({ time });
+  await page.clock.pauseAt(time + 1000);
+
+  const first = tabs.nth(1);
+  const strip = (await page.getByRole('tablist').boundingBox())!;
+  const firstTab = await center(first);
+  await pressAndMove(page, middle, firstTab);
+  await page.mouse.move(strip.x + strip.width - 8, firstTab.y);
+  await page.mouse.up();
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+  await expect(x).toHaveValue('12');
+
+  await pressAndMove(page, middle, await center(first));
+  await page.mouse.up();
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await expect(layers).toHaveText(['背景', '背景']);
+  await expect(x).toHaveValue('12');
+
+  const second = tabs.first();
+  await pressAndMove(page, middle, await center(second));
+  await page.mouse.move(middle.x + 10, middle.y);
+  await expect(host).toHaveClass(/layer-drop-ready/);
+  await page.mouse.up();
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(layers).toHaveText(['背景', '背景']);
+  await expect(x).toHaveValue('22');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['背景']);
+});
+
 test('同一次拖拽可切换多个目标，按住 Shift 松手保留同尺寸文档的坐标', async ({
   page,
   releaseUrl,
@@ -166,7 +245,7 @@ test('同一次拖拽可切换多个目标，按住 Shift 松手保留同尺寸�
   ]);
 });
 
-for (const cancelWith of ['标签栏松手', 'Escape', '丢失捕获']) {
+for (const cancelWith of ['标签栏空白处松手', 'Escape', '丢失捕获']) {
   test(`跨标签拖拽在${cancelWith}时丢弃预览，两份文档都不写入历史`, async ({
     page,
     releaseUrl,
@@ -192,7 +271,10 @@ for (const cancelWith of ['标签栏松手', 'Escape', '丢失捕获']) {
     await page.mouse.move(tab.x, tab.y);
     await expect(target).toHaveAttribute('aria-selected', 'true');
 
-    if (cancelWith !== '标签栏松手') {
+    if (cancelWith === '标签栏空白处松手') {
+      const box = (await page.getByRole('tablist').boundingBox())!;
+      await page.mouse.move(box.x + box.width - 8, tab.y);
+    } else {
       await page.mouse.move(middle.x, middle.y);
       await expect(host).toHaveClass(/layer-drop-ready/);
       if (cancelWith === 'Escape') await page.keyboard.press('Escape');

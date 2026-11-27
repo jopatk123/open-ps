@@ -3,6 +3,7 @@ import {
   commitLayerDrop,
   copyMoveDrag,
   locateLayerDrop,
+  locateTabDrop,
   previewLayerDrop,
 } from '../../src/app/crossDocumentDrag';
 import { DocumentView } from '../../src/app/documentView';
@@ -114,6 +115,8 @@ describe('跨文档拖放', () => {
     expect(drop.offset).toEqual({ x: 0, y: 0 });
     const largeView = new DocumentView(document([layer('目标')], [], 40));
     largeView.setHostSize(120, 120, 1);
+    expect(locateTabDrop(drag, view).offset).toEqual({ x: 0, y: 0 });
+    expect(locateTabDrop(drag, largeView).rect).toEqual({ x: 16, y: 17, width: 8, height: 6 });
     expect(
       locateLayerDrop(drag, largeView, largeView.viewport.toScreen({ x: 1, y: 1 }), true)?.rect,
     ).toEqual({

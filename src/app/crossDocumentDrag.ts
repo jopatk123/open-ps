@@ -97,16 +97,37 @@ export function locateLayerDrop(
     return null;
   }
   const sameSize = doc.width === drag.source.width && doc.height === drag.source.height;
-  const center = shift && !sameSize ? viewport.toDoc(viewport.center()) : null;
-  const { bounds } = drag;
-  const offset = center
-    ? {
-        x: Math.round(center.x - bounds.x - bounds.width / 2),
-        y: Math.round(center.y - bounds.y - bounds.height / 2),
-      }
-    : shift
+  if (shift && !sameSize) return centerLayerDrop(drag, viewport.toDoc(viewport.center()));
+  return offsetLayerDrop(
+    drag,
+    shift
       ? { x: 0, y: 0 }
-      : { x: Math.round(point.x - drag.origin.x), y: Math.round(point.y - drag.origin.y) };
+      : { x: Math.round(point.x - drag.origin.x), y: Math.round(point.y - drag.origin.y) },
+  );
+}
+
+/** 标签没有抓取点：同尺寸沿用源坐标，异尺寸居中在目标可见画布。 */
+export function locateTabDrop(drag: CrossDocumentDrag, view: DocumentView): LayerDrop {
+  const { doc, viewport } = view;
+  if (doc.width === drag.source.width && doc.height === drag.source.height) {
+    return offsetLayerDrop(drag, { x: 0, y: 0 });
+  }
+  const visible = viewport.visibleDocRect() ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+  return centerLayerDrop(drag, {
+    x: visible.x + visible.width / 2,
+    y: visible.y + visible.height / 2,
+  });
+}
+
+function centerLayerDrop(drag: CrossDocumentDrag, center: Point): LayerDrop {
+  const { bounds } = drag;
+  return offsetLayerDrop(drag, {
+    x: Math.round(center.x - bounds.x - bounds.width / 2),
+    y: Math.round(center.y - bounds.y - bounds.height / 2),
+  });
+}
+
+function offsetLayerDrop({ bounds }: CrossDocumentDrag, offset: Point): LayerDrop {
   return { offset, rect: { ...bounds, x: bounds.x + offset.x, y: bounds.y + offset.y } };
 }
 

@@ -3,6 +3,7 @@ import {
   commitLayerDrop,
   copyMoveDrag,
   locateLayerDrop,
+  locateTabDrop,
   type CrossDocumentDrag,
 } from '../../app/crossDocumentDrag';
 import { useShellStore } from '../../app/stores/shell';
@@ -43,8 +44,8 @@ export function useCrossDocumentDrag(
     return host.value?.ownerDocument.elementFromPoint(client.x, client.y);
   }
 
-  function tabAt(client: Point) {
-    return elementAt(client)?.closest<HTMLElement>('[data-document-tab]') ?? null;
+  function documentTab(element: Element | null | undefined) {
+    return element?.closest<HTMLElement>('[data-document-tab]') ?? null;
   }
 
   function clearHover() {
@@ -69,11 +70,16 @@ export function useCrossDocumentDrag(
     releasePointer();
   }
 
-  function switchTab() {
+  function switchAfterHover() {
     const tab = hover;
-    const id = tab?.dataset.documentTab;
     clearHover();
-    if (!id || pointer === null || !point || tabAt(point) !== tab || ui.isModalOpen) return;
+    if (!tab || !point || documentTab(elementAt(point)) !== tab) return;
+    switchTab(tab.dataset.documentTab);
+    updatePreview();
+  }
+
+  function switchTab(id: DocumentId | undefined) {
+    if (!id || pointer === null || ui.isModalOpen) return;
     if (id === workspace.activeDocumentId || !workspace.documentOf(id)) return;
     if (!drag) {
       const source = workspace.activeDocument();
@@ -92,18 +98,21 @@ export function useCrossDocumentDrag(
     } finally {
       switchingTo = null;
     }
-    updatePreview();
+  }
+
+  function currentDrag() {
+    return drag &&
+      workspace.documentOf(drag.source.id) === drag.source &&
+      drag.source.history.revision === drag.revision
+      ? drag
+      : null;
   }
 
   function preview() {
     const el = host.value;
     const view = workspace.activeView();
+    const drag = currentDrag();
     if (!el || !point || !drag || !view || !el.contains(elementAt(point) ?? null)) return;
-    if (
-      workspace.documentOf(drag.source.id) !== drag.source ||
-      drag.source.history.revision !== drag.revision
-    )
-      return;
     const rect = el.getBoundingClientRect();
     const drop = locateLayerDrop(
       drag,
@@ -129,26 +138,58 @@ export function useCrossDocumentDrag(
 
   function move(e: PointerEvent): boolean {
     if (pointer !== e.pointerId) return false;
-    const tab = tabAt(track(e));
+    const client = track(e);
+    const element = elementAt(client);
+    const tab = documentTab(element);
+    if (enterCanvas(element)) {
+      updatePreview();
+      return true;
+    }
+    if (!tab && hover && hover.parentElement === element) {
+      // 标签与画布之间还有标签栏的一像素边线。
+      const { left, right } = hover.getBoundingClientRect();
+      if (client.x >= left && client.x < right) return true;
+    }
     const next = tab?.dataset.documentTab === workspace.activeDocumentId ? null : tab;
     if (next !== hover) {
       clearHover();
       if (next) {
         hover = next;
         next.setAttribute('data-layer-drag-hover', '');
-        timer = window.setTimeout(switchTab, TAB_HOVER_MS);
+        timer = window.setTimeout(switchAfterHover, TAB_HOVER_MS);
       }
     }
     updatePreview();
     return drag !== null || tab !== null;
   }
 
+  function enterCanvas(element: Element | null | undefined): boolean {
+    if (!hover || !host.value?.contains(element ?? null)) return false;
+    const id = hover.dataset.documentTab;
+    clearHover();
+    switchTab(id);
+    return true;
+  }
+
+  function dropOnTab(tab: HTMLElement) {
+    const id = tab.dataset.documentTab;
+    if (!id || ui.isModalOpen) return;
+    switchTab(id);
+    const drag = currentDrag();
+    const view = workspace.activeView();
+    if (drag && view?.doc.id === id && view.doc !== drag.source) {
+      return { drag, drop: locateTabDrop(drag, view) };
+    }
+  }
+
   function end(e: PointerEvent): boolean {
     if (pointer !== e.pointerId) return false;
-    const client = track(e);
-    if (!drag && !tabAt(client)) return false;
+    const element = elementAt(track(e));
+    const tab = documentTab(element);
+    const onTabStrip = element?.closest('[role="tablist"]');
+    if (!tab && !enterCanvas(element) && !drag && !onTabStrip) return false;
+    const result = tab ? dropOnTab(tab) : preview();
     const doc = workspace.activeDocument();
-    const result = preview();
     clear();
     if (doc && result) {
       commitLayerDrop(result.drag, doc, result.drop);

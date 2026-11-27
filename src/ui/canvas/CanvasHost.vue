@@ -158,9 +158,12 @@ function onCapturedPointerMove(e: PointerEvent) {
 
 function onPointerEnd(e: PointerEvent) {
   if (captured !== e.pointerId) return;
-  const ev = toInput(e);
-  if (!crossDrag.end(e) && ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
-  releaseCapture();
+  try {
+    const ev = toInput(e);
+    if (!crossDrag.end(e) && ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
+  } finally {
+    releaseCapture();
+  }
 }
 
 function onPointerCancel(e: PointerEvent) {
