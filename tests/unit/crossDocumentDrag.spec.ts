@@ -126,6 +126,9 @@ describe('跨文档拖放', () => {
       height: 6,
     });
     expect(locateLayerDrop(drag, largeView, { x: -1, y: 1 }, false)).toBeNull();
+    largeView.viewport.setZoomPercent(400);
+    largeView.viewport.panBy(40, -40);
+    expect(locateTabDrop(drag, largeView).rect).toEqual({ x: 9, y: 25, width: 8, height: 6 });
     commitLayerDrop(drag, target, drop);
     expect(target.layers).toEqual([sibling, top, ...drag.layers]);
     expect(target.groups).toEqual([existing, drag.group]);

@@ -209,6 +209,62 @@ test('快速跨标签拖拽可在标签直接松手，也可立刻进入目标�
   await expect(layers).toHaveText(['背景']);
 });
 
+test('经过标签后在工具栏松手会取消放置，也可以随后重新拖放', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await createDocument(page, size);
+  const tabs = page.getByRole('tab');
+  const target = tabs.first();
+  const host = page.getByRole('region', { name: '画布' });
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const x = page.getByRole('textbox', { name: 'X:' });
+  const y = page.getByRole('textbox', { name: 'Y:' });
+  const middle = await center(host);
+  const tab = await center(target);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+  await pressAndMove(page, middle, { x: middle.x + 10, y: middle.y + 10 });
+  await page.mouse.move(tab.x, tab.y);
+  await page.mouse.move(tab.x - 10, tab.y - 25);
+  await page.mouse.up();
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+
+  await pressAndMove(page, middle, tab);
+  await page.mouse.up();
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await expect(layers).toHaveText(['背景', '背景']);
+});
+
+test('在标签下沿短暂停留后仍能拖入目标画布', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await createDocument(page, size);
+  const tabs = page.getByRole('tab');
+  const target = tabs.first();
+  const host = page.getByRole('region', { name: '画布' });
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const middle = await center(host);
+  const tab = await center(target);
+  const strip = (await page.getByRole('tablist').boundingBox())!;
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+  await pressAndMove(page, middle, tab);
+  await page.mouse.move(tab.x, strip.y + strip.height - 1);
+  await page.clock.runFor(500);
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.move(middle.x + 5, middle.y);
+  await expect(host).toHaveClass(/layer-drop-ready/);
+  await page.mouse.up();
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await expect(layers).toHaveText(['背景', '背景']);
+});
+
 test('同一次拖拽可切换多个目标，按住 Shift 松手保留同尺寸文档的坐标', async ({
   page,
   releaseUrl,

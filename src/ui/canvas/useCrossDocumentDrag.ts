@@ -27,6 +27,7 @@ export function useCrossDocumentDrag(
   let drag: CrossDocumentDrag | null = null;
   let hover: HTMLElement | null = null;
   let timer: number | undefined;
+  let visitingTabs = false;
   let switchingTo: DocumentId | null = null;
   let point: Point | null = null;
   let shift = false;
@@ -48,9 +49,13 @@ export function useCrossDocumentDrag(
     return element?.closest<HTMLElement>('[data-document-tab]') ?? null;
   }
 
-  function clearHover() {
+  function stopHoverTimer() {
     window.clearTimeout(timer);
     timer = undefined;
+  }
+
+  function clearHover() {
+    stopHoverTimer();
     hover?.removeAttribute('data-layer-drag-hover');
     hover = null;
   }
@@ -60,14 +65,18 @@ export function useCrossDocumentDrag(
     clearHover();
     pointer = null;
     drag = null;
+    visitingTabs = false;
     point = null;
     dropReady.value = false;
     if (hadPreview) schedulePaint();
   }
 
   function cancel() {
-    workspace.cancelCanvasPointer();
-    releasePointer();
+    try {
+      workspace.cancelCanvasPointer();
+    } finally {
+      releasePointer();
+    }
   }
 
   function switchAfterHover() {
@@ -140,15 +149,22 @@ export function useCrossDocumentDrag(
     if (pointer !== e.pointerId) return false;
     const client = track(e);
     const element = elementAt(client);
-    const tab = documentTab(element);
-    if (enterCanvas(element)) {
+    if (host.value?.contains(element ?? null)) {
+      visitingTabs = false;
+      enterCanvas();
       updatePreview();
-      return true;
+      return drag !== null;
     }
+
+    visitingTabs ||= !!element?.closest('[role="tablist"]');
+    const tab = documentTab(element);
     if (!tab && hover && hover.parentElement === element) {
-      // 标签与画布之间还有标签栏的一像素边线。
-      const { left, right } = hover.getBoundingClientRect();
-      if (client.x >= left && client.x < right) return true;
+      // 经过标签下沿时保留目标，悬停计时只在标签内运行。
+      const { left, right, bottom } = hover.getBoundingClientRect();
+      if (client.y >= bottom && client.x >= left && client.x < right) {
+        stopHoverTimer();
+        return true;
+      }
     }
     const next = tab?.dataset.documentTab === workspace.activeDocumentId ? null : tab;
     if (next !== hover) {
@@ -156,19 +172,18 @@ export function useCrossDocumentDrag(
       if (next) {
         hover = next;
         next.setAttribute('data-layer-drag-hover', '');
-        timer = window.setTimeout(switchAfterHover, TAB_HOVER_MS);
       }
     }
+    if (hover && timer === undefined) timer = window.setTimeout(switchAfterHover, TAB_HOVER_MS);
     updatePreview();
-    return drag !== null || tab !== null;
+    return drag !== null || visitingTabs;
   }
 
-  function enterCanvas(element: Element | null | undefined): boolean {
-    if (!hover || !host.value?.contains(element ?? null)) return false;
+  function enterCanvas() {
+    if (!hover) return;
     const id = hover.dataset.documentTab;
     clearHover();
     switchTab(id);
-    return true;
   }
 
   function dropOnTab(tab: HTMLElement) {
@@ -186,8 +201,10 @@ export function useCrossDocumentDrag(
     if (pointer !== e.pointerId) return false;
     const element = elementAt(track(e));
     const tab = documentTab(element);
-    const onTabStrip = element?.closest('[role="tablist"]');
-    if (!tab && !enterCanvas(element) && !drag && !onTabStrip) return false;
+    const onCanvas = host.value?.contains(element ?? null);
+    if (onCanvas) enterCanvas();
+    else visitingTabs ||= !!element?.closest('[role="tablist"]');
+    if (!drag && !tab && (onCanvas || !visitingTabs)) return false;
     const result = tab ? dropOnTab(tab) : preview();
     const doc = workspace.activeDocument();
     clear();
@@ -202,7 +219,7 @@ export function useCrossDocumentDrag(
   }
 
   function interrupt(): boolean {
-    if (!drag && !hover) return false;
+    if (!drag && !visitingTabs) return false;
     cancel();
     return true;
   }
@@ -222,7 +239,7 @@ export function useCrossDocumentDrag(
   watch(
     [() => shell.activeToolId, () => ui.isModalOpen],
     () => {
-      if (pointer !== null && (drag || hover)) cancel();
+      if (pointer !== null && (drag || visitingTabs)) cancel();
     },
     { flush: 'sync' },
   );
