@@ -1,4 +1,5 @@
 import { MAX_PIXELS, MAX_SIDE, validateDocumentSize } from '../lib/limits';
+import { MAX_RESOLUTION, MIN_RESOLUTION, normalizeResolution } from '../lib/units';
 import { ImportImageError } from './importImage';
 
 export const DEFAULT_PDF_PPI = 150;
@@ -62,9 +63,15 @@ export function pdfPageRasterSize(
   widthPt: number,
   heightPt: number,
   ppi: number,
-): { width: number; height: number; scaled: boolean } {
+): { width: number; height: number; scaled: boolean; resolution: number } {
   const raw = rawPdfPixelSize(widthPt, heightPt, ppi);
-  return fitRasterSize(raw.width, raw.height);
+  const fitted = fitRasterSize(raw.width, raw.height);
+  // 用长边计算实际分辨率，减小像素取整对整页物理尺寸的影响。
+  const actual = (Math.max(fitted.width, fitted.height) * 72) / Math.max(widthPt, heightPt);
+  const resolution = normalizeResolution(
+    Math.max(MIN_RESOLUTION, Math.min(MAX_RESOLUTION, actual)),
+  );
+  return { ...fitted, resolution };
 }
 
 export function mapPdfjsError(err: unknown): ImportImageError {

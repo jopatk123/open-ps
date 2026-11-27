@@ -35,6 +35,11 @@ export function lengthToPx(value: number, unit: LengthUnit, resolution: number):
   return ((value * MM_PER_UNIT[unit]) / MM_PER_INCH) * resolution;
 }
 
+/** 保留足以区分单个像素的显示精度。 */
+export function displayPhysicalLength(px: number, unit: 'cm' | 'mm', resolution: number): number {
+  return Number(pxToLength(px, unit, resolution).toFixed(4));
+}
+
 /** 长边与图像长边同向的 A4 尺寸（英寸）。 */
 export function a4Inches(landscape: boolean): { width: number; height: number } {
   const short = A4_MM.width / MM_PER_INCH;
@@ -57,13 +62,15 @@ export function a4PixelSize(
   const pageH = page.height * resolution;
   if (!keepAspect) return { width: pageW, height: pageH };
   const scale = Math.min(pageW / srcWidth, pageH / srcHeight);
-  return { width: srcWidth * scale, height: srcHeight * scale };
+  return { width: Math.max(1, srcWidth * scale), height: Math.max(1, srcHeight * scale) };
 }
 
 /** 像素不变时，让图像恰好放进 A4 所需的分辨率。 */
 export function a4FitResolution(srcWidth: number, srcHeight: number): number {
   const page = a4Inches(srcWidth > srcHeight);
-  return normalizeResolution(Math.max(srcWidth / page.width, srcHeight / page.height));
+  return normalizeResolution(
+    Math.max(MIN_RESOLUTION, srcWidth / page.width, srcHeight / page.height),
+  );
 }
 
 /** 1 英寸 = 0.0254 米，用于 PNG pHYs（像素/米）。 */

@@ -496,6 +496,35 @@ test('图像大小与画布大小支持厘米、毫米、分辨率和 A4 纸大�
   await expect(page.getByText('2480 × 3508 像素', { exact: true })).toBeVisible();
 });
 
+test('输入物理尺寸时保留正在键入的文字，并显示高分辨率下的单像素长度', async ({
+  page,
+  releaseUrl,
+}) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 1000, height: 1 });
+  const image = page.getByRole('menuitem', { name: '图像', exact: true });
+  await image.click();
+  await page.getByRole('menuitem', { name: /图像大小/ }).click();
+  const resize = page.getByRole('dialog', { name: '图像大小' });
+  await resize.getByRole('checkbox', { name: '重新采样' }).uncheck();
+  await resize.getByRole('combobox', { name: '单位' }).selectOption('cm');
+  const width = resize.locator('#is-w');
+  await width.fill('');
+  await width.pressSequentially('2.54');
+  await expect(width).toHaveValue('2.54');
+  await expect(resize.locator('#is-res')).toHaveValue('1000');
+  await resize.locator('#is-res').fill('9999');
+  await expect(resize.locator('#is-h')).toHaveValue('0.0003');
+  await resize.getByRole('button', { name: '确定' }).click();
+
+  await image.click();
+  await page.getByRole('menuitem', { name: /画布大小/ }).click();
+  const canvas = page.getByRole('dialog', { name: '画布大小' });
+  await canvas.getByRole('combobox', { name: '单位' }).selectOption('cm');
+  await expect(canvas.locator('#cs-h')).toHaveValue('0.0003');
+  await expect(canvas.getByTestId('canvas-size-pixels')).toHaveText('1000 × 1 像素');
+});
+
 test('复制图层到已有标签，合并隐藏层需确认且可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   async function createDocument() {

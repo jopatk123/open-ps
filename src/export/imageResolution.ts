@@ -1,5 +1,7 @@
 import {
   isValidResolution,
+  MAX_RESOLUTION,
+  MIN_RESOLUTION,
   normalizeResolution,
   pixelsPerMeterToResolution,
   resolutionToPixelsPerMeter,
@@ -12,33 +14,63 @@ const JFIF_ID = [0x4a, 0x46, 0x49, 0x46, 0x00];
 const PHYS_UNIT_METER = 1;
 const JFIF_UNIT_INCH = 1;
 const JFIF_UNIT_CM = 2;
-
-type PngChunkRef = { type: string; start: number; end: number; data: Uint8Array };
+const HEADER_WINDOW_BYTES = 64 * 1024;
 
 /** 写入 pHYs（像素/米），替换已有的 pHYs；结构异常时原样返回。 */
 export function setPngResolution(bytes: Uint8Array, resolution: number): Uint8Array {
-  const chunks = pngChunks(bytes);
-  if (!chunks || chunks[0]?.type !== 'IHDR') return bytes;
+  if (!hasPngSignature(bytes)) return bytes;
+  const first = pngChunkHeader(bytes, PNG_SIGNATURE.length);
+  if (!first || first.type !== 'IHDR' || first.end > bytes.length) return bytes;
   const ppm = resolutionToPixelsPerMeter(resolution);
   const phys = new Uint8Array(9);
   const view = new DataView(phys.buffer);
   view.setUint32(0, ppm);
   view.setUint32(4, ppm);
   phys[8] = PHYS_UNIT_METER;
-  const parts = [bytes.subarray(0, chunks[0].end), pngChunk('pHYs', phys)];
-  for (const chunk of chunks.slice(1)) {
-    if (chunk.type !== 'pHYs') parts.push(bytes.subarray(chunk.start, chunk.end));
+  const parts = [bytes.subarray(0, first.end), pngChunk('pHYs', phys)];
+  let offset = first.end;
+  for (let chunk = pngChunkHeader(bytes, offset); chunk; chunk = pngChunkHeader(bytes, offset)) {
+    if (chunk.end > bytes.length) break;
+    if (chunk.type !== 'pHYs') parts.push(bytes.subarray(offset, chunk.end));
+    if (chunk.type === 'IEND') return concatBytes(parts);
+    offset = chunk.end;
   }
-  return concatBytes(parts);
+  return bytes;
 }
 
-/** 只需读到 IDAT 之前，传入文件开头的一段即可。 */
-export function readPngResolution(bytes: Uint8Array): number | null {
-  for (const chunk of pngChunks(bytes, 'IDAT') ?? []) {
-    if (chunk.type !== 'pHYs' || chunk.data.length !== 9) continue;
-    if (chunk.data[8] !== PHYS_UNIT_METER) return null;
-    const ppm = new DataView(chunk.data.buffer, chunk.data.byteOffset, 9).getUint32(0);
-    return validOrNull(pixelsPerMeterToResolution(ppm));
+/** 跳过无关数据块，只读到第一个 IDAT 之前。 */
+async function readPngResolution(file: Blob, head: Uint8Array): Promise<number | null> {
+  let window = head;
+  let windowStart = 0;
+  let offset = PNG_SIGNATURE.length;
+  while (offset + 8 <= file.size) {
+    let localOffset = offset - windowStart;
+    if (localOffset + 8 > window.length) {
+      windowStart = offset;
+      window = await readWindow(file, offset);
+      localOffset = 0;
+    }
+    const chunk = pngChunkHeader(window, localOffset)!;
+    if (chunk.type === 'IDAT' || chunk.type === 'IEND') break;
+    const end = windowStart + chunk.end;
+    if (end > file.size) break;
+    if (chunk.type === 'pHYs' && chunk.length === 9) {
+      const start = localOffset + 8;
+      const data =
+        start + 9 <= window.length
+          ? window.subarray(start, start + 9)
+          : new Uint8Array(await file.slice(offset + 8, offset + 17).arrayBuffer());
+      if (data[8] !== PHYS_UNIT_METER) return null;
+      const ppm = new DataView(data.buffer, data.byteOffset, 9).getUint32(0);
+      // 像素/米是整数，合法的分辨率边界换算后可能略微越界。
+      if (
+        ppm < resolutionToPixelsPerMeter(MIN_RESOLUTION) ||
+        ppm > resolutionToPixelsPerMeter(MAX_RESOLUTION)
+      )
+        return null;
+      return Math.max(MIN_RESOLUTION, Math.min(MAX_RESOLUTION, pixelsPerMeterToResolution(ppm)));
+    }
+    offset = end;
   }
   return null;
 }
@@ -84,42 +116,28 @@ export function readJpegResolution(bytes: Uint8Array): number | null {
 }
 
 /** 按文件头识别 PNG / JPEG 并读取分辨率。 */
-export function readImageResolution(bytes: Uint8Array): number | null {
-  if (bytes[0] === 0x89) return readPngResolution(bytes);
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return readJpegResolution(bytes);
-  return null;
+export async function readImageResolution(file: Blob): Promise<number | null> {
+  const head = await readWindow(file, 0);
+  return hasPngSignature(head) ? readPngResolution(file, head) : readJpegResolution(head);
 }
 
 function validOrNull(resolution: number): number | null {
   return isValidResolution(resolution) ? resolution : null;
 }
 
-/**
- * 列出 PNG 块。给出 stopBefore 时只扫描文件头：遇到该块或数据截断即返回已读部分；
- * 否则要求完整读到 IEND。
- */
-function pngChunks(bytes: Uint8Array, stopBefore?: string): PngChunkRef[] | null {
-  if (bytes.length < 8 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) return null;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const chunks: PngChunkRef[] = [];
-  const partial = stopBefore ? chunks : null;
-  let offset = 8;
-  while (offset + 8 <= bytes.length) {
-    const length = view.getUint32(offset);
-    const end = offset + 12 + length;
-    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
-    if (type === stopBefore) return chunks;
-    if (end > bytes.length) return partial;
-    chunks.push({
-      type,
-      start: offset,
-      end,
-      data: bytes.subarray(offset + 8, offset + 8 + length),
-    });
-    offset = end;
-    if (type === 'IEND') return chunks;
-  }
-  return partial;
+async function readWindow(file: Blob, offset: number): Promise<Uint8Array> {
+  return new Uint8Array(await file.slice(offset, offset + HEADER_WINDOW_BYTES).arrayBuffer());
+}
+
+function hasPngSignature(bytes: Uint8Array): boolean {
+  return PNG_SIGNATURE.every((byte, index) => bytes[index] === byte);
+}
+
+function pngChunkHeader(bytes: Uint8Array, offset: number) {
+  if (offset + 8 > bytes.length) return null;
+  const length = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0);
+  const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+  return { length, type, end: offset + 12 + length };
 }
 
 /** 返回 APP0 标记（0xFFE0）所在偏移。 */

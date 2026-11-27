@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { MAX_SIDE, validateDocumentSize } from '../../lib/limits';
-import { a4PixelSize, lengthToPx, pxToLength, type LengthUnit } from '../../lib/units';
+import { a4PixelSize, displayPhysicalLength, lengthToPx, type LengthUnit } from '../../lib/units';
 import Dialog from './Dialog.vue';
+import { useSizeInput } from './useSizeInput';
 
 const emit = defineEmits<{ close: [] }>();
 const T = S.dialogs.canvasSize;
@@ -43,15 +44,31 @@ const errorText = computed(() => {
 function displaySize(value: number | null): number | string {
   if (value === null) return '';
   if (unit.value === 'px') return Math.round(value);
-  return Number(pxToLength(value, unit.value, doc.resolution).toFixed(2));
+  return displayPhysicalLength(value, unit.value, doc.resolution);
 }
 
-function readSize(event: Event): number | null {
-  const value = (event.target as HTMLInputElement).valueAsNumber;
-  return Number.isFinite(value) ? lengthToPx(value, unit.value, doc.resolution) : null;
+function toPx(value: number | null): number | null {
+  return value === null ? null : lengthToPx(value, unit.value, doc.resolution);
 }
+
+const widthInput = useSizeInput(
+  () => displaySize(width.value),
+  (value) => (width.value = toPx(value)),
+);
+const heightInput = useSizeInput(
+  () => displaySize(height.value),
+  (value) => (height.value = toPx(value)),
+);
+
+function resetSizeInputs() {
+  widthInput.reset();
+  heightInput.reset();
+}
+
+watch(unit, resetSizeInputs);
 
 function onRelative(on: boolean) {
+  resetSizeInputs();
   if (on) {
     width.value = 0;
     height.value = 0;
@@ -62,6 +79,7 @@ function onRelative(on: boolean) {
 }
 
 function applyA4() {
+  resetSizeInputs();
   unit.value = 'mm';
   relative.value = false;
   const size = a4PixelSize(doc.width, doc.height, doc.resolution, false);
@@ -100,13 +118,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="cs-w"
-          :value="displaySize(width)"
+          :value="widthInput.text"
           class="ps-input size"
           type="number"
           :min="unit !== 'px' ? undefined : relative ? -MAX_SIDE : 1"
           :max="unit === 'px' ? MAX_SIDE : undefined"
           :step="unit === 'px' ? 1 : 'any'"
-          @input="width = readSize($event)"
+          @input="widthInput.input"
+          @blur="widthInput.reset"
         />
         <select v-model="unit" class="ps-select unit" :aria-label="T.unit">
           <option value="px">{{ T.pixels }}</option>
@@ -119,13 +138,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="cs-h"
-          :value="displaySize(height)"
+          :value="heightInput.text"
           class="ps-input size"
           type="number"
           :min="unit !== 'px' ? undefined : relative ? -MAX_SIDE : 1"
           :max="unit === 'px' ? MAX_SIDE : undefined"
           :step="unit === 'px' ? 1 : 'any'"
-          @input="height = readSize($event)"
+          @input="heightInput.input"
+          @blur="heightInput.reset"
         />
         {{ unitLabel }}
         <span class="muted">（{{ T.sizeRange }}）</span>

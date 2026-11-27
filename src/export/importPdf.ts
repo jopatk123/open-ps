@@ -12,7 +12,7 @@ export type PdfRasterPage = {
   name: string;
   image: ImageData;
   scaled: boolean;
-  /** 实际栅格化分辨率；超限缩小后低于所选 PPI，保持页面物理尺寸不变。 */
+  /** 由栅格化后的页面长边估算，限制在文档支持的范围内。 */
   resolution: number;
 };
 
@@ -128,7 +128,7 @@ async function rasterizePage(
 ): Promise<{ image: ImageData; scaled: boolean; resolution: number }> {
   const base = page.getViewport({ scale: 1 });
   const fitted = pdfPageRasterSize(base.width, base.height, ppi);
-  const viewport = page.getViewport({ scale: fitted.width / base.width });
+  const viewport = page.getViewport({ scale: fitted.resolution / 72 });
   const canvas = document.createElement('canvas');
   canvas.width = fitted.width;
   canvas.height = fitted.height;
@@ -149,7 +149,7 @@ async function rasterizePage(
     return {
       image: ctx.getImageData(0, 0, fitted.width, fitted.height),
       scaled: fitted.scaled,
-      resolution: (fitted.width / base.width) * 72,
+      resolution: fitted.resolution,
     };
   } finally {
     canvas.width = canvas.height = 0;

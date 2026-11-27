@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { validateDocumentSize } from '../../lib/limits';
 import {
   a4FitResolution,
   a4PixelSize,
+  displayPhysicalLength,
   isValidResolution,
   lengthToPx,
   MAX_RESOLUTION,
   MIN_RESOLUTION,
   normalizeResolution,
-  pxToLength,
   type LengthUnit,
 } from '../../lib/units';
 import Icon from '../icons/Icon.vue';
 import Dialog from './Dialog.vue';
+import { useSizeInput } from './useSizeInput';
 
 type SizeUnit = LengthUnit | 'percent';
 
@@ -59,7 +60,7 @@ function displaySize(value: number | null, original: number): number | string {
   if (value === null) return '';
   if (unit.value === 'px') return Math.round(value);
   if (unit.value === 'percent') return Number(((value / original) * 100).toFixed(6));
-  return Number(pxToLength(value, unit.value, lastResolution.value).toFixed(2));
+  return displayPhysicalLength(value, unit.value, lastResolution.value);
 }
 
 function toPx(value: number, original: number): number {
@@ -78,13 +79,7 @@ function resolutionForLength(value: number, pixels: number): number | null {
   return inches > 0 ? normalizeResolution(pixels / inches) : null;
 }
 
-function readInput(event: Event): number | null {
-  const value = (event.target as HTMLInputElement).valueAsNumber;
-  return Number.isFinite(value) ? value : null;
-}
-
-function onWidth(event: Event) {
-  const value = readInput(event);
+function onWidth(value: number | null) {
   if (!resample.value) {
     setResolution(value === null ? null : resolutionForLength(value, doc.width));
     return;
@@ -93,8 +88,7 @@ function onWidth(event: Event) {
   if (constrain.value && width.value !== null) height.value = Math.max(1, width.value / aspect);
 }
 
-function onHeight(event: Event) {
-  const value = readInput(event);
+function onHeight(value: number | null) {
   if (!resample.value) {
     setResolution(value === null ? null : resolutionForLength(value, doc.height));
     return;
@@ -104,8 +98,8 @@ function onHeight(event: Event) {
 }
 
 /** 显示为厘米/毫米时保持物理尺寸，显示为像素/百分比时保持像素。 */
-function onResolution(event: Event) {
-  const value = readInput(event);
+function onResolution(input: number | null) {
+  const value = isValidResolution(input) ? normalizeResolution(input) : input;
   if (isValidResolution(value) && resample.value && physical.value) {
     const scale = value / lastResolution.value;
     if (width.value !== null) width.value *= scale;
@@ -114,13 +108,27 @@ function onResolution(event: Event) {
   setResolution(value);
 }
 
+const widthInput = useSizeInput(() => displaySize(width.value, doc.width), onWidth);
+const heightInput = useSizeInput(() => displaySize(height.value, doc.height), onHeight);
+const resolutionInput = useSizeInput(() => resolution.value ?? '', onResolution);
+
+function resetSizeInputs() {
+  widthInput.reset();
+  heightInput.reset();
+}
+
+watch(unit, resetSizeInputs);
+
 function onResample() {
   if (resample.value) return;
+  resetSizeInputs();
   width.value = doc.width;
   height.value = doc.height;
 }
 
 function applyA4() {
+  resetSizeInputs();
+  resolutionInput.reset();
   unit.value = 'mm';
   if (!resample.value) {
     setResolution(a4FitResolution(doc.width, doc.height));
@@ -154,13 +162,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="is-w"
-          :value="displaySize(width, doc.width)"
+          :value="widthInput.text"
           class="ps-input size"
           type="number"
           :min="unit === 'px' ? 1 : 0"
           :step="unit === 'px' ? 1 : 'any'"
           :disabled="sizeLocked"
-          @input="onWidth"
+          @input="widthInput.input"
+          @blur="widthInput.reset"
         />
         <select v-model="unit" class="ps-select unit" :aria-label="T.unit">
           <option value="px">{{ T.pixels }}</option>
@@ -174,13 +183,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="is-h"
-          :value="displaySize(height, doc.height)"
+          :value="heightInput.text"
           class="ps-input size"
           type="number"
           :min="unit === 'px' ? 1 : 0"
           :step="unit === 'px' ? 1 : 'any'"
           :disabled="sizeLocked"
-          @input="onHeight"
+          @input="heightInput.input"
+          @blur="heightInput.reset"
         />
         {{ unitLabel }}
       </span>
@@ -189,13 +199,14 @@ function submit() {
       <span class="ps-form-row">
         <input
           id="is-res"
-          :value="resolution ?? ''"
+          :value="resolutionInput.text"
           class="ps-input size"
           type="number"
           :min="MIN_RESOLUTION"
           :max="MAX_RESOLUTION"
           step="any"
-          @input="onResolution"
+          @input="resolutionInput.input"
+          @blur="resolutionInput.reset"
         />
         {{ T.ppi }}
       </span>

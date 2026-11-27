@@ -42,9 +42,6 @@ export function documentFromImageData(
   return createOpenedDocument({ name, width, height, surface, baseLayerName, resolution });
 }
 
-/** 分辨率元数据都在文件开头（PNG 的 IDAT 之前、JPEG 的 APP0）。 */
-const RESOLUTION_HEADER_BYTES = 64 * 1024;
-
 export async function importImageFile(file: File, baseLayerName: string): Promise<Document> {
   if (!isSupportedImageFile(file)) throw new ImportImageError('unsupported');
   const name = documentNameFromFileName(file.name);
@@ -66,8 +63,7 @@ export async function importImageFile(file: File, baseLayerName: string): Promis
 
 async function readFileResolution(file: Blob): Promise<number | undefined> {
   try {
-    const head = await file.slice(0, RESOLUTION_HEADER_BYTES).arrayBuffer();
-    return readImageResolution(new Uint8Array(head)) ?? undefined;
+    return (await readImageResolution(file)) ?? undefined;
   } catch {
     return undefined;
   }
