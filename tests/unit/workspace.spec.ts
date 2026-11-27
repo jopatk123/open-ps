@@ -609,7 +609,7 @@ describe('workspace store', () => {
         ],
       }),
       rasterizePdf: vi.fn<typeof rasterizePdfFile>(async (_file, _choice, { onPage }) => {
-        onPage({ name: '海报', image, scaled: false });
+        onPage({ name: '海报', image, scaled: false, resolution: 150 });
       }),
     } as Awaited<ReturnType<typeof loadPdfEngine>>);
 
@@ -622,6 +622,7 @@ describe('workspace store', () => {
     expect(await pending).toBe(1);
     expect(s.activeSummary?.name).toBe('海报');
     expect(s.activeSummary?.width).toBe(2);
+    expect(s.activeSummary?.resolution).toBe(150);
   });
 
   it('取消栅格化时丢弃已处理的页，并继续等待另一个打开请求', async () => {
@@ -637,7 +638,7 @@ describe('workspace store', () => {
     }));
     const rasterizePdf = vi.fn<typeof rasterizePdfFile>(
       async (_file, _choice, { onPage, onProgress }) => {
-        onPage({ name: '第一页', image, scaled: false });
+        onPage({ name: '第一页', image, scaled: false, resolution: 150 });
         onProgress?.(0.5);
         await renderComplete;
       },

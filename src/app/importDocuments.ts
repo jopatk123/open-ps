@@ -101,7 +101,11 @@ async function runPdfImport(
             signal: abort.signal,
             onPage: (page) => {
               if (abort.signal.aborted) return;
-              documents.push(markRaw(documentFromImageData(page.name, page.image, baseLayerName)));
+              documents.push(
+                markRaw(
+                  documentFromImageData(page.name, page.image, baseLayerName, page.resolution),
+                ),
+              );
               if (page.scaled) scaled = { width: page.image.width, height: page.image.height };
             },
             onProgress: (value) => ui.setPdfImportWorking(true, value),

@@ -520,6 +520,7 @@ export function duplicateLayerTo(
         name: store.suggestedUntitledName,
         width: srcDoc.width,
         height: srcDoc.height,
+        resolution: srcDoc.resolution,
         layers: [copy],
         activeLayerId: copy.id,
         nextLayerNumber: Math.max(srcDoc.nextLayerNumber, 2),

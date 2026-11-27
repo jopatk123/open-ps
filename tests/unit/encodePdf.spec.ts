@@ -34,6 +34,12 @@ describe('encodeJpegAsPdf', () => {
     expect(indexOf(pdf, jpeg)).toBeGreaterThan(0);
     expect(text).toMatch(/startxref\n\d+\n%%EOF\n$/);
 
+    const a4 = new TextDecoder('latin1').decode(encodeJpegBytesAsPdf(jpeg, 2480, 3508, 300));
+    expect(a4).toContain('/MediaBox [0 0 595.2 841.92]');
+    expect(a4).toContain('/Width 2480');
+    expect(a4).toContain('595.2 0 0 841.92 0 0 cm');
+    expect(() => encodeJpegBytesAsPdf(jpeg, 8, 8, 0)).toThrow(RangeError);
+
     const jpegCopy = new ArrayBuffer(jpeg.byteLength);
     new Uint8Array(jpegCopy).set(jpeg);
     const blob = await encodeJpegAsPdf(new Blob([jpegCopy], { type: 'image/jpeg' }), 8, 8);

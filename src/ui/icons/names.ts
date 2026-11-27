@@ -5,6 +5,7 @@ export type IconName =
   | 'eye'
   | 'lock'
   | 'lockOpen'
+  | 'link'
   | 'newLayer'
   | 'trash'
   | 'close'

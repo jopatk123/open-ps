@@ -38,6 +38,8 @@ export interface DocumentSummary {
   title: string;
   width: number;
   height: number;
+  /** 像素/英寸 */
+  resolution: number;
   /** 百分比，如 100、66.67 */
   zoom: number;
   /** 与标签标题一致的缩放文案 */
@@ -84,6 +86,7 @@ export function summaryOf(doc: Document): DocumentSummary {
     name: doc.name,
     width: doc.width,
     height: doc.height,
+    resolution: doc.resolution,
     dirty: doc.dirty,
     hasSelection: doc.selection !== null,
     canUndo: doc.history.canUndo,

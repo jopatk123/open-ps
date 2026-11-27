@@ -94,6 +94,7 @@ export async function importOpsBytes(
     name,
     width: manifest.width,
     height: manifest.height,
+    resolution: manifest.resolution,
     layers,
     groups: (manifest.groups ?? []).map(
       (group) =>

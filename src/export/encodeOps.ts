@@ -27,6 +27,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
     name: doc.name,
     width: doc.width,
     height: doc.height,
+    resolution: doc.resolution,
     activeLayerId: doc.activeLayerId,
     nextLayerNumber: doc.nextLayerNumber,
     nextGroupNumber: hasGroups ? doc.nextGroupNumber : undefined,

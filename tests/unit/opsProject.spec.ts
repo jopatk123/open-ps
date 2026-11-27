@@ -186,5 +186,24 @@ describe('分层工程 .ops', () => {
       ],
     });
     expect(parseOpsManifest(json).layers[0]!.locked).toBe(false);
+    expect(parseOpsManifest(json).resolution).toBe(72);
+    const withResolution = (resolution: unknown) =>
+      JSON.stringify({ ...(JSON.parse(json) as object), resolution });
+    expect(parseOpsManifest(withResolution(300)).resolution).toBe(300);
+    expect(() => parseOpsManifest(withResolution(0))).toThrow('resolution');
+    expect(parseOpsManifest(withResolution(null)).resolution).toBe(72);
+  });
+
+  it('文档分辨率随工程往返', async () => {
+    const doc = createDocument({
+      name: '海报',
+      width: 4,
+      height: 4,
+      resolution: 300,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    const opened = await importOpsBytes(await encodeOps(doc));
+    expect(opened.resolution).toBe(300);
   });
 });

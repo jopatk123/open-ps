@@ -1,6 +1,7 @@
 import { Emitter } from '../lib/emitter';
 import type { Rect } from '../lib/geometry';
 import { createId, type DocumentId, type LayerId } from '../lib/id';
+import { DEFAULT_RESOLUTION, isValidResolution, normalizeResolution } from '../lib/units';
 import type { Command } from './history/Command';
 import { History } from './history/History';
 import type { LayerProps } from './history/commands/SetLayerPropsCommand';
@@ -30,6 +31,8 @@ export class Document {
   name: string;
   width: number;
   height: number;
+  /** 像素/英寸，只影响物理尺寸换算与导出元数据，不改变像素。 */
+  resolution: number;
   readonly layers: Layer[] = [];
   groups: LayerGroup[] = [];
   activeLayerId: LayerId = '';
@@ -47,6 +50,7 @@ export class Document {
     name: string;
     width: number;
     height: number;
+    resolution?: number;
     layers: Layer[];
     groups?: LayerGroup[];
     activeLayerId?: LayerId;
@@ -59,6 +63,9 @@ export class Document {
     this.name = init.name;
     this.width = init.width;
     this.height = init.height;
+    this.resolution = isValidResolution(init.resolution)
+      ? normalizeResolution(init.resolution)
+      : DEFAULT_RESOLUTION;
     this.layers.push(...init.layers);
     this.groups.push(...(init.groups ?? []));
     const first = this.layers.at(-1);
@@ -200,6 +207,10 @@ export class Document {
   setSize(width: number, height: number): void {
     this.width = Math.round(width);
     this.height = Math.round(height);
+  }
+
+  setResolution(resolution: number): void {
+    if (isValidResolution(resolution)) this.resolution = normalizeResolution(resolution);
   }
 
   notifyStructure(): void {

@@ -242,6 +242,63 @@ describe('图像大小', () => {
     expect(left.x + left.surface.width).toBe(right.x);
     expect(right.x + right.surface.width).toBe(d.width);
   });
+
+  it('只改分辨率时不重采样，并可一步撤销', () => {
+    const d = doc(2, 2);
+    paint(d.layers[0]!, 0, 0, [255, 0, 0, 255]);
+    const surface = d.layers[0]!.surface;
+    const opts = { width: 2, height: 2, method: 'bicubic' as const, label: '图像大小' };
+    expect(imageSizeCommand(d, { ...opts, resolution: 72 })).toBeNull();
+    d.execute(imageSizeCommand(d, { ...opts, resolution: 300 })!);
+    expect(d.resolution).toBe(300);
+    expect(d.layers[0]!.surface).toBe(surface);
+    expect(pixel(d, 0, 0)).toEqual([255, 0, 0, 255]);
+    d.undo();
+    expect(d.resolution).toBe(72);
+    d.redo();
+    expect(d.resolution).toBe(300);
+  });
+
+  it('重采样与改分辨率合并为一步', () => {
+    const d = doc(2, 2);
+    d.execute(
+      imageSizeCommand(d, {
+        width: 4,
+        height: 4,
+        method: 'nearest',
+        resolution: 144,
+        label: '图像大小',
+      })!,
+    );
+    expect([d.width, d.resolution]).toEqual([4, 144]);
+    d.undo();
+    expect([d.width, d.resolution]).toEqual([2, 72]);
+  });
+
+  it('画布大小与裁剪保留分辨率', () => {
+    const d = createDocument({
+      name: 't',
+      width: 4,
+      height: 4,
+      resolution: 300,
+      baseLayerName: '背景',
+      nextLayerNumber: 1,
+    });
+    d.execute(
+      canvasSizeCommand(d, {
+        width: 8,
+        height: 8,
+        relative: false,
+        anchorX: 1,
+        anchorY: 1,
+        extend: 'transparent',
+        foreground: RGBA_WHITE,
+        label: '画布大小',
+      })!,
+    );
+    d.undo();
+    expect(d.resolution).toBe(300);
+  });
 });
 
 describe('重采样', () => {

@@ -15,6 +15,7 @@ export function createDocument(opts: {
   name: string;
   width: number;
   height: number;
+  resolution?: number;
   baseLayerName: string;
   nextLayerNumber: number;
   fill?: RGBA;
@@ -36,6 +37,7 @@ export function createDocument(opts: {
     name: opts.name.trim() || opts.name,
     width,
     height,
+    resolution: opts.resolution,
     layers: [base],
     activeLayerId: base.id,
     nextLayerNumber: opts.nextLayerNumber,

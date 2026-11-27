@@ -118,6 +118,11 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
       <path d="M7 9.2V6.6a3 3 0 0 1 5.7-1.3" />
       <path d="M5.5 9.2h9v7.3h-9z" />
     </template>
+    <template v-else-if="name === 'link'">
+      <path d="M8.6 11.4l2.8-2.8" />
+      <path d="M9.4 6.2l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3" />
+      <path d="M10.6 13.8l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3" />
+    </template>
     <template v-else-if="name === 'newLayer'">
       <path d="M5 3.5h7l3 3v10H5z" fill="#fff" />
       <path d="M12 3.5v3h3" />

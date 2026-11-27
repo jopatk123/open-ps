@@ -12,6 +12,8 @@ export type PdfRasterPage = {
   name: string;
   image: ImageData;
   scaled: boolean;
+  /** 实际栅格化分辨率；超限缩小后低于所选 PPI，保持页面物理尺寸不变。 */
+  resolution: number;
 };
 
 let workerReady = false;
@@ -123,7 +125,7 @@ async function rasterizePage(
   page: PDFPageProxy,
   ppi: number,
   signal?: AbortSignal,
-): Promise<{ image: ImageData; scaled: boolean }> {
+): Promise<{ image: ImageData; scaled: boolean; resolution: number }> {
   const base = page.getViewport({ scale: 1 });
   const fitted = pdfPageRasterSize(base.width, base.height, ppi);
   const viewport = page.getViewport({ scale: fitted.width / base.width });
@@ -144,7 +146,11 @@ async function rasterizePage(
       intent: 'display',
     }).promise;
     throwIfAborted(signal);
-    return { image: ctx.getImageData(0, 0, fitted.width, fitted.height), scaled: fitted.scaled };
+    return {
+      image: ctx.getImageData(0, 0, fitted.width, fitted.height),
+      scaled: fitted.scaled,
+      resolution: (fitted.width / base.width) * 72,
+    };
   } finally {
     canvas.width = canvas.height = 0;
   }
@@ -177,6 +183,7 @@ export async function rasterizePdf(
         name: pdfPageDocumentName(stem, pageIndex, pdf.numPages, choice.allPages),
         image: raster.image,
         scaled: raster.scaled,
+        resolution: raster.resolution,
       });
       opts.onProgress?.((i + 1) / indices.length);
     }

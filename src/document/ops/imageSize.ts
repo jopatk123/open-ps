@@ -1,3 +1,4 @@
+import { isValidResolution, normalizeResolution } from '../../lib/units';
 import { validateDocumentSize } from '../createDocument';
 import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
@@ -12,6 +13,8 @@ export interface ImageSizeOpts {
   width: number;
   height: number;
   method: ResampleMethod;
+  /** 像素/英寸；缺省保留原分辨率。 */
+  resolution?: number;
   label: string;
 }
 
@@ -19,7 +22,24 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
   const nextW = Math.round(opts.width);
   const nextH = Math.round(opts.height);
   if (validateDocumentSize(nextW, nextH)) return null;
-  if (nextW === doc.width && nextH === doc.height) return null;
+  const nextRes =
+    opts.resolution !== undefined && isValidResolution(opts.resolution)
+      ? normalizeResolution(opts.resolution)
+      : doc.resolution;
+  const before = {
+    width: doc.width,
+    height: doc.height,
+    selection: doc.selection,
+    resolution: doc.resolution,
+  };
+  if (nextW === doc.width && nextH === doc.height) {
+    if (nextRes === doc.resolution) return null;
+    return new ResizeCanvasCommand({
+      before,
+      after: { ...before, resolution: nextRes },
+      label: opts.label,
+    });
+  }
   const sx = nextW / doc.width;
   const sy = nextH / doc.height;
   const sizes = doc.layers.map((layer) => {
@@ -53,11 +73,12 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
   const nextSel = doc.selection ? doc.selection.scale(nextW, nextH) : null;
   parts.push(
     new ResizeCanvasCommand({
-      before: { width: doc.width, height: doc.height, selection: doc.selection },
+      before,
       after: {
         width: nextW,
         height: nextH,
         selection: nextSel && !nextSel.isEmpty() ? nextSel : null,
+        resolution: nextRes,
       },
       label: opts.label,
     }),

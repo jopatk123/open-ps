@@ -101,6 +101,7 @@ open-ps/
 │  │  ├─ zip.ts / crc32.ts    # Store ZIP 写入；Store/Deflate 读取
 │  │  ├─ png.ts               # RGBA ↔ PNG（滤镜 0–4，8 位 RGB/RGBA）
 │  │  ├─ opsManifest.ts       # `.ops` schemaVersion 1–2（groups / masks）
+│  │  ├─ imageResolution.ts   # PNG pHYs / JPEG JFIF 分辨率读写
 │  │  ├─ encodeOps.ts / importOps.ts
 │  │  └─ download.ts          # <a download> + iframe 降级
 │  ├─ ui/                     # CS5 外壳（Vue 组件）
@@ -111,7 +112,7 @@ open-ps/
 │  │  ├─ controls/            # 自绘基础控件：按钮、数值输入（可拖动标签）、滑杆、下拉、复选框
 │  │  ├─ icons/               # 自绘 SVG 图标
 │  │  └─ theme/               # tokens.css（CS5 浅灰配色、尺寸）、base.css
-│  └─ lib/                    # 极小的通用工具：geometry（Rect/Point/Matrix）、id、color、emitter
+│  └─ lib/                    # 极小的通用工具：geometry（Rect/Point/Matrix）、id、color、emitter、limits、units（长度单位与分辨率）
 ├─ tests/
 │  └─ e2e/                    # Playwright
 ├─ index.html
@@ -251,6 +252,7 @@ export class Document {
   name: string;
   width: number;
   height: number;
+  resolution: number;         // 像素/英寸，默认 72；只用于物理尺寸换算与导出元数据
   layers: Layer[];            // 0 = 最底层
   groups: LayerGroup[];       // 单层级组，成员在 layers 中连续
   activeLayerId: LayerId;
@@ -284,6 +286,7 @@ interface DocumentSummary {
   id: DocumentId;
   title: string;                 // "未命名-1 @ 100% (图层 1, RGB/8)*"
   width: number; height: number;
+  resolution: number;            // 像素/英寸
   zoom: number;
   hasSelection: boolean;
   canUndo: boolean; canRedo: boolean;
@@ -335,7 +338,7 @@ export class History {
 | `SetLayerPropsCommand` | 前后 `{name, visible, opacity, blendMode, locked, x, y}` | 重命名、显隐、不透明度、混合模式、锁定、移动工具 |
 | `SetGroupsCommand` | 前后组列表与组编号增量 | 编组、解散、组显隐、组重命名 |
 | `SetSelectionCommand` | 前后 `Selection` 引用 | 所有选区变化 |
-| `ResizeCanvasCommand` | 前后宽高和选区；图层变更由同一步的其他命令记录 | 画布大小、图像大小、裁剪 |
+| `ResizeCanvasCommand` | 前后宽高、选区与可选的分辨率；图层变更由同一步的其他命令记录 | 画布大小、图像大小（含只改分辨率）、裁剪 |
 | `SetActiveLayerCommand` | — | **不入历史**（PS 也不记录选中图层的切换） |
 
 - 画笔和移动工具将预览保留在视图中，松手时执行历史命令。取消操作时清除预览，文档和导出像素保持原样。
@@ -500,12 +503,13 @@ type FilterResponse =
 
 ## 11. 文件进出（`src/export/`）
 
-- 打开栅格：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。
-- 打开工程：`isOpsFile`（扩展名 `.ops`）→ 解析 ZIP → 校验 `manifest.json` → 解码各层 PNG → 还原 `Layer`（含 `text` / `blendMode` / `locked` / 偏移）。选区与历史为空；文档尺寸仍受 PRODUCT §8.4 上限约束。缺省未锁定。
-- 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。PDF Worker 从发布包按需加载，CMap、标准字体和 Wasm 从包内 `pdfjs/binaries.json` 读取。对话框按已完成页数显示进度，取消时销毁 PDF.js 加载任务，整份文件渲染完成后才打开文档标签。
-- 导出栅格：`compositeLayers` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。
-- 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为画布像素点。不嵌入 ICC、字体或多页。
-- 导出 `.ops`：同步读取文档元数据与各图层像素快照 → 无损 PNG → Store ZIP（`manifest.json` + `layers/<id>.png`）。不引入第三方压缩库。
+- 打开栅格：`File` → `createImageBitmap(file, { imageOrientation: 'from-image' })`（按 EXIF 方向）→ 新 `Document`（尺寸 = 图片尺寸）+ 名为"背景"的图层。超出 PRODUCT §8.4 上限时报错并不创建文档。另读文件开头 64KiB，按 PNG `pHYs`（单位为米）或 JPEG JFIF APP0（像素/英寸或像素/厘米）取分辨率，缺失或无效时为 72。
+- 打开工程：`isOpsFile`（扩展名 `.ops`）→ 解析 ZIP → 校验 `manifest.json` → 解码各层 PNG → 还原 `Layer`（含 `text` / `blendMode` / `locked` / 偏移）。选区与历史为空；文档尺寸仍受 PRODUCT §8.4 上限约束。缺省未锁定。manifest 可选 `resolution`（1–9999），旧工程缺省为 72，超出范围拒绝打开；该字段不改变 schema 版本。
+- 打开 PDF：`isPdfFile`（`application/pdf` 或扩展名 `.pdf`）→ 动态 `import('./importPdf')` → PDF.js Worker 读页数与 CropBox →「导入 PDF」对话框 → `page.render` 到 canvas（`scale = ppi / 72`，必要时再乘上限缩放）→ `ImageData` 走与栅格相同的 `documentFromImageData`。文档分辨率取实际栅格化比例（`像素宽 / 点宽 × 72`），超限缩小后页面物理尺寸不变。PDF Worker 从发布包按需加载，CMap、标准字体和 Wasm 从包内 `pdfjs/binaries.json` 读取。对话框按已完成页数显示进度，取消时销毁 PDF.js 加载任务，整份文件渲染完成后才打开文档标签。
+- 导出栅格：`compositeLayers` 合成到离屏表面 → `convertToBlob({ type, quality })`（`HTMLCanvasElement` 兜底用 `toBlob`）；JPEG 先铺白底。PNG 在 IHDR 后写入（或替换）`pHYs`，JPEG 改写或插入 JFIF APP0 的像素/英寸（`export/imageResolution.ts`）。WebP 无通用分辨率字段，保持浏览器输出。
+- 导出 PDF：与 JPEG 相同铺白合成 → `convertToBlob({ type: 'image/jpeg', quality })` → `encodeJpegAsPdf(blob, width, height, resolution)` 写成 PDF 1.4（Catalog / Pages / 单 Page / XObject 图像）。页面 MediaBox 为 `像素 × 72 / 分辨率` 点，A4 文档导出为 A4 页面。不嵌入 ICC、字体或多页。
+- 导出 `.ops`：同步读取文档元数据（含分辨率）与各图层像素快照 → 无损 PNG → Store ZIP（`manifest.json` + `layers/<id>.png`）。不引入第三方压缩库。
+- 长度单位：`lib/units.ts` 集中厘米/毫米与像素的换算、分辨率范围和 A4 尺寸。画布大小与图像大小对话框内部以像素（可含小数）保存输入，切换单位不丢精度，提交时取整。
 - 下载：`URL.createObjectURL` + `<a download>`；栅格在 iframe sandbox 禁止下载时，导出对话框显示结果图并提示「右键另存为」。PDF 与 `.ops` 无法当 `<img>` 预览，降级为对象 URL + 中文说明，用户点击「已保存」后清 dirty。
 - 本地草稿：`src/app/drafts.ts` 在文档变脏后防抖约 5 秒写入 IndexedDB（最多 3 份 `.ops` 快照）。IndexedDB 在写入事务中按更新时间淘汰旧草稿。恢复时沿用草稿的文档 ID 并保留记录。只有文档回到已保存修订、明确放弃修改或取消恢复时才删除对应草稿。隐私模式或写入失败时静默忽略。
 - 文档名：打开时取文件名（去扩展名）；多页 PDF 第 2 页起为 `文件名-pN`。导出默认文件名 = 文档名 + 扩展名。

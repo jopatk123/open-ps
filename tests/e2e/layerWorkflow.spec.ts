@@ -162,7 +162,7 @@ test('图层表面改变比例后缩略图保留像素', async ({ page, releaseU
   await page.getByRole('menuitem', { name: '图像', exact: true }).click();
   await page.getByRole('menuitem', { name: /图像大小/ }).click();
   const resize = page.getByRole('dialog', { name: '图像大小' });
-  await resize.getByRole('checkbox', { name: '约束比例' }).uncheck();
+  await resize.getByRole('checkbox', { name: '锁定长宽比' }).uncheck();
   await resize.locator('#is-w').fill('64');
   await resize.getByRole('button', { name: '确定' }).click();
 

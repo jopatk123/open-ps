@@ -120,7 +120,7 @@ export async function decodePng(bytes: Uint8Array): Promise<PixelBlock> {
   return { data: rgba, width, height };
 }
 
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
+export function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   writeU32be(out, 0, data.length);
   out.set(utf8Encode(type), 4);

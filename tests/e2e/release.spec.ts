@@ -456,6 +456,46 @@ test('图像大小切换单位保留精确尺寸，画布相对尺寸不可留�
   await expect(page.getByText('1912 × 1075 像素', { exact: true })).toBeVisible();
 });
 
+test('图像大小与画布大小支持厘米、毫米、分辨率和 A4 纸大小', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.getByRole('menuitem', { name: '文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: '新建…' }).click();
+  const create = page.getByRole('dialog', { name: '新建' });
+  await create.locator('#new-width').fill('1000');
+  await create.locator('#new-height').fill('1000');
+  await create.getByRole('button', { name: '确定' }).click();
+  const image = page.getByRole('menuitem', { name: '图像', exact: true });
+
+  await image.click();
+  await page.getByRole('menuitem', { name: /图像大小/ }).click();
+  const resize = page.getByRole('dialog', { name: '图像大小' });
+  await resize.getByRole('checkbox', { name: '重新采样' }).uncheck();
+  await expect(resize.locator('#is-w')).toBeDisabled();
+  await resize.getByRole('combobox', { name: '单位' }).selectOption('cm');
+  await resize.locator('#is-w').fill('2.54');
+  await expect(resize.locator('#is-res')).toHaveValue('1000');
+  await expect(resize.locator('#is-h')).toHaveValue('2.54');
+  await resize.getByRole('checkbox', { name: '重新采样' }).check();
+  await resize.locator('#is-res').fill('300');
+  await resize.getByRole('button', { name: '设为 A4 纸大小' }).click();
+  await expect(resize.getByRole('combobox', { name: '单位' })).toHaveValue('mm');
+  await expect(resize.getByTestId('image-size-pixels')).toHaveText('2480 × 2480 像素');
+  await resize.getByRole('button', { name: '确定' }).click();
+  await expect(page.getByText('2480 × 2480 像素', { exact: true })).toBeVisible();
+
+  await image.click();
+  await page.getByRole('menuitem', { name: /画布大小/ }).click();
+  const canvas = page.getByRole('dialog', { name: '画布大小' });
+  await expect(canvas.getByText('300 像素/英寸')).toBeVisible();
+  await canvas.getByRole('button', { name: '设为 A4 纸大小' }).click();
+  await expect(canvas.locator('#cs-w')).toHaveValue('210');
+  await expect(canvas.locator('#cs-h')).toHaveValue('297');
+  await canvas.getByRole('combobox', { name: '单位' }).selectOption('cm');
+  await expect(canvas.locator('#cs-h')).toHaveValue('29.7');
+  await canvas.getByRole('button', { name: '确定' }).click();
+  await expect(page.getByText('2480 × 3508 像素', { exact: true })).toBeVisible();
+});
+
 test('复制图层到已有标签，合并隐藏层需确认且可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   async function createDocument() {

@@ -2,6 +2,7 @@ import type { RGBA } from '../lib/color';
 import { isBlendMode, type BlendMode } from '../document/ops/blendModes';
 import type { TextSource } from '../document/Layer';
 import { groupsAreContiguous } from '../document/ops/layerGroups';
+import { DEFAULT_RESOLUTION, isValidResolution } from '../lib/units';
 import { MAX_ZIP_ENTRIES } from './zip';
 
 export const OPS_KIND = 'open-ps-project';
@@ -39,6 +40,8 @@ export interface OpsManifest {
   name: string;
   width: number;
   height: number;
+  /** 像素/英寸；旧工程缺省为 72。 */
+  resolution?: number;
   activeLayerId: string;
   nextLayerNumber: number;
   nextGroupNumber?: number;
@@ -71,6 +74,8 @@ export function parseOpsManifest(json: string): OpsManifest {
   const name = asString(raw.name, 'untitled');
   const width = asInt(raw.width);
   const height = asInt(raw.height);
+  const resolution = asNumber(raw.resolution, DEFAULT_RESOLUTION);
+  if (!isValidResolution(resolution)) throw new OpsManifestError('resolution');
   const layersRaw = raw.layers;
   if (!Array.isArray(layersRaw) || layersRaw.length === 0 || layersRaw.length > MAX_OPS_LAYERS) {
     throw new OpsManifestError('layers');
@@ -91,6 +96,7 @@ export function parseOpsManifest(json: string): OpsManifest {
     name,
     width,
     height,
+    resolution,
     activeLayerId,
     nextLayerNumber,
     nextGroupNumber,

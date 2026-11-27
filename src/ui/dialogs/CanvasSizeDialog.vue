@@ -3,7 +3,8 @@ import { computed, ref } from 'vue';
 import { useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import { MAX_PIXELS, MAX_SIDE, validateDocumentSize } from '../../lib/limits';
+import { MAX_SIDE, validateDocumentSize } from '../../lib/limits';
+import { a4PixelSize, lengthToPx, pxToLength, type LengthUnit } from '../../lib/units';
 import Dialog from './Dialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -12,22 +13,43 @@ const workspace = useWorkspaceStore();
 const shell = useShellStore();
 const doc = workspace.activeSummary!;
 
+const unit = ref<LengthUnit>('px');
 const relative = ref(false);
-const width = ref<number | string>(doc.width);
-const height = ref<number | string>(doc.height);
+/** 以像素保存（可含小数）；相对模式下为增量。 */
+const width = ref<number | null>(doc.width);
+const height = ref<number | null>(doc.height);
 const anchorX = ref<0 | 1 | 2>(1);
 const anchorY = ref<0 | 1 | 2>(1);
 const extend = ref<'transparent' | 'white' | 'foreground'>('transparent');
+const unitLabel = computed(
+  () => ({ px: T.pixels, cm: T.centimeters, mm: T.millimeters })[unit.value],
+);
 
-function targetSize(value: number | string, current: number): number {
-  if (typeof value !== 'number') return NaN;
+function targetSize(value: number | null, current: number): number {
+  if (value === null) return NaN;
   return Math.round((relative.value ? current : 0) + value);
 }
 
 const nextW = computed(() => targetSize(width.value, doc.width));
 const nextH = computed(() => targetSize(height.value, doc.height));
-const invalid = computed(() => validateDocumentSize(nextW.value, nextH.value) !== null);
-const tooManyPixels = computed(() => nextW.value * nextH.value > MAX_PIXELS);
+const sizeError = computed(() => validateDocumentSize(nextW.value, nextH.value));
+const invalid = computed(() => sizeError.value !== null);
+const errorText = computed(() => {
+  if (sizeError.value === 'too-many-pixels') return T.tooManyPixels;
+  if (sizeError.value && width.value !== null && height.value !== null) return T.sizeInvalid;
+  return '';
+});
+
+function displaySize(value: number | null): number | string {
+  if (value === null) return '';
+  if (unit.value === 'px') return Math.round(value);
+  return Number(pxToLength(value, unit.value, doc.resolution).toFixed(2));
+}
+
+function readSize(event: Event): number | null {
+  const value = (event.target as HTMLInputElement).valueAsNumber;
+  return Number.isFinite(value) ? lengthToPx(value, unit.value, doc.resolution) : null;
+}
 
 function onRelative(on: boolean) {
   if (on) {
@@ -37,6 +59,14 @@ function onRelative(on: boolean) {
     width.value = doc.width;
     height.value = doc.height;
   }
+}
+
+function applyA4() {
+  unit.value = 'mm';
+  relative.value = false;
+  const size = a4PixelSize(doc.width, doc.height, doc.resolution, false);
+  width.value = size.width;
+  height.value = size.height;
 }
 
 function submit() {
@@ -63,31 +93,47 @@ function submit() {
       <span class="ps-form-label">{{ T.current }}</span>
       <span>{{ S.status.dimensions(doc.width, doc.height) }}</span>
 
+      <span class="ps-form-label">{{ T.resolution }}</span>
+      <span>{{ T.resolutionValue(doc.resolution) }}</span>
+
       <label class="ps-form-label" for="cs-w">{{ T.width }}</label>
       <span class="ps-form-row">
         <input
           id="cs-w"
-          v-model.number="width"
+          :value="displaySize(width)"
           class="ps-input size"
           type="number"
-          :min="relative ? -MAX_SIDE : 1"
-          :max="MAX_SIDE"
+          :min="unit !== 'px' ? undefined : relative ? -MAX_SIDE : 1"
+          :max="unit === 'px' ? MAX_SIDE : undefined"
+          :step="unit === 'px' ? 1 : 'any'"
+          @input="width = readSize($event)"
         />
-        {{ T.pixels }}
+        <select v-model="unit" class="ps-select unit" :aria-label="T.unit">
+          <option value="px">{{ T.pixels }}</option>
+          <option value="cm">{{ T.centimeters }}</option>
+          <option value="mm">{{ T.millimeters }}</option>
+        </select>
       </span>
 
       <label class="ps-form-label" for="cs-h">{{ T.height }}</label>
       <span class="ps-form-row">
         <input
           id="cs-h"
-          v-model.number="height"
+          :value="displaySize(height)"
           class="ps-input size"
           type="number"
-          :min="relative ? -MAX_SIDE : 1"
-          :max="MAX_SIDE"
+          :min="unit !== 'px' ? undefined : relative ? -MAX_SIDE : 1"
+          :max="unit === 'px' ? MAX_SIDE : undefined"
+          :step="unit === 'px' ? 1 : 'any'"
+          @input="height = readSize($event)"
         />
-        {{ T.pixels }}
+        {{ unitLabel }}
         <span class="muted">（{{ T.sizeRange }}）</span>
+      </span>
+
+      <span class="ps-form-label">{{ T.newSize }}</span>
+      <span data-testid="canvas-size-pixels">
+        {{ sizeError ? '—' : S.status.dimensions(nextW, nextH) }}
       </span>
 
       <span class="ps-form-label" />
@@ -120,17 +166,27 @@ function submit() {
         <option value="white">{{ T.white }}</option>
         <option value="foreground">{{ T.foreground }}</option>
       </select>
-      <p v-if="tooManyPixels" class="error">{{ T.tooManyPixels }}</p>
+
+      <span class="ps-form-label" />
+      <span>
+        <button type="button" class="ps-btn" :title="T.a4Hint" @click="applyA4">
+          {{ T.a4 }}
+        </button>
+      </span>
+      <p v-if="errorText" class="error" role="alert">{{ errorText }}</p>
     </div>
   </Dialog>
 </template>
 
 <style scoped>
 .form {
-  width: 360px;
+  width: 380px;
 }
 .size {
   width: 80px;
+}
+.unit {
+  width: 72px;
 }
 .muted {
   color: var(--ps-text-muted);
