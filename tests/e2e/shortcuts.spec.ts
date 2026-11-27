@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createDocument, embedFrame, setZoom } from './helpers';
+import { createDocument, embedFrame, setPickerColor, setZoom } from './helpers';
 import { test } from './releaseServer';
 
 test('菜单快捷键打开对应对话框，并阻止浏览器保留键以外的默认行为', async ({ page, releaseUrl }) => {
@@ -229,6 +229,7 @@ test('系统剪贴板中的站内剪切保留原位，外部图片居中粘贴',
           ),
         { x: x + offset, y: sampleY },
       );
+  await setPickerColor(page, '000000');
   await canvas.focus();
   await page.keyboard.press('m');
   await page.mouse.move(box.x + x - 44, box.y + y - 4);

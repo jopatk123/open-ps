@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
-import { createDocument, embedFrame } from './helpers';
+import { createDocument, embedFrame, setPickerColor } from './helpers';
 import { test } from './releaseServer';
 
 test('工具快捷键和新建对话框可用', async ({ page, releaseUrl }) => {
@@ -604,6 +604,8 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   await expect.poll(colors).not.toEqual(original);
   const cleared = await colors();
   expect(cleared.at(-1)).toEqual(white);
+  await setPickerColor(page, '000000');
+  await host.focus();
   await page.keyboard.press('Alt+Backspace');
   const black = [0, 0, 0, 255];
   await expect.poll(colors).toEqual([black, black, black, black, black, white]);
@@ -614,7 +616,7 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   expect(pageErrors).toEqual([]);
 });
 
-test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async ({ page, releaseUrl }) => {
+test('魔棒建立选区，填充工具按颜色填拾色器并可撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
@@ -622,6 +624,7 @@ test('魔棒建立选区，填充工具按颜色填前景色并可撤销', async
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
   await dialog.getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
 
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
@@ -663,6 +666,7 @@ test('发布包在大图上通过 Worker 建立选区和填充', async ({ page, 
   await dialog.locator('#new-width').fill('2100');
   await dialog.locator('#new-height').fill('2000');
   await dialog.getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
 
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
@@ -696,6 +700,7 @@ test('发布包的高斯模糊可在小数缩放比例下预览、关闭预览�
   await page.getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menuitem', { name: '新建…' }).click();
   await page.getByRole('dialog', { name: '新建' }).getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
   const zoom = page.getByRole('textbox', { name: '缩放比例' });
   await zoom.fill('133.33');
   await zoom.press('Enter');
@@ -733,6 +738,7 @@ test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
   await dialog.getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
   await page.keyboard.press('b');
   const host = page.getByRole('region', { name: '画布' });
   await expect(host).toHaveCSS('cursor', 'none');
@@ -761,6 +767,7 @@ test('仿制工具把取样像素复制到落点并可撤销', async ({ page, re
   await dialog.locator('#new-width').fill('80');
   await dialog.locator('#new-height').fill('80');
   await dialog.getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
   await page.keyboard.press('b');
   const host = page.getByRole('region', { name: '画布' });
   const screen = host.locator('canvas.screen');
@@ -803,9 +810,9 @@ test('仿制工具把取样像素复制到落点并可撤销', async ({ page, re
 
 test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
-  const fg = page.getByRole('button', { name: '设置前景色' });
+  const fg = page.getByRole('button', { name: '拾色器' });
   await fg.click();
-  const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+  const picker = page.getByRole('dialog', { name: '拾色器' });
   const hex = picker.getByLabel('#', { exact: true });
   await hex.fill('');
   await hex.pressSequentially('123abc');

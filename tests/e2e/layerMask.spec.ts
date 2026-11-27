@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createDocument, setZoom } from './helpers';
+import { createDocument, setPickerColor, setZoom } from './helpers';
 import { test } from './releaseServer';
 
 function sampleCenter(page: Page) {
@@ -17,6 +17,7 @@ test('从选区创建蒙版后反相隐藏画面，撤销可恢复', async ({ pa
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 32, height: 32 });
   await setZoom(page, 100);
+  await setPickerColor(page, '000000');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleCenter(page)).toEqual([0, 0, 0, 255]);

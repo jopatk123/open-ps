@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createDocument, setZoom } from './helpers';
+import { createDocument, setPickerColor, setZoom } from './helpers';
 import { test } from './releaseServer';
 
 async function center(locator: Locator) {
@@ -88,6 +88,7 @@ test('跨标签拖拽保留抓取位置，实时预览，在目标活动层上�
   const host = page.getByRole('region', { name: '画布' });
   const canvas = host.locator('.screen');
   const start = await whiteDocumentCenter(canvas, 160);
+  await setPickerColor(page, '000000');
   await host.focus();
   await page.keyboard.press('Alt+Backspace');
   await page.keyboard.press('v');
@@ -329,6 +330,7 @@ test('同一次拖拽可切换多个目标，按住 Shift 松手保留同尺寸�
   const firstTarget = tabs.nth(1);
   const finalTarget = tabs.first();
   await page.getByRole('button', { name: '创建新图层' }).click();
+  await page.getByRole('checkbox', { name: '自动选择' }).uncheck();
   const x = page.getByRole('textbox', { name: 'X:' });
   await x.fill('12');
   await x.press('Enter');

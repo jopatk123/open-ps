@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { createDocument, embedFrame } from './helpers';
+import { createDocument, embedFrame, setPickerColor } from './helpers';
 import { test } from './releaseServer';
 
 test('导出 PDF 时品质越低文件越小', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 160, height: 120 });
+  await setPickerColor(page, '000000');
   const host = page.getByRole('region', { name: '画布' });
   const box = (await host.boundingBox())!;
   await page.keyboard.press('b');

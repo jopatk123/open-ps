@@ -88,7 +88,7 @@ export function clearPaint(data: Uint8ClampedArray, i: number, t = 1): void {
   fadePixelAlpha(data, i, 1 - t);
 }
 
-/** 用图层局部 mask（0/255）按不透明度把前景色混入当前图层。 */
+/** 用图层局部 mask（0/255）按不透明度把拾色器颜色混入当前图层。 */
 export function createCoverageEdit(
   doc: Document,
   opts: {

@@ -126,8 +126,8 @@ export const S = {
   },
   toolTooltip: (name: string, key: string) => `${name} (${key})`,
   toolbarLabel: '工具',
-  foregroundColor: '设置前景色',
-  foregroundColorTooltip: '设置前景色（D 复位为黑色）',
+  foregroundColor: '拾色器',
+  foregroundColorTooltip: '拾色器（D 复位为白色）',
 
   options: {
     toolPreset: '工具预设',
@@ -306,7 +306,7 @@ export const S = {
       background: '背景内容(C):',
       bgWhite: '白色',
       bgTransparent: '透明',
-      bgForeground: '前景色',
+      bgForeground: '拾色器',
       presetSize: (w: number, h: number) => `${w} × ${h}`,
       sizeRange: '1–8192 像素',
       tooManyPixels: '总像素不能超过 6400 万。',
@@ -386,7 +386,7 @@ export const S = {
       extend: '画布扩展颜色:',
       transparent: '透明',
       white: '白色',
-      foreground: '前景色',
+      foreground: '拾色器',
       a4: '设为 A4 纸大小',
       a4Hint: '按当前分辨率设为 A4（210 × 297 毫米），横向图像使用横向 A4。',
       tooManyPixels: '总像素不能超过 6400 万。',
@@ -462,7 +462,7 @@ export const S = {
       message: '此文字图层必须栅格化后才能继续。是否栅格化？',
     },
     colorPicker: {
-      title: '拾色器（前景色）',
+      title: '拾色器',
       newColor: '新的',
       currentColor: '当前',
       hex: '#',

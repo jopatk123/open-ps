@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { setPickerColor } from './helpers';
 import { test } from './releaseServer';
 
 test('发布包的智能填充可取消、成功后一步撤销和重做', async ({ page, releaseUrl }) => {
@@ -9,6 +10,7 @@ test('发布包的智能填充可取消、成功后一步撤销和重做', async
   await dialog.locator('#new-width').fill('120');
   await dialog.locator('#new-height').fill('100');
   await dialog.getByRole('button', { name: '确定' }).click();
+  await setPickerColor(page, '000000');
   const zoom = page.getByRole('textbox', { name: '缩放比例' });
   await zoom.fill('100');
   await zoom.press('Enter');

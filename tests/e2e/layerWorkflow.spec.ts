@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createDocument, setZoom } from './helpers';
+import { createDocument, setPickerColor, setZoom } from './helpers';
 import { test } from './releaseServer';
 
 function sampleCenterRgb(page: Page) {
@@ -13,19 +13,12 @@ function sampleCenterRgb(page: Page) {
     });
 }
 
-async function setForeground(page: Page, hex: string) {
-  await page.getByRole('button', { name: '设置前景色' }).click();
-  const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
-  await picker.getByLabel('#', { exact: true }).fill(hex);
-  await picker.getByRole('button', { name: '确定' }).click();
-}
-
 test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 32, height: 32 });
   await setZoom(page, 100);
 
-  await setForeground(page, '646464');
+  await setPickerColor(page, '646464');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleCenterRgb(page)).toEqual([100, 100, 100]);
@@ -33,8 +26,8 @@ test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤�
   const create = page.getByRole('button', { name: '创建新图层' });
   await create.click();
   await create.click();
-  await setForeground(page, 'c8c8c8');
-  await page.getByLabel('画布').click();
+  await setPickerColor(page, 'c8c8c8');
+  await page.getByLabel('画布').focus();
   await page.keyboard.press('Alt+Backspace');
   const panel = page.getByRole('region', { name: '图层' });
   await panel.getByRole('combobox', { name: '混合模式' }).selectOption('multiply');
@@ -80,7 +73,7 @@ test('正常混合取整会变色时提示盖印，画面一致时可合并并�
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 32, height: 32 });
   await setZoom(page, 100);
-  await setForeground(page, '000000');
+  await setPickerColor(page, '000000');
 
   const panel = page.getByRole('region', { name: '图层' });
   const create = panel.getByRole('button', { name: '创建新图层' });
@@ -129,7 +122,7 @@ test('图层面板显示真实缩略图，撤销和切换文档不串图', async
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 32, height: 32 });
   await setZoom(page, 100);
-  await setForeground(page, 'ff0000');
+  await setPickerColor(page, 'ff0000');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleThumb(page, '背景')).toEqual([255, 0, 0, 255]);
@@ -145,7 +138,7 @@ test('图层面板显示真实缩略图，撤销和切换文档不串图', async
   await dialog.locator('#new-width').fill('32');
   await dialog.locator('#new-height').fill('32');
   await dialog.getByRole('button', { name: '确定' }).click();
-  await setForeground(page, '0000ff');
+  await setPickerColor(page, '0000ff');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleThumb(page, '背景')).toEqual([0, 0, 255, 255]);
@@ -190,7 +183,8 @@ test('填充图层只重绘该层的缩略图', async ({ page, releaseUrl }) => 
   });
 
   await page.getByRole('button', { name: '创建新图层' }).click();
-  await page.getByLabel('画布').click();
+  await setPickerColor(page, '000000');
+  await page.getByLabel('画布').focus();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleThumb(page, '图层 1')).toEqual([0, 0, 0, 255]);
   expect(await background.getAttribute('data-redrawn')).toBeNull();
@@ -231,8 +225,10 @@ test('移动工具自动选择命中上层、点穿隐藏层，点空白不换�
   await setZoom(page, 100);
 
   const autoSelect = page.getByRole('checkbox', { name: '自动选择' });
-  await expect(autoSelect).not.toBeChecked();
+  await expect(autoSelect).toBeChecked();
+  await autoSelect.uncheck();
   await page.getByRole('button', { name: '创建新图层' }).click();
+  await setPickerColor(page, '000000');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
 
@@ -270,9 +266,9 @@ test('自动选择按面板刚输入的不透明度点穿并拖动下层', async
   await setZoom(page, 100);
   await page.getByRole('button', { name: '创建新图层' }).click();
   const host = page.getByRole('region', { name: '画布' });
-  await host.click();
+  await setPickerColor(page, '000000');
+  await host.focus();
   await page.keyboard.press('Alt+Backspace');
-  await page.getByRole('checkbox', { name: '自动选择' }).check();
 
   const panel = page.getByRole('region', { name: '图层' });
   const top = panel.getByRole('option', { name: '图层 1' });
@@ -311,7 +307,7 @@ test('右键菜单作用于目标层并复制整层，面板菜单可重命名',
   );
   await page.keyboard.press('Escape');
 
-  await setForeground(page, 'ff0000');
+  await setPickerColor(page, 'ff0000');
   await page.getByLabel('画布').click();
   await page.keyboard.press('Alt+Backspace');
   await page.keyboard.press('m');
@@ -534,8 +530,8 @@ test('锁定图层后不能填充或删除，显隐可切换，撤销后解锁',
     'true',
   );
 
-  await setForeground(page, 'ff0000');
-  await page.getByLabel('画布').click();
+  await setPickerColor(page, 'ff0000');
+  await page.getByLabel('画布').focus();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleCenterRgb(page)).toEqual([255, 255, 255]);
 
@@ -563,7 +559,7 @@ test('锁定图层后不能填充或删除，显隐可切换，撤销后解锁',
     'aria-pressed',
     'false',
   );
-  await page.getByLabel('画布').click();
+  await page.getByLabel('画布').focus();
   await page.keyboard.press('Alt+Backspace');
   await expect.poll(() => sampleCenterRgb(page)).toEqual([255, 0, 0]);
 });
@@ -667,7 +663,8 @@ test('图层组创建后折叠不改画面，隐藏再显示保留成员显隐�
   const create = panel.getByRole('button', { name: '创建新图层' });
   await create.click();
   await create.click();
-  await canvas.click();
+  await setPickerColor(page, '000000');
+  await canvas.focus();
   await page.keyboard.press('Alt+Backspace');
   const list = panel.getByRole('listbox', { name: '图层' });
   const options = list.getByRole('option');

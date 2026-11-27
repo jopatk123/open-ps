@@ -19,8 +19,8 @@ async function sampleCenterRed(page: Page) {
 }
 
 async function fillRed(page: Page) {
-  await page.getByRole('button', { name: '设置前景色' }).click();
-  const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+  await page.getByRole('button', { name: '拾色器' }).click();
+  const picker = page.getByRole('dialog', { name: '拾色器' });
   await picker.getByLabel('#', { exact: true }).fill('ff0000');
   await picker.getByRole('button', { name: '确定' }).click();
   await page.getByLabel('画布').click();

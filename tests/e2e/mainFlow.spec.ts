@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { createDocument, setZoom } from './helpers';
+import { createDocument, setPickerColor, setZoom } from './helpers';
 import { test } from './releaseServer';
 
 test('主流程：绘画、选区填充、裁剪、文字后导出 PNG', async ({ page, releaseUrl }) => {
@@ -25,6 +25,7 @@ test('主流程：绘画、选区填充、裁剪、文字后导出 PNG', async (
         ),
       );
 
+  await setPickerColor(page, '000000');
   await page.keyboard.press('b');
   await expect.poll(pixel).toEqual(white);
   await page.mouse.click(x, y);

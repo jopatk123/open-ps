@@ -237,16 +237,16 @@ describe('对话框', () => {
     expect(activeTool()).toBe('move');
   });
 
-  it('前景色色块打开拾色器，十六进制可修改颜色', async () => {
+  it('拾色器色块打开对话框，十六进制可修改颜色', async () => {
     await wrapper.find('.fg-swatch').trigger('click');
-    expect(dialogTitle()).toBe('拾色器（前景色）');
+    expect(dialogTitle()).toBe('拾色器');
     const hex = dialog().find('.hex input');
     await hex.setValue('ff0000');
     await dialog().find('[data-dialog-ok]').trigger('click');
     expect(wrapper.find('.fg-swatch').attributes('style')).toContain('rgb(255, 0, 0)');
 
     await key('KeyD');
-    expect(wrapper.find('.fg-swatch').attributes('style')).toContain('rgb(0, 0, 0)');
+    expect(wrapper.find('.fg-swatch').attributes('style')).toContain('rgb(255, 255, 255)');
   });
 });
 
@@ -256,7 +256,7 @@ describe('工具栏与选项栏', () => {
     expect(wrapper.find('.options-bar').text()).toContain('自动选择');
     expect(wrapper.find('.options-bar').text()).toContain('吸附');
     const checks = wrapper.findAll('.options-bar input[type="checkbox"]');
-    expect((checks[0]!.element as HTMLInputElement).checked).toBe(false);
+    expect((checks[0]!.element as HTMLInputElement).checked).toBe(true);
     expect((checks[1]!.element as HTMLInputElement).checked).toBe(true);
     await key('KeyW');
     expect(activeTool()).toBe('magicWand');

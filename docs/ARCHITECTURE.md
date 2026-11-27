@@ -142,7 +142,7 @@ Workspace（app/stores/workspace，薄 store）
  ├─ documents / views / summaries  多标签；像素与视口不进 Pinia
  ├─ activeDocumentId
  ├─ 动作入口转发至 documentLifecycle / layerActions / canvasSession
- └─ 前景色与当前工具在 shell store（全局共享）
+ └─ 拾色器与当前工具在 shell store（全局共享）
 
 Document
  ├─ width, height                  画布尺寸（像素）
@@ -394,7 +394,7 @@ interface Shortcut { code: string; ctrl?: boolean; shift?: boolean; alt?: boolea
   3. 裁剪、自由变换、钢笔和文字编辑模式优先处理各自的提交、取消快捷键。钢笔支持以 `Shift` / `Alt` 修饰 `Enter` 来合并选区。钢笔接管 `Backspace` 后，同一次长按始终跳过清除像素命令。
   4. 匹配命令注册表（带修饰键的组合）。`edit.paste`（`Ctrl+V`）标记为 `deferToNative`，由窗口 `paste` 事件读取 `clipboardData` 中的 `image/*`。系统图片与应用最近写入系统剪贴板的图片像素一致时，使用内部快照恢复源坐标。无系统图片时也使用内部快照。`file.newFromClipboard` 优先读取系统图像，缺少系统图像时使用内部剪贴板，成功后新开文档。「新建」对话框选择剪贴板预设时保留已读取的像素，用同一份数据展示尺寸和建档。
   5. 当前工具的按键（`[`、`]`、方向键…）。
-  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 前景色复位。画布获得焦点且未编辑文字时，`Tab` 切换面板显隐。
+  6. 无修饰键字母 → 切换工具（`V M W C B I P S G T`）；`D` → 拾色器复位。画布获得焦点且未编辑文字时，`Tab` 切换面板显隐。
 - 临时工具由 `ToolManager` 处理：`空格` 按下 → 抓手，松开恢复；画笔/填充下 `Alt` → 吸管；仿制工具下 `Alt+点击` 为设定取样点（工具自身逻辑）。
 - 匹配成功的组合一律 `preventDefault()`（`deferToNative` 除外），用于压掉浏览器的 `Ctrl+O`（打开文件）、`Ctrl+S`（保存网页）、`Ctrl+D`（书签）、`Ctrl+=`（页面缩放）等默认行为。浏览器保留键（PRODUCT §8.3）不注册。
 - 完整快捷键表以 PRODUCT §6、§8.2 为准；实现时在 `commands/` 中一处定义，并有单元测试校验"无重复绑定"和"每个菜单项都存在"。
@@ -444,15 +444,15 @@ interface ToolContext {
 
 | 工具 | 实现要点 |
 | --- | --- |
-| 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。多选且无像素选区时，所选图层共用同一位移，一步撤销，预览走 `moveLayer` 的附加层 ID。有选区时仍只移动当前层选区内像素。选项栏「吸附」默认开启；拖动时以不透明内容外边界（选区移动则为浮动像素）按屏幕像素阈值对齐画布，并画出对应参考线。关闭吸附、方向键微移或没有内容边界时不吸附。单层整层移动可在选项栏输入图层原点；连续拖改走预览手势，松手一步撤销。选项栏「自动选择」默认关闭；开启且无像素选区时，按下时从栈顶点选有 Alpha 的可见层（隐藏、零不透明度、完全透明点穿），未命中则不启动拖动。点到已选图层时保留多选并一起拖动。选中图层走 `Document.selectLayer`，不入历史。 |
+| 移动 V | 无选区时预览图层偏移，松手执行 `SetLayerPropsCommand`。多选且无像素选区时，所选图层共用同一位移，一步撤销，预览走 `moveLayer` 的附加层 ID。有选区时仍只移动当前层选区内像素。选项栏「吸附」默认开启；拖动时以不透明内容外边界（选区移动则为浮动像素）按屏幕像素阈值对齐画布，并画出对应参考线。关闭吸附、方向键微移或没有内容边界时不吸附。单层整层移动可在选项栏输入图层原点；连续拖改走预览手势，松手一步撤销。选项栏「自动选择」默认开启；开启且无像素选区时，按下时从栈顶点选有 Alpha 的可见层（隐藏、零不透明度、完全透明点穿），未命中则不启动拖动。点到已选图层时保留多选并一起拖动。选中图层走 `Document.selectLayer`，不入历史。 |
 | 选择 M | 拖动生成矩形或椭圆 → `fromRect` / `fromEllipse` → 按选项栏羽化 `featherSelection` → 按模式 `combine` → `SetSelectionCommand`。拖动中只在 overlay 画虚框/虚椭圆。 |
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
 | 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。蒙版编辑目标下改为混合灰度通道，松手执行 `MaskPatchCommand`，不栅格化文字。 |
-| 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 设前景色。不入历史。 |
+| 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 写入拾色器。不入历史。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
-| 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用前景色 + 不透明度画入 → `PixelPatchCommand`。 |
+| 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用拾色器颜色 + 不透明度画入 → `PixelPatchCommand`。 |
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放，CSS 映射字符面板属性）。提交时 `renderText` 按行排版：非零字距按字素簇测量和绘制，按所有字素的水平范围确定行宽（兼容 Safari 16.4+）。行距控制相邻行顶边间距，画布高度额外容纳末行文字和装饰线。支持水平/垂直缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
 | 自由变换 | `transform/` 维护变换框，overlay 绘制 8 个手柄。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
@@ -550,7 +550,7 @@ type FilterResponse =
 
 | 决策 | 原因 |
 | --- | --- |
-| 单前景色 | owner 要求；去掉交换/默认双色逻辑 |
+| 单拾色器 | owner 要求；去掉交换/默认双色逻辑 |
 | 选区为不可变 mask | 历史记录简单、可在 Worker 中处理 |
 | Canvas 2D 而非 WebGL | 能力够用、调试简单；性能瓶颈出现后再局部替换 `Compositor` |
 | 多级撤销而非 CS5 的 Ctrl+Z 切换 | 更符合当代用户习惯 |

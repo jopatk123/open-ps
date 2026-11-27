@@ -10,8 +10,8 @@ test('颜色加深与颜色减淡正确导出半透明叠加像素', async ({ pa
   const panel = page.getByRole('region', { name: '图层' });
   const opacity = panel.getByRole('textbox', { name: '不透明度' });
   const fillLayer = async (hex: string, percent: string) => {
-    await page.getByRole('button', { name: '设置前景色' }).click();
-    const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+    await page.getByRole('button', { name: '拾色器' }).click();
+    const picker = page.getByRole('dialog', { name: '拾色器' });
     await picker.getByLabel('#', { exact: true }).fill(hex);
     await picker.getByRole('button', { name: '确定' }).click();
     await page.getByRole('region', { name: '画布' }).focus();

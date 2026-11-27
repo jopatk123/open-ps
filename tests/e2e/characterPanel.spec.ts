@@ -52,7 +52,7 @@ test('字符面板可调排版，一步撤销，点击面板不结束编辑', as
   );
 });
 
-test('前景拾色与文字改色分别生效，文字改色可撤销', async ({ page, releaseUrl }) => {
+test('工具栏拾色与文字改色分别生效，文字改色可撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page, { width: 200, height: 120 });
   await setZoom(page, 100);
@@ -64,10 +64,10 @@ test('前景拾色与文字改色分别生效，文字改色可撤销', async ({
   await editor.press('ControlOrMeta+Enter');
   await expect(editor).toBeHidden();
 
-  const foreground = page.getByRole('button', { name: '设置前景色' });
+  const foreground = page.getByRole('button', { name: '拾色器' });
   const panel = page.getByRole('region', { name: '字符' });
   const textColor = panel.getByRole('button', { name: '颜色', exact: true });
-  const picker = page.getByRole('dialog', { name: '拾色器（前景色）' });
+  const picker = page.getByRole('dialog', { name: '拾色器' });
   const hex = picker.getByLabel('#', { exact: true });
   const confirm = picker.getByRole('button', { name: '确定' });
 
@@ -78,7 +78,7 @@ test('前景拾色与文字改色分别生效，文字改色可撤销', async ({
   await panel.getByRole('button', { name: '仿粗体' }).click();
 
   await textColor.click();
-  await expect(hex).toHaveValue('000000');
+  await expect(hex).toHaveValue('ffffff');
   await hex.fill('ff0000');
   await confirm.click();
   await expect(foreground).toHaveCSS('background-color', 'rgb(255, 0, 0)');
@@ -87,7 +87,7 @@ test('前景拾色与文字改色分别生效，文字改色可撤销', async ({
   await picker.getByRole('button', { name: '取消' }).click();
 
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(foreground).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(foreground).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(panel.getByRole('button', { name: '仿粗体' })).toHaveAttribute(
     'aria-pressed',
     'true',

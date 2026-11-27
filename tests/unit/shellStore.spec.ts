@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useShellStore } from '../../src/app/stores/shell';
 
-describe('shell store（工具与前景色）', () => {
+describe('shell store（工具与拾色器）', () => {
   let s: ReturnType<typeof useShellStore>;
 
   beforeEach(() => {
@@ -10,13 +10,14 @@ describe('shell store（工具与前景色）', () => {
     s = useShellStore();
   });
 
-  it('默认移动工具、黑色前景色；D 复位', () => {
+  it('默认移动工具、白色拾色器、自动选择开启；D 复位', () => {
     expect(s.activeToolId).toBe('move');
-    expect(s.toolOptions.move.autoSelect).toBe(false);
+    expect(s.toolOptions.move.autoSelect).toBe(true);
     expect(s.toolOptions.move.snap).toBe(true);
+    expect(s.foregroundColor).toBe('#ffffff');
     s.setForeground('#ff0000');
     s.resetForeground();
-    expect(s.foregroundColor).toBe('#000000');
+    expect(s.foregroundColor).toBe('#ffffff');
   });
 
   it('[ ] 在仿制工具下调仿制笔尖，不改画笔', () => {

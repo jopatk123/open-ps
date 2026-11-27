@@ -244,7 +244,7 @@ describe('全局键盘分发', () => {
     expect(e.defaultPrevented).toBe(false);
   });
 
-  it('D 复位前景色', () => {
+  it('D 复位拾色器', () => {
     press('KeyD');
     expect(resetForeground).toHaveBeenCalledTimes(1);
     expect(setTool).not.toHaveBeenCalled();

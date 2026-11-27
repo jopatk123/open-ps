@@ -50,7 +50,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 
 /**
  * 全局 keydown 分发（ARCHITECTURE §7）：
- * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；空格抓手；无修饰键字母 → 切换工具；`D` → 前景色复位。
+ * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；空格抓手；无修饰键字母 → 切换工具；`D` → 拾色器复位。
  */
 export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
   let toolHandledBackspace = false;

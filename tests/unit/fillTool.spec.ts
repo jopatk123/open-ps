@@ -13,7 +13,7 @@ function px(d: ReturnType<typeof createDocument>, x: number, y: number) {
 }
 
 describe('填充工具', () => {
-  it('按容差把连通区域填成前景色，一步撤销', () => {
+  it('按容差把连通区域填成拾色器颜色，一步撤销', () => {
     const d = createDocument({
       name: 't',
       width: 6,

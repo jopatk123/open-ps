@@ -14,7 +14,7 @@ describe('画笔盖印', () => {
     expect(dabCoverage(4, 0, 4, 1)).toBe(0);
   });
 
-  it('单击 1px 硬笔在指针像素上落下前景色，一步撤销', () => {
+  it('单击 1px 硬笔在指针像素上落下拾色器颜色，一步撤销', () => {
     const d = createDocument({
       name: 't',
       width: 8,

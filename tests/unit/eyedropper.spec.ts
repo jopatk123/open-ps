@@ -25,7 +25,7 @@ describe('吸管', () => {
     });
   });
 
-  it('点击把前景色设为取样结果', () => {
+  it('点击把拾色器设为取样结果', () => {
     const d = createDocument({
       name: 't',
       width: 4,

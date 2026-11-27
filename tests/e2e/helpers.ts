@@ -16,6 +16,13 @@ export async function createDocument(
   await dialog.getByRole('button', { name: '确定' }).click();
 }
 
+export async function setPickerColor(shell: Shell, hex: string): Promise<void> {
+  await shell.getByRole('button', { name: '拾色器' }).click();
+  const picker = shell.getByRole('dialog', { name: '拾色器' });
+  await picker.getByLabel('#', { exact: true }).fill(hex);
+  await picker.getByRole('button', { name: '确定' }).click();
+}
+
 export async function setZoom(shell: Shell, percent: number): Promise<void> {
   const zoom = shell.getByRole('textbox', { name: '缩放比例' });
   await zoom.fill(String(percent));

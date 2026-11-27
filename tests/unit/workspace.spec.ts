@@ -755,6 +755,7 @@ describe('workspace store', () => {
     };
     s.replaceSummary(d.id);
     expect(s.activeLayer?.isText).toBe(true);
+    useShellStore().setForeground('#ff0000');
     s.fillForeground();
     expect(d.layers[0]!.isText).toBe(true);
     useUiStore().acceptConfirm();

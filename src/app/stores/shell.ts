@@ -1,5 +1,5 @@
 /**
- * 全局工具与前景色（与文档无关）。文档数据在 workspace store。
+ * 全局工具与拾色器颜色（与文档无关）。文档数据在 workspace store。
  */
 import { defineStore } from 'pinia';
 import { S } from '../strings';
@@ -20,11 +20,11 @@ export interface ToolOptions {
   text: TextToolOptions;
 }
 
-export const DEFAULT_FOREGROUND = '#000000';
+export const DEFAULT_FOREGROUND = '#ffffff';
 
 function defaultToolOptions(): ToolOptions {
   return {
-    move: { autoSelect: false, snap: true },
+    move: { autoSelect: true, snap: true },
     marquee: { mode: 'new', shape: 'rect', feather: 0 },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
     brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
