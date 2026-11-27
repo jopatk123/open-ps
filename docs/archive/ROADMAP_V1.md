@@ -1,6 +1,6 @@
 # open-ps v1.0 / v1.1 路线图归档（Step 1–19）
 
-> 归档说明：本文档为 `open-ps` 从零启动至 `v1.0.0`（Toy 正式上线）及 `v1.1`（PDF 进出、文字字符面板）阶段的历史执行记录。Step 1–19 已全部落地并验收，Wave 2 设计归档见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)，后续的图层工作流见 [Wave 3 归档](./WAVE3_LAYER_WORKFLOW.md)。
+> 归档说明：本文档为 `open-ps` 从零启动至 `v1.0.0`（Toy 正式上线）及 `v1.1`（PDF 进出、文字字符面板）阶段的历史执行记录。Step 1–19 已全部落地。后续阶段见 [WAVE2_PLAN.md](./WAVE2_PLAN.md)、[WAVE3_LAYER_WORKFLOW.md](./WAVE3_LAYER_WORKFLOW.md)、[WAVE4_GROUPS_MASKS.md](./WAVE4_GROUPS_MASKS.md)。
 
 ## 总览
 

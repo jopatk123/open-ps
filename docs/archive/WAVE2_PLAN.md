@@ -1,6 +1,6 @@
 # open-ps Wave 2 设计方案归档（Step 20–25）
 
-> 归档说明：本文档为 Wave 2（剪贴板、混合模式、椭圆/羽化、色彩调整、`.ops` 与草稿，以及 `workspace.ts` 拆解）的拍板设计与技术路线。Step 20–25 已全部落地，现行路线图见 [../ROADMAP.md](../ROADMAP.md)。
+> 归档说明：本文档为 Wave 2（剪贴板、混合模式、椭圆/羽化、色彩调整、`.ops` 与草稿，以及 `workspace.ts` 拆解）的拍板设计与技术路线。Step 20–25 已全部落地，现行能力见 [../PRODUCT.md](../PRODUCT.md)，后续候选见 [../ROADMAP.md](../ROADMAP.md)。
 > 原则：在坚持 **CS5 手感、单一像素图层模型、零后端纯静态发布、单文件有效行数可控** 的前提下，优先补齐真实修图工作流中体感最强的核心缺口。
 > 产品范围与架构以落地后的 [../PRODUCT.md](../PRODUCT.md)、[../ARCHITECTURE.md](../ARCHITECTURE.md) 为准。混合模式的合并边界与后续图层优化见 [Wave 3 图层工作流](./WAVE3_LAYER_WORKFLOW.md)。
 

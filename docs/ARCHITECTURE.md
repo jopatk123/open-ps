@@ -1,7 +1,7 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 实现基线为 Wave 4 Step 32–33（图层组与图层蒙版已落地），图层工作流见 §16–§17。
-> 产品范围见 [PRODUCT.md](./PRODUCT.md)，实施顺序见 [ROADMAP.md](./ROADMAP.md)。
+> 实现基线为 Wave 1–4（Step 1–33），图层组与图层蒙版见 §16–§17。
+> 产品范围见 [PRODUCT.md](./PRODUCT.md)，后续候选见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
 ## 1. 技术选型
@@ -146,6 +146,7 @@ Workspace（app/stores/workspace，薄 store）
 Document
  ├─ width, height                  画布尺寸（像素）
  ├─ layers: Layer[]                下标 0 = 最底层
+ ├─ groups: LayerGroup[]           单层级组：连续顶层成员 ID，不改变像素栈
  ├─ activeLayerId
  ├─ selection: Selection | null
  ├─ history: History
@@ -251,6 +252,7 @@ export class Document {
   width: number;
   height: number;
   layers: Layer[];            // 0 = 最底层
+  groups: LayerGroup[];       // 单层级组，成员在 layers 中连续
   activeLayerId: LayerId;
   selection: Selection | null;
   readonly history: History;
@@ -331,6 +333,7 @@ export class History {
 | `AddLayerCommand` / `RemoveLayerCommand` | 图层对象 + 下标 | 新建、复制、删除、合并 |
 | `ReorderLayerCommand` | 前后下标 | 拖动排序 |
 | `SetLayerPropsCommand` | 前后 `{name, visible, opacity, blendMode, locked, x, y}` | 重命名、显隐、不透明度、混合模式、锁定、移动工具 |
+| `SetGroupsCommand` | 前后组列表与组编号增量 | 编组、解散、组显隐、组重命名 |
 | `SetSelectionCommand` | 前后 `Selection` 引用 | 所有选区变化 |
 | `ResizeCanvasCommand` | 前后宽高和选区；图层变更由同一步的其他命令记录 | 画布大小、图像大小、裁剪 |
 | `SetActiveLayerCommand` | — | **不入历史**（PS 也不记录选中图层的切换） |
@@ -522,7 +525,7 @@ type FilterResponse =
 | --- | --- | --- |
 | 单元 | Vitest（Node） | `lib/` 几何与颜色；`Selection` 运算；`History` 入栈/撤销/重做/预算淘汰；文档 ops（画布大小、图像大小的偏移与尺寸计算、合并顺序）；`filters/` 纯函数（小尺寸固定输入 → 期望输出，允许 ±1 误差，含色彩调整）；洪水填充；命令注册表（无重复键位、菜单项完整）。 |
 | 组件 | Vitest + `@vue/test-utils`（jsdom） | 少量：菜单渲染与禁用状态、对话框 Enter/Esc。不在 jsdom 中测试 canvas。 |
-| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。Step 25 覆盖保存/打开 `.ops` 与草稿恢复。Step 26–31 覆盖安全向下合并/盖印、图层缩略图与菜单、移动工具自动选择、图层多选与批量显隐/移动/删除、精确移动位置输入与吸附开关、基础图层锁定。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
+| 端到端 | Playwright（Chromium 和 Firefox 全量，WebKit 冒烟） | 当前覆盖发布包启动、菜单、工具快捷键、新建文档、图层面板、视口、文字图层、打开测试图与导出下载。覆盖绘制、魔棒、智能填充、自由变换、钢笔，以及「绘画 → 选区填充 → 裁剪 → 文字 → 导出」主流程。Step 17–18 覆盖打开夹具 PDF、导出扁平 PDF（`%PDF` 签名与品质对文件大小的影响）。Step 19 覆盖字符面板调参、编辑态不误提交与一步撤销。Step 24 覆盖反相/去色一步撤销、亮度/对比度预览与色相/饱和度对话框。Step 25 覆盖保存/打开 `.ops` 与草稿恢复。Step 26–31 覆盖安全向下合并/盖印、图层缩略图与菜单、移动工具自动选择、图层多选与批量显隐/移动/删除、精确移动位置输入与吸附开关、基础图层锁定。Step 32–33 覆盖图层组折叠/显隐/重排与从选区创建蒙版、反相。WebKit 只跑冒烟，避免三倍全量时间。必要时对画布截图做像素比对（带容差）。 |
 
 需要 canvas 的单元逻辑尽量改写为操作 `ImageData` 形状的纯函数（`{ data, width, height }`），从而不依赖浏览器。
 
@@ -576,9 +579,9 @@ type FilterResponse =
 - 锁定是可撤销的图层属性（`SetLayerPropsCommand.locked`）。`document/ops/layerLock.ts` 与 `canMergeDown` / `canMergeVisible` 供命令可用性、面板菜单、图层动作和画布工具共用。重排按实际参与移动的图层判断锁定，魔棒可读取锁定图层的像素来建立选区。锁定正在编辑的文字层会结束编辑，锁定滤镜目标会取消计算并恢复预览前的像素。填充写回经像素编辑命令检查，智能填充在提交前检查目标图层。
 - `.ops` manifest 增加可选 `locked` 字段，缺省为未锁定。图层属性快照、工程编解码和草稿恢复同步该字段。图层多选、悬停、菜单和缩略图缓存属于会话状态，不写入工程。
 
-## 17. Wave 4 图层组与蒙版计划
+## 17. Wave 4 图层组与蒙版
 
-产品行为见 [图层组与蒙版计划](./PRODUCT.md#wave-4-图层组与蒙版计划)，开发顺序和像素验收见 [ROADMAP](./ROADMAP.md#wave-4-图层组与蒙版p2方案已制定)。
+产品行为见 [图层组与蒙版](./PRODUCT.md#wave-4-图层组与蒙版)，交付与验收记录见 [Wave 4 归档](./archive/WAVE4_GROUPS_MASKS.md)。
 
 ### 17.1 图层组（Step 32，已落地）
 
@@ -597,6 +600,6 @@ type FilterResponse =
 
 ### 17.3 工程格式与交付
 
-- 将当前 schema 1 作为旧格式读取，缺省为无组、无蒙版，并保留现有锁定缺省规则。计划新增 schema 2，manifest 声明所需特性。带组或蒙版的工程写 schema 2；未使用新增能力时仍写 schema 1。分步发布期间，读取器遇到未实现的必需特性要明确拒绝打开，避免旧版本重新保存时静默丢弃数据。
+- schema 1 作为旧格式读取，缺省为无组、无蒙版，并保留锁定缺省规则。含组或蒙版的工程写 schema 2，manifest 用 `requiredFeatures` 声明 `groups` / `masks`；未使用新增能力时仍写 schema 1。读取器遇到未实现的必需特性拒绝打开，避免旧版本重新保存时静默丢弃数据。
 - 组记录存于 manifest；蒙版在对应图层条目记录文件引用，灰度字节存为独立 ZIP 条目。导入校验组归属、顺序、引用、画布与图层尺寸、蒙版长度和必需特性，失败时不打开半成品文档。保存采用现有工程快照时序，异步编码前同步捕获同一修订的层、组和蒙版。IndexedDB 草稿复用同一工程读写与校验。折叠、组行焦点及蒙版编辑目标不写入工程。
-- 每一步都覆盖旧工程打开、工程往返、草稿恢复、取消预览、撤销重做和现有图层工作流。后交付的一步补齐组与蒙版共同参与混合、导出、自动选择和持久化的回归。
+- 回归覆盖旧工程打开、工程往返、草稿恢复、取消预览、撤销重做，以及组与蒙版共同参与混合、导出、自动选择和持久化。
