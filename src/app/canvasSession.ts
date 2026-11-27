@@ -15,6 +15,7 @@ import { useUiStore } from './stores/ui';
 import { viewSummaryOf } from './stores/workspaceSummary';
 import { textToolOptionsFromSource } from './textStyleSession';
 import type { DocumentView } from './documentView';
+import type { LayerDropPreview } from './crossDocumentDrag';
 import type { WorkspaceHost } from './workspaceHost';
 
 const SELECT_LABEL: Record<
@@ -103,6 +104,7 @@ export function paintActiveView(
   screen: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
   overlayOnly = false,
+  dropPreview?: LayerDropPreview,
 ): void {
   const ctx = store.makeToolContext();
   store
@@ -112,6 +114,7 @@ export function paintActiveView(
       overlay,
       ctx ? (g) => store.toolManager.drawOverlay(g, ctx) : undefined,
       overlayOnly,
+      dropPreview,
     );
 }
 

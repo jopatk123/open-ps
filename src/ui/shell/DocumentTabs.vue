@@ -19,6 +19,7 @@ function activateTab(id: typeof workspace.activeDocumentId) {
       :key="tab.id"
       class="tab"
       role="tab"
+      :data-document-tab="tab.id"
       :class="{ active: tab.id === workspace.activeDocumentId }"
       :aria-selected="tab.id === workspace.activeDocumentId"
       :title="tab.title"
@@ -71,6 +72,11 @@ function activateTab(id: typeof workspace.activeDocumentId) {
   margin-bottom: -1px;
   color: var(--ps-text);
   background: var(--ps-tab-active-bg);
+}
+
+.tab[data-layer-drag-hover] {
+  box-shadow: inset 0 2px var(--ps-highlight);
+  color: var(--ps-text);
 }
 
 .title {

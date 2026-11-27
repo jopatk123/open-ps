@@ -1,0 +1,216 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { createDocument, setZoom } from './helpers';
+import { test } from './releaseServer';
+
+async function center(locator: Locator) {
+  const box = (await locator.boundingBox())!;
+  return { x: Math.floor(box.x + box.width / 2), y: Math.floor(box.y + box.height / 2) };
+}
+
+function sampleAroundCenter(canvas: Locator, { x, y }: { x: number; y: number }) {
+  return canvas.evaluate(
+    (el: HTMLCanvasElement, offset) => {
+      const dpr = el.width / el.getBoundingClientRect().width;
+      const pixel = el
+        .getContext('2d')!
+        .getImageData(
+          Math.floor(el.width / 2 + offset.x * dpr),
+          Math.floor(el.height / 2 + offset.y * dpr),
+          1,
+          1,
+        );
+      return [...pixel.data.slice(0, 3)];
+    },
+    { x, y },
+  );
+}
+
+async function whiteDocumentCenter(canvas: Locator, documentScreenWidth: number) {
+  const measure = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const { width, height } = el;
+      const box = el.getBoundingClientRect();
+      const ctx = el.getContext('2d')!;
+      const row = ctx.getImageData(0, Math.floor(height / 2), width, 1).data;
+      const column = ctx.getImageData(Math.floor(width / 2), 0, 1, height).data;
+      const whiteRange = (data: Uint8ClampedArray) => {
+        let first = -1;
+        let last = -1;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] !== 255) continue;
+          if (first < 0) first = i / 4;
+          last = i / 4;
+        }
+        return { center: (first + last + 1) / 2, span: last - first + 1 };
+      };
+      const x = whiteRange(row);
+      const y = whiteRange(column);
+      return {
+        x: Math.round(box.x + (x.center * box.width) / width),
+        y: Math.round(box.y + (y.center * box.height) / height),
+        span: [
+          Math.round((x.span * box.width) / width),
+          Math.round((y.span * box.height) / height),
+        ],
+      };
+    });
+  await expect
+    .poll(async () =>
+      Math.max(...(await measure()).span.map((span) => Math.abs(span - documentScreenWidth))),
+    )
+    .toBeLessThanOrEqual(1);
+  return measure();
+}
+
+async function pressAndMove(
+  page: Page,
+  start: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y);
+}
+
+test('跨标签拖拽保留抓取位置，实时预览，在目标活动层上方一步放置', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await setZoom(page, 50);
+  const add = page.getByRole('button', { name: '创建新图层' });
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  await add.click();
+  await layers.last().click();
+  await createDocument(page, size);
+  await createDocument(page, size);
+  await add.click();
+  await setZoom(page, 200);
+  const host = page.getByRole('region', { name: '画布' });
+  const canvas = host.locator('.screen');
+  const start = await whiteDocumentCenter(canvas, 160);
+  await host.focus();
+  await page.keyboard.press('Alt+Backspace');
+  await page.keyboard.press('v');
+
+  const tabs = page.getByRole('tab');
+  const target = tabs.first();
+  const bypass = tabs.nth(1);
+  const source = tabs.last();
+  await pressAndMove(page, { x: start.x - 20, y: start.y - 10 }, await center(bypass));
+  await expect(bypass).toHaveAttribute('data-layer-drag-hover', '');
+  expect(await source.getAttribute('aria-selected')).toBe('true');
+  const destinationTab = await center(target);
+  await page.mouse.move(destinationTab.x, destinationTab.y);
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await expect(bypass).toHaveAttribute('aria-selected', 'false');
+  await expect(layers).toHaveText(['图层 1', '背景']);
+  const targetCenter = await whiteDocumentCenter(canvas, 40);
+  const point = { x: targetCenter.x + 8, y: targetCenter.y + 5 };
+  const middle = await center(host);
+  const sample = { x: point.x - middle.x, y: point.y - middle.y };
+  await page.mouse.move(point.x, point.y);
+  await expect(host).toHaveClass(/layer-drop-ready/);
+  await expect.poll(() => sampleAroundCenter(canvas, sample)).toEqual([0, 0, 0]);
+  await page.mouse.up();
+
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await expect(layers).toHaveText(['图层 1', '图层 1', '背景']);
+  await expect(layers.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'X:' })).toHaveValue('26');
+  // 栅格化的画布边缘在 Firefox 可能相差一个屏幕像素（目标缩放 50%）。
+  const y = Number(await page.getByRole('textbox', { name: 'Y:' }).inputValue());
+  expect(Math.abs(y - 15)).toBeLessThanOrEqual(2);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['图层 1', '背景']);
+  await expect.poll(() => sampleAroundCenter(canvas, sample)).toEqual([255, 255, 255]);
+  await source.click();
+  await expect(page.getByRole('textbox', { name: 'X:' })).toHaveValue('0');
+  await expect(page.getByRole('textbox', { name: 'Y:' })).toHaveValue('0');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([255, 255, 255]);
+});
+
+test('同一次拖拽可切换多个目标，按住 Shift 松手保留同尺寸文档的坐标', async ({
+  page,
+  releaseUrl,
+}) => {
+  await page.goto(releaseUrl.href);
+  const size = { width: 80, height: 80 };
+  await createDocument(page, size);
+  await createDocument(page, size);
+  await createDocument(page, size);
+  const tabs = page.getByRole('tab');
+  const host = page.getByRole('region', { name: '画布' });
+  const firstTarget = tabs.nth(1);
+  const finalTarget = tabs.first();
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  const x = page.getByRole('textbox', { name: 'X:' });
+  await x.fill('12');
+  await x.press('Enter');
+  const drop = await center(host);
+  await pressAndMove(page, drop, await center(firstTarget));
+  await expect(firstTarget).toHaveAttribute('aria-selected', 'true');
+  const secondTab = await center(finalTarget);
+  await page.mouse.move(secondTab.x, secondTab.y);
+  await expect(finalTarget).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.move(drop.x + 5, drop.y + 10);
+  await expect(host).toHaveClass(/layer-drop-ready/);
+  await page.keyboard.down('Shift');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(x).toHaveValue('12');
+  await expect(page.getByRole('textbox', { name: 'Y:' })).toHaveValue('0');
+  await firstTarget.click();
+  await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
+    '背景',
+  ]);
+});
+
+for (const cancelWith of ['标签栏松手', 'Escape', '丢失捕获']) {
+  test(`跨标签拖拽在${cancelWith}时丢弃预览，两份文档都不写入历史`, async ({
+    page,
+    releaseUrl,
+  }) => {
+    await page.goto(releaseUrl.href);
+    await createDocument(page, { width: 80, height: 80 });
+    await createDocument(page, { width: 80, height: 80 });
+    const host = page.getByRole('region', { name: '画布' });
+    await host.evaluate((el) => {
+      el.addEventListener(
+        'gotpointercapture',
+        (event) => {
+          el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
+        },
+        { once: true },
+      );
+    });
+    const target = page.getByRole('tab').first();
+    const source = page.getByRole('tab').last();
+    const middle = await center(host);
+    const tab = await center(target);
+    await pressAndMove(page, middle, { x: middle.x + 15, y: middle.y + 15 });
+    await page.mouse.move(tab.x, tab.y);
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+
+    if (cancelWith !== '标签栏松手') {
+      await page.mouse.move(middle.x, middle.y);
+      await expect(host).toHaveClass(/layer-drop-ready/);
+      if (cancelWith === 'Escape') await page.keyboard.press('Escape');
+      else {
+        await host.evaluate((el) =>
+          el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))),
+        );
+        await page.mouse.move(middle.x + 2, middle.y + 2);
+      }
+    }
+    await page.mouse.up();
+    await expect(host).not.toHaveClass(/layer-drop-ready/);
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
+      '背景',
+    ]);
+    await source.click();
+    await expect(page.getByRole('textbox', { name: 'X:' })).toHaveValue('0');
+    await expect(page.getByRole('textbox', { name: 'Y:' })).toHaveValue('0');
+  });
+}

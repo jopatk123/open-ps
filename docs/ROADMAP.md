@@ -1,6 +1,6 @@
 # open-ps 路线图（ROADMAP）
 
-> 2026-11-27 仓库基线为 Wave 1–4（Step 1–33）与 Step 34 已实现，含图层组、图层蒙版与文档分辨率。
+> 2026-11-27 仓库基线为 Step 1–35 已实现，含图层组、图层蒙版、文档分辨率与跨标签页拖放。
 > 产品范围见 [PRODUCT.md](./PRODUCT.md)，技术架构见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 原则
@@ -19,6 +19,7 @@
 | Wave 3（Step 26–31） | 安全合并与盖印、缩略图及菜单、画布点选、多选、精确移动和锁定 | [交付与验收记录](./archive/WAVE3_LAYER_WORKFLOW.md) |
 | Wave 4（Step 32–33） | 单层级图层组、从选区创建的图层蒙版 | [交付与验收记录](./archive/WAVE4_GROUPS_MASKS.md) |
 | Step 34 | 文档分辨率；画布大小与图像大小支持厘米/毫米、锁定长宽比、重新采样开关与「设为 A4 纸大小」；分辨率写入工程与 PNG/JPEG/PDF 导出 | 规格见 [PRODUCT §6.1 图像](./PRODUCT.md#图像) |
+| Step 35 | 移动工具跨文档标签拖放，支持整层、多层、组与选区，一步撤销 | 规格见 [PRODUCT §5.1](./PRODUCT.md#51-多文档标签页) |
 
 现行能力见 [产品规格](./PRODUCT.md)，模型与兼容策略见 [架构设计](./ARCHITECTURE.md)。下一步从「后续候选」中单独立项，不要把候选项顺手做进无关 PR。
 

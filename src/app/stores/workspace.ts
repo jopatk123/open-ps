@@ -58,6 +58,7 @@ import {
   type NewDocumentBackground,
 } from '../documentLifecycle';
 import type { DocumentView } from '../documentView';
+import type { LayerDropPreview } from '../crossDocumentDrag';
 import {
   FilterSession,
   filterHistoryLabel,
@@ -420,8 +421,13 @@ export const useWorkspaceStore = defineStore('workspace', {
     setZoomFromInput(text: string) {
       return runSetZoomFromInput(this, text);
     },
-    paintActiveView(screen: HTMLCanvasElement, overlay: HTMLCanvasElement, overlayOnly = false) {
-      runPaintActiveView(this, screen, overlay, overlayOnly);
+    paintActiveView(
+      screen: HTMLCanvasElement,
+      overlay: HTMLCanvasElement,
+      overlayOnly = false,
+      dropPreview?: LayerDropPreview,
+    ) {
+      runPaintActiveView(this, screen, overlay, overlayOnly, dropPreview);
     },
     bumpOverlay() {
       this.overlayEpoch += 1;

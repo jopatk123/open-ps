@@ -4,6 +4,7 @@ import { drawMarchingAnts } from '../canvas/overlays/marchingAnts';
 import { renderView, type OverlayPainter } from '../canvas/ViewRenderer';
 import { Viewport } from '../canvas/Viewport';
 import type { Document } from '../document/Document';
+import { previewLayerDrop, type LayerDropPreview } from './crossDocumentDrag';
 
 const WHEEL_NOTCH_MIN_PX = 40;
 const WHEEL_PIXELS_PER_DOUBLING = 240;
@@ -81,10 +82,14 @@ export class DocumentView {
     overlay: HTMLCanvasElement,
     extra?: OverlayPainter,
     overlayOnly = false,
+    dropPreview?: LayerDropPreview,
   ): void {
     const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
-    const livePatch =
-      !overlayOnly && this.livePaint ? this.compositor.compositeLive(this.livePaint) : null;
+    let livePatch;
+    if (!overlayOnly) {
+      if (dropPreview) livePatch = previewLayerDrop(dropPreview.drag, this, dropPreview.drop);
+      else if (this.livePaint) livePatch = this.compositor.compositeLive(this.livePaint);
+    }
     renderView({
       screen,
       overlay,

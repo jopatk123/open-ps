@@ -1,4 +1,6 @@
 import type { Document } from '../document/Document';
+import type { Layer } from '../document/Layer';
+import type { GroupRef } from '../document/ops/layerGroups';
 import { compositeLayers, type LivePaint } from '../document/ops/compositeLayers';
 import { createSurface, type Surface } from '../document/surface';
 import { intersectRect, rectIsEmpty, roundOutRect, unionRect, type Rect } from '../lib/geometry';
@@ -58,21 +60,26 @@ export class Compositor {
   }
 
   /** 重绘含临时编辑的局部，供屏幕投影替换对应的缓存区域。 */
-  compositeLive(live: LivePaint): { surface: Surface; rect: Rect } | null {
+  compositeLive(
+    live: LivePaint,
+    stack?: { layers: readonly Layer[]; groups: readonly GroupRef[]; clip: Rect | null },
+  ): { surface: Surface; rect: Rect } | null {
     this.#ensureSize();
-    const rect = intersectRect(roundOutRect(live.rect), {
+    const bounds = intersectRect(roundOutRect(live.rect), {
       x: 0,
       y: 0,
       width: this.#docW,
       height: this.#docH,
     });
+    if (!bounds || (stack && !stack.clip)) return null;
+    const rect = stack?.clip ? intersectRect(bounds, roundOutRect(stack.clip)) : bounds;
     if (!rect) return null;
     const surface = createSurface(rect.width, rect.height);
-    compositeLayers(this.#doc.layers, surface, rect, {
+    compositeLayers(stack?.layers ?? this.#doc.layers, surface, rect, {
       originX: rect.x,
       originY: rect.y,
       live,
-      groups: this.#doc.groups,
+      groups: stack?.groups ?? this.#doc.groups,
     });
     return { surface, rect };
   }

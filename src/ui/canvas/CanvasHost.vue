@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isEditableTarget } from '../../app/keyboard';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
+import { useCrossDocumentDrag } from './useCrossDocumentDrag';
 
 const workspace = useWorkspaceStore();
 const host = ref<HTMLElement | null>(null);
@@ -19,6 +20,8 @@ let raf = 0;
 let needsFullPaint = false;
 let antsTimer = 0;
 let captured: number | null = null;
+const crossDrag = useCrossDocumentDrag(host, schedulePaint, releaseCapture);
+const { dropReady } = crossDrag;
 
 const cursor = computed(() => workspace.canvasCursor);
 const editor = computed(() => workspace.textEditorCss);
@@ -50,7 +53,7 @@ function paint() {
   const a = screen.value;
   const b = overlay.value;
   if (!a || !b || !workspace.activeSummary) return;
-  workspace.paintActiveView(a, b, overlayOnly);
+  workspace.paintActiveView(a, b, overlayOnly, crossDrag.preview());
 }
 
 function schedulePaint() {
@@ -138,6 +141,7 @@ function onPointerDown(e: PointerEvent) {
   el.focus({ preventScroll: true });
   el.setPointerCapture(e.pointerId);
   captured = e.pointerId;
+  crossDrag.start(e);
   attachWindowPointer();
   e.preventDefault();
 }
@@ -147,7 +151,7 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onCapturedPointerMove(e: PointerEvent) {
-  if (captured !== e.pointerId) return;
+  if (captured !== e.pointerId || crossDrag.move(e)) return;
   const ev = toInput(e);
   if (ev) workspace.handleCanvasPointer('move', e.pointerId, ev);
 }
@@ -155,7 +159,7 @@ function onCapturedPointerMove(e: PointerEvent) {
 function onPointerEnd(e: PointerEvent) {
   if (captured !== e.pointerId) return;
   const ev = toInput(e);
-  if (ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
+  if (!crossDrag.end(e) && ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
   releaseCapture();
 }
 
@@ -164,7 +168,7 @@ function onPointerCancel(e: PointerEvent) {
 }
 
 function interruptPointer(id: number) {
-  if (captured !== id) return;
+  if (captured !== id || crossDrag.interrupt()) return;
   workspace.cancelCanvasPointer(id);
   releaseCapture();
 }
@@ -173,17 +177,22 @@ function attachWindowPointer() {
   window.addEventListener('pointermove', onCapturedPointerMove, true);
   window.addEventListener('pointerup', onPointerEnd, true);
   window.addEventListener('pointercancel', onPointerCancel, true);
+  window.addEventListener('keydown', crossDrag.onKey, true);
+  window.addEventListener('keyup', crossDrag.onKey, true);
 }
 
 function detachWindowPointer() {
   window.removeEventListener('pointermove', onCapturedPointerMove, true);
   window.removeEventListener('pointerup', onPointerEnd, true);
   window.removeEventListener('pointercancel', onPointerCancel, true);
+  window.removeEventListener('keydown', crossDrag.onKey, true);
+  window.removeEventListener('keyup', crossDrag.onKey, true);
 }
 
 function releaseCapture() {
   const id = captured;
   captured = null;
+  crossDrag.clear();
   detachWindowPointer();
   if (id !== null && host.value?.hasPointerCapture(id)) host.value.releasePointerCapture(id);
 }
@@ -266,9 +275,9 @@ watch([() => workspace.activeDocumentId, () => workspace.viewEpoch], schedulePai
 watch(() => workspace.overlayEpoch, scheduleOverlay);
 watch(
   () => workspace.activeDocumentId,
-  () => {
+  (id) => {
     onGestureEnd();
-    releaseCapture();
+    if (!crossDrag.keepsPointerFor(id)) releaseCapture();
   },
   { flush: 'sync' },
 );
@@ -286,8 +295,9 @@ watch(editorEl, (el) => {
   <section
     ref="host"
     class="canvas-host"
+    :class="{ 'layer-drop-ready': dropReady }"
     tabindex="-1"
-    :style="{ cursor }"
+    :style="{ cursor: dropReady ? 'copy' : cursor }"
     :aria-label="S.canvas.region"
     @contextmenu.prevent
     @dragstart.prevent
@@ -345,6 +355,15 @@ watch(editorEl, (el) => {
   overflow: hidden;
   background: var(--ps-pasteboard);
   touch-action: none;
+}
+
+.layer-drop-ready::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid var(--ps-highlight);
+  pointer-events: none;
+  content: '';
 }
 
 .layer {

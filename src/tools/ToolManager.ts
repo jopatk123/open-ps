@@ -5,7 +5,7 @@ import { EyedropperTool } from './eyedropper/EyedropperTool';
 import { FillTool } from './fill/FillTool';
 import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
-import { MoveTool } from './move/MoveTool';
+import { MoveTool, type MoveDrag } from './move/MoveTool';
 import { PenTool } from './pen/PenTool';
 import { TextTool } from './text/TextTool';
 import { FreeTransformMode } from './transform/FreeTransformMode';
@@ -175,6 +175,11 @@ export class ToolManager {
       return;
     }
     this.#active.pointerUp?.(e, ctx);
+  }
+
+  moveDrag(pointerId: number, ctx: ToolContext): MoveDrag | null {
+    if (this.#pointerId !== pointerId || this.#pan || this.#eye || this.#transform) return null;
+    return this.#active instanceof MoveTool ? this.#active.currentDrag(ctx) : null;
   }
 
   pointerCancel(pointerId: number, ctx: ToolContext | null): void {

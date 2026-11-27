@@ -421,13 +421,13 @@ export function withGroupName(
 export function withMembersAdded(
   groups: readonly LayerGroup[],
   groupId: GroupId,
-  layerId: LayerId,
+  layerIds: readonly LayerId[],
   afterId: LayerId,
 ): LayerGroup[] {
   return groups.map((group) => {
     if (group.id !== groupId) return group;
     const next = group.clone();
-    next.memberIds.splice(next.memberIds.indexOf(afterId) + 1, 0, layerId);
+    next.memberIds.splice(next.memberIds.indexOf(afterId) + 1, 0, ...layerIds);
     return next;
   });
 }

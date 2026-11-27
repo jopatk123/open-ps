@@ -40,6 +40,8 @@ type Drag = {
   floating: { selection: Selection; rect: Rect; pixels: PixelBlock } | null;
 };
 
+export type MoveDrag = Pick<Drag, 'layer' | 'layers' | 'origin' | 'groupId' | 'floating'>;
+
 export class MoveTool implements Tool {
   readonly id = 'move' as const;
   #drag: Drag | null = null;
@@ -58,6 +60,11 @@ export class MoveTool implements Tool {
     ctx.requestRender();
   }
 
+  currentDrag(ctx: ToolContext): MoveDrag | null {
+    const drag = this.#drag;
+    return drag && isCurrent(drag, ctx) ? drag : null;
+  }
+
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     if (ctx.options.move.autoSelect && !ctx.doc.selection) {
       const hit = hitTestLayer(ctx.doc, e.doc);
@@ -66,9 +73,7 @@ export class MoveTool implements Tool {
       if (group) expandGroup(ctx.doc, group.id);
       ctx.selectLayer(hit.id);
     }
-    const drag = beginDrag(e.doc, ctx);
-    if (drag?.floating && !ctx.ensureRasterized(() => {})) return;
-    this.#drag = drag;
+    this.#drag = beginDrag(e.doc, ctx);
   }
 
   pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
@@ -87,13 +92,19 @@ export class MoveTool implements Tool {
   pointerUp(e: ToolPointerEvent, ctx: ToolContext): void {
     const drag = this.#drag;
     this.deactivate(ctx);
-    if (drag && isCurrent(drag, ctx)) commitDrag(drag, snappedOffset(drag, e.doc, ctx).offset, ctx);
+    if (!drag || !isCurrent(drag, ctx)) return;
+    const offset = snappedOffset(drag, e.doc, ctx).offset;
+    if (offset.x === 0 && offset.y === 0) return;
+    const commit = () => commitDrag(drag, offset, ctx);
+    if (!drag.floating || ctx.ensureRasterized(commit)) commit();
   }
 
   pointerCancel(ctx: ToolContext): void {
     const drag = this.#drag;
     this.deactivate(ctx);
-    if (drag?.previewOffset && isCurrent(drag, ctx)) commitDrag(drag, drag.previewOffset, ctx);
+    if (!drag?.previewOffset || !isCurrent(drag, ctx)) return;
+    if (drag.floating && drag.layer.isText) return;
+    commitDrag(drag, drag.previewOffset, ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
