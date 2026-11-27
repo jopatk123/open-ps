@@ -130,6 +130,56 @@ test('跨标签拖拽保留抓取位置，实时预览，在目标活动层上�
   await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([255, 255, 255]);
 });
 
+test('不同尺寸的导入图片在松手时先丢失捕获仍能放置并撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await page.evaluate(async () => {
+    const dataTransfer = new DataTransfer();
+    for (const [name, width, height, color] of [
+      ['目标', 1179, 2556, '#fff'],
+      ['来源', 1170, 1640, '#000'],
+    ] as const) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = color;
+      context.fillRect(0, 0, width, height);
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!)));
+      dataTransfer.items.add(new File([blob], `${name}.png`, { type: 'image/png' }));
+    }
+    window.dispatchEvent(new DragEvent('drop', { cancelable: true, dataTransfer }));
+  });
+  const source = page.getByRole('tab', { name: /^来源 @ / });
+  const target = page.getByRole('tab', { name: /^目标 @ / });
+  await expect(source).toHaveAttribute('aria-selected', 'true');
+  const host = page.getByRole('region', { name: '画布' });
+  await host.evaluate((el) => {
+    el.addEventListener(
+      'gotpointercapture',
+      (event) => {
+        el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
+      },
+      { once: true },
+    );
+  });
+  const canvas = host.locator('.screen');
+  const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
+  const middle = await center(host);
+  await pressAndMove(page, middle, await center(target));
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.move(middle.x + 12, middle.y + 21, { steps: 20 });
+  await expect(host).toHaveClass(/layer-drop-ready/);
+  await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([0, 0, 0]);
+  // 释放捕获后直接松手，浏览器可在 pointerup 前派发 lostpointercapture。
+  await host.evaluate((el) => el.releasePointerCapture(Number(el.getAttribute('data-pointer-id'))));
+  await page.mouse.up();
+  await expect(layers).toHaveText(['背景', '背景']);
+  await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([0, 0, 0]);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(layers).toHaveText(['背景']);
+  await expect.poll(() => sampleAroundCenter(canvas, { x: 0, y: 0 })).toEqual([255, 255, 255]);
+});
+
 test('松手后可立即把副本从当前画布拖到另一个标签', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   const size = { width: 80, height: 80 };

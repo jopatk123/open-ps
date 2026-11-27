@@ -20,6 +20,7 @@ let raf = 0;
 let needsFullPaint = false;
 let antsTimer = 0;
 let captured: number | null = null;
+let pointerLossTimer: number | undefined;
 const crossDrag = useCrossDocumentDrag(host, schedulePaint, releaseCapture);
 const { dropReady } = crossDrag;
 
@@ -159,14 +160,25 @@ function onCapturedPointerMove(e: PointerEvent) {
 function onPointerEnd(e: PointerEvent) {
   if (captured !== e.pointerId) return;
   try {
+    if (crossDrag.end(e)) return;
     const ev = toInput(e);
-    if (!crossDrag.end(e) && ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
+    if (ev) workspace.handleCanvasPointer('up', e.pointerId, ev);
   } finally {
     releaseCapture();
   }
 }
 
 function onPointerCancel(e: PointerEvent) {
+  interruptPointer(e.pointerId);
+}
+
+function onLostPointerCapture(e: PointerEvent) {
+  if (captured !== e.pointerId) return;
+  if (e.buttons === 0 && crossDrag.isCrossingDocuments()) {
+    // 浏览器可能在同一次松手中先派发 lostpointercapture，再派发 pointerup。
+    pointerLossTimer ??= window.setTimeout(() => interruptPointer(e.pointerId));
+    return;
+  }
   interruptPointer(e.pointerId);
 }
 
@@ -195,6 +207,8 @@ function detachWindowPointer() {
 function releaseCapture() {
   const id = captured;
   captured = null;
+  window.clearTimeout(pointerLossTimer);
+  pointerLossTimer = undefined;
   crossDrag.clear();
   detachWindowPointer();
   if (id !== null && host.value?.hasPointerCapture(id)) host.value.releasePointerCapture(id);
@@ -308,7 +322,7 @@ watch(editorEl, (el) => {
     @drop.prevent
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
-    @lostpointercapture.self="onPointerCancel"
+    @lostpointercapture.self="onLostPointerCapture"
     @pointerleave="workspace.handleCanvasHover(null)"
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />

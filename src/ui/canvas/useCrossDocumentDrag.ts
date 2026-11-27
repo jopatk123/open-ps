@@ -218,8 +218,12 @@ export function useCrossDocumentDrag(
     return true;
   }
 
+  function isCrossingDocuments(): boolean {
+    return drag !== null || visitingTabs;
+  }
+
   function interrupt(): boolean {
-    if (!drag && !visitingTabs) return false;
+    if (!isCrossingDocuments()) return false;
     cancel();
     return true;
   }
@@ -239,7 +243,7 @@ export function useCrossDocumentDrag(
   watch(
     [() => shell.activeToolId, () => ui.isModalOpen],
     () => {
-      if (pointer !== null && (drag || visitingTabs)) cancel();
+      if (pointer !== null && isCrossingDocuments()) cancel();
     },
     { flush: 'sync' },
   );
@@ -250,6 +254,7 @@ export function useCrossDocumentDrag(
     end,
     clear,
     interrupt,
+    isCrossingDocuments,
     preview,
     onKey,
     dropReady,
