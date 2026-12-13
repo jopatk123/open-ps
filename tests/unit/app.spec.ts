@@ -414,3 +414,11 @@ it('空白工作区双击打开，建档后退出引导', async () => {
   await createDocumentViaDialog();
   expect(wrapper.find('.welcome').exists()).toBe(false);
 });
+it('选区提供智能填充和画布右键操作', async () => {
+  await createDocumentViaDialog();
+  await key('KeyA', { ctrlKey: true });
+  expect(wrapper.get('.options-bar').text()).toContain('智能填充');
+  await wrapper.get('.canvas-host').trigger('contextmenu');
+  await wrapper.get('.popup [data-command="select.deselect"]').trigger('click');
+  expect(useWorkspaceStore().activeSummary?.hasSelection).toBe(false);
+});

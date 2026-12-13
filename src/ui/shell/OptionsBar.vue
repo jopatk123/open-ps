@@ -9,6 +9,10 @@ import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
 import type { IconName } from '../icons/names';
 
+import { useAppContext } from '../../app/commands/context';
+import { COMMANDS, isEnabled } from '../../app/commands/registry';
+const { ctx, runCommand } = useAppContext();
+const fill = COMMANDS.find((c) => c.id === 'edit.contentAwareFill')!;
 const shell = useShellStore();
 const ui = useUiStore();
 const workspace = useWorkspaceStore();
@@ -444,6 +448,13 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       >
         <Icon name="commit" :size="18" />
       </button>
+    </template>
+    <template v-if="ctx.hasSelection && !workspace.toolSession">
+      <span class="ps-sep-v" />
+      <button class="ps-btn" :disabled="!isEnabled(fill, ctx)" @click="runCommand(fill)">
+        智能填充
+      </button>
+      <button class="ps-btn" @click="workspace.deselect()">取消选择</button>
     </template>
   </div>
 </template>

@@ -27,6 +27,8 @@ import StatusBar from '../ui/shell/StatusBar.vue';
 import Toast from '../ui/shell/Toast.vue';
 import Toolbar from '../ui/shell/Toolbar.vue';
 
+import CanvasMenu from '../ui/canvas/CanvasMenu.vue';
+const menu = ref<InstanceType<typeof CanvasMenu>>();
 const shell = useShellStore();
 const ui = useUiStore();
 const workspace = useWorkspaceStore();
@@ -176,7 +178,10 @@ onBeforeUnmount(() => {
     <Toolbar class="area-tools" />
     <main class="area-doc" :class="{ dragging }">
       <DocumentTabs />
-      <CanvasHost /><Welcome v-if="!workspace.activeSummary" />
+      <CanvasHost @contextmenu="menu?.open($event)" /><CanvasMenu ref="menu" /><Welcome
+        @contextmenu="menu?.open($event)"
+        v-if="!workspace.activeSummary"
+      />
       <StatusBar />
     </main>
     <PanelDock class="area-dock" />
