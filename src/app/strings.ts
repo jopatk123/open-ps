@@ -20,6 +20,8 @@ export const S = {
     selection: (w: number, h: number) => `选区 ${w} × ${h} px`,
   },
   workbench: {
+    rename: '重命名文档',
+    documents: '切换文档',
     cropRatio: '裁剪比例',
     free: '自由比例',
     original: '原始比例',

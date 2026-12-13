@@ -453,3 +453,16 @@ it('问号打开快捷键表，状态栏提示随工具变化', async () => {
   expect(dialogTitle()).toBe('快捷键帮助');
   expect(dialog().text()).toContain('橡皮擦工具');
 });
+it('双击重命名文档可撤销，从列表切换文档', async () => {
+  await createDocumentViaDialog();
+  await createDocumentViaDialog();
+  await wrapper.get('.tab.active .title').trigger('dblclick');
+  await wrapper.get('.tab input').setValue('素材');
+  await wrapper.get('.tab input').trigger('keydown.enter');
+  const w = useWorkspaceStore();
+  expect(w.activeSummary?.name).toBe('素材');
+  w.undo();
+  expect(w.activeSummary?.name).toBe('未命名-2');
+  await wrapper.get('.strip select').setValue(w.summaries[0]!.id);
+  expect(w.activeSummary?.name).toBe('未命名-1');
+});
