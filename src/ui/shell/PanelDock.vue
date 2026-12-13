@@ -3,6 +3,9 @@ import { useUiStore } from '../../app/stores/ui';
 import CharacterPanel from '../panels/CharacterPanel.vue';
 import LayersPanel from '../panels/LayersPanel.vue';
 
+import { ref } from 'vue';
+import HistoryPanel from '../panels/HistoryPanel.vue';
+const historyOpen = ref(false);
 const ui = useUiStore();
 </script>
 
@@ -10,11 +13,22 @@ const ui = useUiStore();
   <aside class="panel-dock">
     <div class="dock-header" aria-hidden="true"><span /><span /></div>
     <CharacterPanel v-if="ui.characterPanelOpen" />
+    <button class="history-toggle" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">
+      {{ historyOpen ? '▾' : '▸' }} 历史记录
+    </button>
+    <HistoryPanel v-if="historyOpen" />
     <LayersPanel />
   </aside>
 </template>
 
 <style scoped>
+.history-toggle {
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--ps-border);
+  background: var(--ps-chrome-gradient);
+  padding: 4px 8px;
+}
 .panel-dock {
   display: flex;
   flex-direction: column;

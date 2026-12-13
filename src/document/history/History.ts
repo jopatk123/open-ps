@@ -62,6 +62,16 @@ export class History {
     return this.#redo.at(-1)?.command;
   }
 
+  get timeline() {
+    const entries = [...this.#undo, ...this.#redo.slice().reverse()];
+    return {
+      cursor: this.#undo.length,
+      labels: [
+        entries[0]?.before ? '最早可恢复状态' : '初始状态',
+        ...entries.map((e) => e.command.label),
+      ],
+    };
+  }
   get undoCount(): number {
     return this.#undo.length;
   }

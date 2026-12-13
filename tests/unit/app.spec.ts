@@ -422,3 +422,19 @@ it('选区提供智能填充和画布右键操作', async () => {
   await wrapper.get('.popup [data-command="select.deselect"]').trigger('click');
   expect(useWorkspaceStore().activeSummary?.hasSelection).toBe(false);
 });
+it('历史记录可以回退和重做，分支会清除旧的未来步骤', async () => {
+  await createDocumentViaDialog();
+  const w = useWorkspaceStore();
+  w.createLayer();
+  w.createLayer();
+  await wrapper.get('.history-toggle').trigger('click');
+  const steps = () => wrapper.findAll('.history-list button');
+  await steps()[0]!.trigger('click');
+  expect(w.activeSummary?.layers).toHaveLength(1);
+  await steps()[2]!.trigger('click');
+  expect(w.activeSummary?.layers).toHaveLength(3);
+  w.undo();
+  w.selectAll();
+  await nextTick();
+  expect(w.activeSummary?.canRedo).toBe(false);
+});
