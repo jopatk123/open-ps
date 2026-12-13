@@ -33,6 +33,8 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     duplicateLayer: () => {},
     copy: () => {},
     copyMerged: () => {},
+    canRepeat: false,
+    repeatEffect: () => {},
     cut: () => {},
     paste: () => {},
     newFromClipboard: () => {},

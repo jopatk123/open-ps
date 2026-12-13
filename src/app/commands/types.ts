@@ -79,6 +79,8 @@ export interface AppContext {
   rasterizeLayer(): void;
   groupLayers(): void;
   ungroupLayers(): void;
+  canRepeat: boolean;
+  repeatEffect(): void;
   openFilter(
     id: Extract<DialogId, 'gaussianBlur' | 'sharpen' | 'brightnessContrast' | 'hueSaturation'>,
   ): void;

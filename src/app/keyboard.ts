@@ -154,6 +154,7 @@ function dispatchCommandShortcut(
   for (const c of deps.commands) {
     if (historyOnly && c.id !== 'edit.undo' && c.id !== 'edit.redo') continue;
     if (!c.shortcuts?.some((s) => matchesShortcut(e, s, deps.isMac))) continue;
+    if (c.id === 'effects.repeat' && !isEnabled(c, deps.getContext())) return true;
     if (c.deferToNative) return true;
     if (c.id === 'view.togglePanels') {
       if (!(e.target instanceof Element) || !e.target.matches('.canvas-host')) return true;

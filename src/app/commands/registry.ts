@@ -269,6 +269,13 @@ export const COMMANDS: readonly AppCommand[] = [
 
   // 特效
   cmd(
+    'effects.repeat',
+    { menu: 'effects', order: 5 },
+    [{ code: 'KeyF', ctrl: true }],
+    (ctx) => ctx.repeatEffect(),
+    (ctx) => canEditActive(ctx) && ctx.canRepeat,
+  ),
+  cmd(
     'effects.gaussianBlur',
     { menu: 'effects', order: 10 },
     [],

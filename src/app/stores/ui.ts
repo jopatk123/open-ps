@@ -1,3 +1,4 @@
+import type { FilterParams } from '../filterSession';
 import { defineStore } from 'pinia';
 import type { PdfImportChoice, PdfInspect } from '../../export/pdfTypes';
 import type { ExportFormat } from '../../export/formats';
@@ -46,6 +47,8 @@ export const useUiStore = defineStore('ui', {
     panelsHidden: false,
     dockCollapsed: false,
     dockWidth: 250,
+    lastEffect: null as Extract<FilterParams, { kind: 'gaussianBlur' | 'sharpen' }> | null,
+    repeating: false,
     closeAfterSave: false,
     preferredExportFormat: null as ExportFormat | null,
   }),
@@ -77,6 +80,7 @@ export const useUiStore = defineStore('ui', {
     closeDialog() {
       this.dialog = null;
       this.closeAfterSave = false;
+      this.repeating = false;
     },
     askConfirm(req: ConfirmRequest) {
       this.openMenu = null;

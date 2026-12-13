@@ -72,6 +72,16 @@ export function useAppContext() {
       rasterizeLayer: () => workspace.rasterizeActiveLayer(),
       groupLayers: () => workspace.groupSelectedLayers(),
       ungroupLayers: () => workspace.ungroupCurrent(),
+      canRepeat: !!ui.lastEffect,
+      repeatEffect: () => {
+        const effect = ui.lastEffect;
+        if (!effect) return;
+        const open = () => {
+          ui.repeating = true;
+          ui.openDialog(effect.kind);
+        };
+        if (workspace.confirmRasterization(open, false)) open();
+      },
       openFilter: (id) => workspace.openFilter(id),
       applyColorAdjust: (kind) => workspace.applyColorAdjust(kind),
       startFreeTransform: () => workspace.beginFreeTransform(),

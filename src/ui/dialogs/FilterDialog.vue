@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useUiStore } from '../../app/stores/ui';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import {
@@ -29,6 +30,7 @@ const PREVIEW_MS = 150;
 const props = defineProps<{ kind: FilterDialogKind }>();
 const emit = defineEmits<{ close: [] }>();
 
+const ui = useUiStore();
 const workspace = useWorkspaceStore();
 const T = S.dialogs.filter;
 const title = filterHistoryTitle(props.kind);
@@ -164,9 +166,11 @@ async function submit() {
   snapAll();
   submitting.value = true;
   progress.value = 0;
-  const ok = await workspace.commitFilter(params(), (v) => {
+  const effect = params();
+  const ok = await workspace.commitFilter(effect, (v) => {
     progress.value = v;
   });
+  if (ok && (effect.kind === 'gaussianBlur' || effect.kind === 'sharpen')) ui.lastEffect = effect;
   if (closed) return;
   submitting.value = false;
   progress.value = null;
@@ -187,6 +191,15 @@ onMounted(() => {
   if (!workspace.beginFilter()) {
     emit('close');
     return;
+  }
+  const last = ui.lastEffect;
+  if (last && last.kind === props.kind) {
+    radius.value = last.radius;
+    if (last.kind === 'sharpen') amount.value = last.amount;
+    if (ui.repeating) {
+      void submit();
+      return;
+    }
   }
   schedulePreview();
 });

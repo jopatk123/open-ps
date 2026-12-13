@@ -728,6 +728,8 @@ test('发布包的高斯模糊可在小数缩放比例下预览、关闭预览�
   await expect.poll(centerRed).toBeGreaterThan(100);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(centerRed).toBe(0);
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect.poll(centerRed).toBeGreaterThan(100);
 });
 
 test('画笔着色后可一步撤销', async ({ page, releaseUrl }) => {

@@ -154,6 +154,7 @@ export const S = {
     'select.inverse': '反选',
     'select.feather': '羽化…',
     'select.modify': '扩展/缩小选区…',
+    'effects.repeat': '重复上次特效',
     'effects.gaussianBlur': '高斯模糊…',
     'effects.sharpen': '锐化…',
     'view.zoomIn': '放大',
