@@ -399,11 +399,11 @@ describe('文档标签与图层面板', () => {
     await wrapper.find('[aria-label="创建新图层"]').trigger('click');
     await wrapper.find('.tab .close').trigger('click');
     expect(dialogTitle()).toBe('关闭');
-    expect(dialog().text()).toContain('是否放弃对"未命名-1"的修改？');
+    expect(dialog().text()).toContain('「未命名-1」有未保存的修改');
     await namedKey('Escape');
     expect(wrapper.findAll('.tab')).toHaveLength(1);
     await wrapper.find('.tab .close').trigger('click');
-    await dialog().find('[data-dialog-ok]').trigger('click');
+    await dialog().get('[data-discard]').trigger('click');
     expect(wrapper.findAll('.tab')).toHaveLength(0);
   });
 });

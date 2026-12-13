@@ -38,7 +38,7 @@ test('导出 PDF 时品质越低文件越小', async ({ page, releaseUrl }) => {
   expect(sizes[1]!).toBeLessThan(sizes[0]!);
 });
 
-test('受限 iframe 导出 PDF 可右键另存为，确认保存后清除未保存标记', async ({
+test('受限 iframe 导出 PDF 可右键另存为，确认保存后保留分层未保存标记', async ({
   page,
   releaseUrl,
 }) => {
@@ -72,5 +72,5 @@ test('受限 iframe 导出 PDF 可右键另存为，确认保存后清除未保�
   await expect(tab).toHaveText(/\*$/);
   await dialog.getByRole('button', { name: '已保存', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(tab).not.toHaveText(/\*$/);
+  await expect(tab).toHaveText(/\*$/);
 });

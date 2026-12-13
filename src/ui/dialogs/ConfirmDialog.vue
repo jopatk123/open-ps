@@ -3,18 +3,27 @@ import { useUiStore } from '../../app/stores/ui';
 import Dialog from './Dialog.vue';
 
 const ui = useUiStore();
+function accept() {
+  const save = ui.confirm?.onSave;
+  if (!save) return ui.acceptConfirm();
+  ui.confirm = null;
+  save();
+}
 </script>
 
 <template>
   <Dialog
     v-if="ui.confirm"
     :title="ui.confirm.title"
-    :ok-text="ui.confirm.okText"
-    @ok="ui.acceptConfirm()"
+    :ok-text="ui.confirm.onSave ? '保存工程' : ui.confirm.okText"
+    @ok="accept"
     @cancel="ui.cancelConfirm()"
   >
     <p class="message">{{ ui.confirm.message }}</p>
-  </Dialog>
+    <template v-if="ui.confirm.onSave" #aside
+      ><button class="ps-btn" data-discard @click="ui.acceptConfirm()">直接关闭</button></template
+    ></Dialog
+  >
 </template>
 
 <style scoped>

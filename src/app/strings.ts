@@ -219,7 +219,7 @@ export const S = {
     close: '关闭',
     untitled: (n: number) => `未命名-${n}`,
     discardTitle: '关闭',
-    discardChanges: (name: string) => `是否放弃对"${name}"的修改？`,
+    discardChanges: (name: string) => `「${name}」有未保存的修改。是否保存工程以保留图层？`,
   },
 
   status: {

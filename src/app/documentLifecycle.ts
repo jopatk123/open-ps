@@ -34,6 +34,7 @@ export interface EncodedExport {
   revision: number;
   format: ExportFormat;
   blob: Blob;
+  preserveProject: boolean;
 }
 
 export function runGeometryEdit(doc: Document, createCommand: () => Command | null): boolean {
@@ -82,6 +83,12 @@ export function requestCloseTab(store: WorkspaceHost, id: DocumentId): void {
   ui.askConfirm({
     title: S.tabs.discardTitle,
     message: S.tabs.discardChanges(doc.name),
+    onSave: () => {
+      store.activateTab(id);
+      ui.closeAfterSave = true;
+      ui.preferredExportFormat = 'ops';
+      ui.openDialog('export');
+    },
     onOk: () => store.closeDocument(id),
   });
 }
@@ -194,8 +201,19 @@ export async function encodeForExport(
   const revision = exportRevision(store, id);
   const doc = store.documents.get(id);
   if (!doc || revision === undefined) throw new Error('no-document');
+  const layer = doc.layers[0];
+  const preserveProject =
+    opts.format !== 'ops' &&
+    (doc.layers.length !== 1 ||
+      !!doc.groups.length ||
+      !!layer?.text ||
+      !!layer?.mask ||
+      !layer?.visible ||
+      layer.locked ||
+      layer.opacity !== 1 ||
+      layer.blendMode !== 'normal');
   const blob = await encodeDocument(doc, opts);
-  return { documentId: id, revision, format: opts.format, blob };
+  return { documentId: id, revision, format: opts.format, preserveProject, blob };
 }
 
 export function downloadExport(
@@ -208,7 +226,15 @@ export function downloadExport(
 }
 
 export function confirmExport(store: WorkspaceHost, file: EncodedExport): void {
-  store.documents.get(file.documentId)?.markClean(file.revision);
+  const doc = store.documents.get(file.documentId);
+  if (!doc) return;
+  if (file.preserveProject) {
+    if (doc.dirty) useUiStore().showToast('已导出合成图。请保存 .ops 工程以保留图层。');
+    return;
+  }
+  doc.markClean(file.revision);
+  if (useUiStore().closeAfterSave && file.format === 'ops' && !doc.dirty)
+    store.closeDocument(doc.id);
 }
 
 export function attachDocument(store: WorkspaceHost, doc: Document): void {

@@ -811,12 +811,24 @@ describe('workspace store', () => {
     expect(s.activeSummary?.dirty).toBe(true);
   });
 
+  it('导出合成图片不清除分层修改，关闭时可以保存工程', async () => {
+    seed(s);
+    s.createLayer();
+    const id = s.activeSummary!.id;
+    vi.mocked(encodeDocument).mockResolvedValue(new Blob());
+    s.confirmExport(await s.encodeForExport(id, { format: 'png', quality: 90 }));
+    expect(s.activeSummary?.dirty).toBe(true);
+    s.requestCloseTab(id);
+    useUiStore().confirm!.onSave!();
+    s.confirmExport(await s.encodeForExport(id, { format: 'ops', quality: 90 }));
+    expect(s.summaries).toHaveLength(0);
+  });
   it('导出只记录来源文档中已编码的修订', async () => {
     seed(s);
     s.createLayer();
     const sourceId = s.activeSummary!.id;
     vi.mocked(encodeDocument).mockResolvedValueOnce(new Blob(['encoded'], { type: 'image/png' }));
-    const encoding = s.encodeForExport(sourceId, { format: 'png', quality: 90 });
+    const encoding = s.encodeForExport(sourceId, { format: 'ops', quality: 90 });
     s.createLayer();
     seed(s);
     s.createLayer();

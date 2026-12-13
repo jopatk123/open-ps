@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
         id="export-format"
         v-model="format"
         class="ps-select format"
-        :disabled="fieldsDisabled"
+        :disabled="fieldsDisabled || ui.closeAfterSave"
       >
         <option v-for="f in FORMATS" :key="f.id" :value="f.id">{{ f.label }}</option>
       </select>

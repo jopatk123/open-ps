@@ -20,6 +20,7 @@ export interface ConfirmRequest {
   title: string;
   message: string;
   okText?: string;
+  onSave?: () => void;
   onOk: () => void;
   onCancel?: () => void;
 }
@@ -42,6 +43,7 @@ export const useUiStore = defineStore('ui', {
     toast: null as { id: number; message: string } | null,
     characterPanelOpen: false,
     panelsHidden: false,
+    closeAfterSave: false,
     preferredExportFormat: null as ExportFormat | null,
   }),
 
@@ -70,6 +72,7 @@ export const useUiStore = defineStore('ui', {
     },
     closeDialog() {
       this.dialog = null;
+      this.closeAfterSave = false;
     },
     askConfirm(req: ConfirmRequest) {
       this.openMenu = null;
