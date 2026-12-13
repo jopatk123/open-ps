@@ -75,6 +75,7 @@ describe('本地草稿', () => {
       documentId: doc.id,
       revision: doc.history.contentRevision,
       format: 'ops',
+      preserveProject: false,
       blob: new Blob(),
     });
     await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
@@ -87,7 +88,13 @@ describe('本地草稿', () => {
     const revision = doc.history.contentRevision;
     doc.execute({ label: '新修改', byteSize: 1, apply() {}, revert() {} });
     await flushDrafts(store);
-    store.confirmExport({ documentId: doc.id, revision, format: 'ops', blob: new Blob() });
+    store.confirmExport({
+      documentId: doc.id,
+      revision,
+      format: 'ops',
+      preserveProject: false,
+      blob: new Blob(),
+    });
     expect(doc.dirty).toBe(true);
     expect(await backend.list()).toHaveLength(1);
   });
@@ -156,6 +163,7 @@ describe('本地草稿', () => {
       documentId: restored.id,
       revision: restored.history.contentRevision,
       format: 'ops',
+      preserveProject: false,
       blob: new Blob(),
     });
     await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
