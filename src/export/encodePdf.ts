@@ -1,20 +1,10 @@
 import { DEFAULT_RESOLUTION, isValidResolution } from '../lib/units';
+import { concatBytes } from './bytes';
 
 const encoder = new TextEncoder();
 
-function ascii(text: string): Uint8Array {
+function ascii(text: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(text);
-}
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
 }
 
 function isJpeg(bytes: Uint8Array): boolean {
@@ -30,22 +20,22 @@ function pdfNumber(value: number): string {
  * 把一份 JPEG 写成 PDF 1.4 单页：Catalog / Pages / Page / DCTDecode XObject。
  * 页面尺寸按分辨率换算为点（1 点 = 1/72 英寸）。
  */
-export function encodeJpegBytesAsPdf(
-  jpegBytes: Uint8Array,
+function pdfParts<T extends Blob | Uint8Array>(
+  jpeg: T,
   width: number,
   height: number,
   resolution = DEFAULT_RESOLUTION,
-): Uint8Array {
+) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
     throw new RangeError('invalid pdf page size');
   }
   if (!isValidResolution(resolution)) throw new RangeError('invalid pdf resolution');
-  if (!isJpeg(jpegBytes)) throw new TypeError('not a jpeg');
+  const length = jpeg instanceof Blob ? jpeg.size : jpeg.byteLength;
 
   const pageW = pdfNumber((width * 72) / resolution);
   const pageH = pdfNumber((height * 72) / resolution);
   const content = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
-  const objects: Uint8Array[] = [
+  const objects = [
     ascii('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'),
     ascii('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'),
     ascii(
@@ -54,27 +44,29 @@ export function encodeJpegBytesAsPdf(
         '/Resources << /ProcSet [/PDF /ImageC] /XObject << /Im0 4 0 R >> >> ' +
         '/Contents 5 0 R >>\nendobj\n',
     ),
-    concat([
+    [
       ascii(
         '4 0 obj\n' +
           `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} ` +
           '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ' +
-          `/Length ${jpegBytes.length} >>\nstream\n`,
+          `/Length ${length} >>\nstream\n`,
       ),
-      jpegBytes,
+      jpeg,
       ascii('\nendstream\nendobj\n'),
-    ]),
+    ],
     ascii(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`),
   ];
 
   const header = new Uint8Array([...ascii('%PDF-1.4\n%'), 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]);
-  const parts: Uint8Array[] = [header];
+  const parts: (Uint8Array<ArrayBuffer> | T)[] = [header];
   const offsets = [0];
   let offset = header.length;
   for (const object of objects) {
     offsets.push(offset);
-    parts.push(object);
-    offset += object.length;
+    for (const part of Array.isArray(object) ? object : [object]) {
+      parts.push(part);
+      offset += part instanceof Blob ? part.size : part.byteLength;
+    }
   }
 
   const xrefStart = offset;
@@ -84,7 +76,17 @@ export function encodeJpegBytesAsPdf(
   }
   xref += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
   parts.push(ascii(xref));
-  return concat(parts);
+  return parts;
+}
+
+export function encodeJpegBytesAsPdf(
+  jpeg: Uint8Array,
+  width: number,
+  height: number,
+  resolution = DEFAULT_RESOLUTION,
+): Uint8Array {
+  if (!isJpeg(jpeg)) throw new TypeError('not a jpeg');
+  return concatBytes(pdfParts(jpeg, width, height, resolution));
 }
 
 export async function encodeJpegAsPdf(
@@ -93,9 +95,8 @@ export async function encodeJpegAsPdf(
   height: number,
   resolution = DEFAULT_RESOLUTION,
 ): Promise<Blob> {
-  const jpegBytes = new Uint8Array(await jpeg.arrayBuffer());
-  const pdf = encodeJpegBytesAsPdf(jpegBytes, width, height, resolution);
-  const copy = new ArrayBuffer(pdf.byteLength);
-  new Uint8Array(copy).set(pdf);
-  return new Blob([copy], { type: 'application/pdf' });
+  // 只读取文件头，JPEG 主体直接作为 Blob 的一段拼接。
+  const signature = new Uint8Array(await jpeg.slice(0, 2).arrayBuffer());
+  if (!isJpeg(signature)) throw new TypeError('not a jpeg');
+  return new Blob(pdfParts(jpeg, width, height, resolution), { type: 'application/pdf' });
 }

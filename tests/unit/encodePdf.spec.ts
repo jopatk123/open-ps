@@ -49,6 +49,19 @@ describe('encodeJpegAsPdf', () => {
     );
   });
 
+  it('Blob 路径只读 JPEG 文件头，生成结果与字节路径一致', async () => {
+    const bytes = jpegPayload(65536);
+    const jpeg = new Blob([Uint8Array.from(bytes)]);
+    jpeg.arrayBuffer = () => {
+      throw new Error('不应整份读取 JPEG');
+    };
+    const pdf = await encodeJpegAsPdf(jpeg, 2480, 3508, 300);
+    expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(
+      encodeJpegBytesAsPdf(bytes, 2480, 3508, 300),
+    );
+    await expect(encodeJpegAsPdf(new Blob(['PNG']), 1, 1)).rejects.toThrow(TypeError);
+  });
+
   it('内嵌 JPEG 越大，PDF 越大', () => {
     const small = encodeJpegBytesAsPdf(jpegPayload(80), 16, 16);
     const large = encodeJpegBytesAsPdf(jpegPayload(800), 16, 16);
