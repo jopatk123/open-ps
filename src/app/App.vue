@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue';
+import Welcome from '../ui/shell/Welcome.vue';
+import { ref, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useAppContext } from './commands/context';
 import { COMMANDS } from './commands/registry';
 import { createKeyDownHandler, createKeyUpHandler, isEditableTarget } from './keyboard';
@@ -66,9 +67,20 @@ function onPaste(e: ClipboardEvent) {
   void workspace.pasteFromEvent(e);
 }
 
-const preventNav = (e: DragEvent) => e.preventDefault();
+const dragging = ref(false);
+function preventNav(e: DragEvent) {
+  e.preventDefault();
+  dragging.value = !ui.isModalOpen && !!e.dataTransfer?.types.includes('Files');
+}
+function clearDrop() {
+  dragging.value = false;
+}
+function leaveDrop(e: DragEvent) {
+  if (!e.relatedTarget) clearDrop();
+}
 
 const onDrop = (e: DragEvent) => {
+  clearDrop();
   e.preventDefault();
   if (ui.isModalOpen) return;
   const files = [...(e.dataTransfer?.files ?? [])];
@@ -132,6 +144,8 @@ onMounted(() => {
   window.addEventListener('paste', onPaste);
   window.addEventListener('blur', onBlur);
   window.addEventListener('pointerdown', onPointerDownCapture, true);
+  window.addEventListener('dragleave', leaveDrop);
+  window.addEventListener('dragend', clearDrop);
   window.addEventListener('dragover', preventNav);
   window.addEventListener('drop', onDrop);
   window.addEventListener('beforeunload', onBeforeUnload);
@@ -146,6 +160,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('paste', onPaste);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('pointerdown', onPointerDownCapture, true);
+  window.removeEventListener('dragleave', leaveDrop);
+  window.removeEventListener('dragend', clearDrop);
   window.removeEventListener('dragover', preventNav);
   window.removeEventListener('drop', onDrop);
   window.removeEventListener('beforeunload', onBeforeUnload);
@@ -158,9 +174,9 @@ onBeforeUnmount(() => {
     <MenuBar class="area-menu" />
     <OptionsBar class="area-options" />
     <Toolbar class="area-tools" />
-    <main class="area-doc">
+    <main class="area-doc" :class="{ dragging }">
       <DocumentTabs />
-      <CanvasHost />
+      <CanvasHost /><Welcome v-if="!workspace.activeSummary" />
       <StatusBar />
     </main>
     <PanelDock class="area-dock" />
@@ -197,7 +213,16 @@ onBeforeUnmount(() => {
   grid-area: tools;
 }
 
+.dragging::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 3px dashed #205ea6;
+  background: #488ee922;
+}
 .area-doc {
+  position: relative;
   display: flex;
   flex-direction: column;
   grid-area: doc;

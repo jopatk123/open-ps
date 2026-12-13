@@ -407,3 +407,10 @@ describe('文档标签与图层面板', () => {
     expect(wrapper.findAll('.tab')).toHaveLength(0);
   });
 });
+it('空白工作区双击打开，建档后退出引导', async () => {
+  await wrapper.get('.welcome').trigger('dblclick');
+  expect(dialogTitle()).toBe('打开');
+  await namedKey('Escape');
+  await createDocumentViaDialog();
+  expect(wrapper.find('.welcome').exists()).toBe(false);
+});
