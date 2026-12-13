@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { useContentAwareFillStore } from '../../app/stores/contentAwareFill';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import { layerRect } from '../../document/Layer';
+
 defineProps<{ disabled: boolean }>();
 const caf = useContentAwareFillStore();
 const workspace = useWorkspaceStore();
@@ -26,19 +26,21 @@ function run() {
 let restore: (() => void) | undefined;
 function compare(event: PointerEvent) {
   const view = workspace.activeView();
-  const layer = view?.doc.activeLayer;
-  if (!view || !layer || view.livePaint) return;
+  const reset = view?.previewWithoutActiveLayer();
+  if (!reset) return;
   const button = event.currentTarget as HTMLElement;
   button.setPointerCapture(event.pointerId);
-  const paint = { type: 'hideLayer' as const, layerId: layer.id, rect: layerRect(layer) };
-  view.livePaint = paint;
+
   workspace.bumpView();
   restore = () => {
-    if (view.livePaint === paint) view.livePaint = null;
+    reset();
     workspace.bumpView();
     restore = undefined;
   };
 }
+watch(canRetry, (valid) => {
+  if (!valid) restore?.();
+});
 onBeforeUnmount(() => restore?.());
 </script>
 <template>

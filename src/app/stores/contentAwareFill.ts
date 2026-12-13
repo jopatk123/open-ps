@@ -49,7 +49,7 @@ export const useContentAwareFillStore = defineStore('contentAwareFill', {
         doc.events.on('selection', cancel),
         doc.events.on('structure', cancel),
         doc.events.on('pixels', ({ layerId }) => {
-          if (layerId === layer.id) cancel();
+          if (layerId === layer.id || layerId === target.id) cancel();
         }),
       ];
       try {

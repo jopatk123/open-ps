@@ -1,3 +1,4 @@
+import { layerRect } from '../document/Layer';
 import { Compositor } from '../canvas/Compositor';
 import type { LivePaint } from '../document/ops/compositeLayers';
 import { drawMarchingAnts } from '../canvas/overlays/marchingAnts';
@@ -111,6 +112,15 @@ export class DocumentView {
     });
   }
 
+  previewWithoutActiveLayer() {
+    const layer = this.doc.activeLayer;
+    if (!layer || this.livePaint) return;
+    const paint = { type: 'hideLayer' as const, layerId: layer.id, rect: layerRect(layer) };
+    this.livePaint = paint;
+    return () => {
+      if (this.livePaint === paint) this.livePaint = null;
+    };
+  }
   tickAnts(): void {
     this.antsOffset = (this.antsOffset + 1) % 8;
   }
