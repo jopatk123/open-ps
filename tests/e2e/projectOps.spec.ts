@@ -92,7 +92,7 @@ test('连续刷新可恢复同一草稿，放弃后删除', async ({ page, relea
   await page.getByRole('tab').getByRole('button', { name: '关闭' }).click();
   await page
     .getByRole('dialog', { name: '关闭', exact: true })
-    .getByRole('button', { name: '确定' })
+    .getByRole('button', { name: '直接关闭' })
     .click();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect.poll(() => draftNames(page)).toEqual([]);

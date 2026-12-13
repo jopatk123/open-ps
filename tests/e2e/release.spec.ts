@@ -971,7 +971,7 @@ test('按 Esc 只取消当前 PDF，继续导入下一个同名 PDF', async ({ p
   await expect(open).toBeHidden();
 });
 
-test('受限 iframe 的导出预览允许右键另存为，确认保存后才保留分层未保存标记', async ({
+test('受限 iframe 的导出预览允许右键另存为，确认保存后仍保留分层未保存标记', async ({
   page,
   releaseUrl,
 }) => {
