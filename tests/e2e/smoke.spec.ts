@@ -197,3 +197,35 @@ for (const redStamp of [false, true]) {
       .toEqual(redStamp ? [255, 0, 0, 255] : [220, 40, 40, 255]);
   });
 }
+
+test('Toy 不提供 mjs 文件时仍可拖入 PDF', async ({ page, releaseUrl }) => {
+  await page.route('**/*.mjs', (route) => route.fulfill({ status: 404 }));
+  await page.goto(releaseUrl.href);
+  await expect(page.getByRole('menubar')).toBeVisible();
+  await page.locator('body').drop({
+    files: {
+      name: '拖入.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [0, 0, 0] }])),
+    },
+  });
+  await page
+    .getByRole('dialog', { name: '导入 PDF' })
+    .getByRole('button', { name: '确定' })
+    .click({ timeout: 5000 });
+  await expect(page.getByRole('tab')).toHaveText(/^拖入 @/);
+});
+
+test('PDF Worker 缺失时提示组件加载失败', async ({ page, releaseUrl }) => {
+  await page.route('**/pdf.worker.*', (route) => route.fulfill({ status: 404 }));
+  await page.goto(releaseUrl.href);
+  await expect(page.getByRole('menubar')).toBeVisible();
+  await page.locator('body').drop({
+    files: {
+      name: '拖入.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [0, 0, 0] }])),
+    },
+  });
+  await expect(page.getByText(/PDF 组件加载失败/)).toBeVisible();
+});

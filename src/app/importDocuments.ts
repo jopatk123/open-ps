@@ -27,6 +27,8 @@ export function importErrorMessage(err: unknown, fileName: string): string {
     }
     if (err.code === 'unsupported') return S.errors.unsupportedFile(fileName);
     if (err.code === 'decode') return S.errors.decodeFailed(fileName);
+    if (err.code === 'pdf-engine') return S.errors.pdfEngineFailed(fileName);
+    if (err.code === 'pdf-decode') return S.errors.pdfDecodeFailed(fileName);
     if (err.code === 'encrypted') return S.errors.encryptedPdf(fileName);
     if (err.code === 'empty-pdf') return S.errors.emptyPdf(fileName);
   }
@@ -75,7 +77,9 @@ async function runPdfImport(
   attach: (doc: Document) => void,
 ): Promise<number> {
   const abort = new AbortController();
-  const pdf = await loadPdfEngine();
+  const pdf = await loadPdfEngine().catch(() => {
+    throw new ImportImageError('pdf-engine');
+  });
   const session = await pdf.openPdfSession(file);
   try {
     return await new Promise<number>((resolve) => {
@@ -118,8 +122,8 @@ async function runPdfImport(
             for (const doc of documents) attach(doc);
             if (scaled) ui.showToast(S.errors.pdfScaled(scaled.width, scaled.height));
             finish(documents.length);
-          } catch (err) {
-            if (!abort.signal.aborted) ui.showToast(importErrorMessage(err, file.name));
+          } catch {
+            if (!abort.signal.aborted) ui.showToast(S.errors.pdfRenderFailed(file.name));
             finish(0);
           }
         },

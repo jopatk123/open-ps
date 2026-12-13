@@ -79,7 +79,10 @@ export function mapPdfjsError(err: unknown): ImportImageError {
   const name = err instanceof Error ? err.name : '';
   if (name === 'PasswordException') return new ImportImageError('encrypted');
   if (name === 'AbortException') return new ImportImageError('cancelled');
-  return new ImportImageError('decode');
+  if (err instanceof Error && err.message.includes('Setting up fake worker failed')) {
+    return new ImportImageError('pdf-engine');
+  }
+  return new ImportImageError('pdf-decode');
 }
 
 export function pdfPageDocumentName(

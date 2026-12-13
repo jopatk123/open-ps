@@ -10,6 +10,8 @@ export type ImportErrorCode =
   | 'invalid-size'
   | 'too-many-pixels'
   | 'encrypted'
+  | 'pdf-engine'
+  | 'pdf-decode'
   | 'empty-pdf'
   | 'cancelled';
 

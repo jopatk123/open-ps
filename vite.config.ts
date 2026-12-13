@@ -54,6 +54,15 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // Toy 上 .mjs 返回 404。只改发布文件名，保留 PDF.js 主线程回退所需的模块导出。
+        assetFileNames: ({ names }) =>
+          names.includes('pdf.worker.min.mjs')
+            ? 'assets/[name]-[hash].js'
+            : 'assets/[name]-[hash][extname]',
+      },
+    },
   },
   test: {
     environment: 'jsdom',
