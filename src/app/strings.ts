@@ -330,6 +330,8 @@ export const S = {
       ppi300: '300',
       ppiCustom: '自定义',
       estimated: '图像大小:',
+      largest: '像素最多的页面:',
+      memory: (size: string) => `全部背景图层约占 ${size} 内存，实际导入时会用得更多。`,
       pixels: '像素',
       scaledNote: (w: number, h: number) => `将按上限缩小到 ${w} × ${h} 像素。`,
       scaledPagesNote: '超出尺寸上限的页面将按比例缩小。',

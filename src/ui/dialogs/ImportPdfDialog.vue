@@ -9,6 +9,7 @@ import {
   clampPdfPpi,
   pdfPageRasterSize,
 } from '../../app/importDocuments';
+import { formatByteSize } from '../../lib/format';
 import Dialog from './Dialog.vue';
 
 const T = S.dialogs.importPdf;
@@ -45,18 +46,24 @@ const ppi = computed(() => {
 
 const estimate = computed(() => {
   const session = ui.pdfImport;
-  if (!session) return { width: 1, height: 1, scaled: false };
+  if (!session) return { width: 1, height: 1, scaled: false, memory: '' };
   const pages = allPages.value
     ? session.pages
     : [session.pages[clampPage(page.value) - 1] ?? session.pages[0]!];
   let largest = { width: 1, height: 1, scaled: false };
   let scaled = false;
+  let bytes = 0;
   for (const info of pages) {
     const size = pdfPageRasterSize(info.widthPt, info.heightPt, ppi.value);
     if (size.width * size.height >= largest.width * largest.height) largest = size;
     scaled ||= size.scaled;
+    bytes += size.width * size.height * 4;
   }
-  return { ...largest, scaled };
+  const memory = formatByteSize(bytes, {
+    unknown: S.dialogs.export.estimatedUnknown,
+    bytes: S.dialogs.export.bytes,
+  });
+  return { ...largest, scaled, memory };
 });
 
 async function submit() {
@@ -124,8 +131,10 @@ async function submit() {
         </span>
 
         <p class="note">
-          {{ T.estimated }} {{ estimate.width }} × {{ estimate.height }} {{ T.pixels }}
+          {{ allPages ? T.largest : T.estimated }} {{ estimate.width }} × {{ estimate.height }}
+          {{ T.pixels }}
         </p>
+        <p v-if="allPages" class="note">{{ T.memory(estimate.memory) }}</p>
         <p v-if="estimate.scaled" class="note">
           {{ allPages ? T.scaledPagesNote : T.scaledNote(estimate.width, estimate.height) }}
         </p>

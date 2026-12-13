@@ -961,7 +961,10 @@ test('按 Esc 只取消当前 PDF，继续导入下一个同名 PDF', async ({ p
   await expect(page.getByRole('tab')).toHaveCount(0);
 
   await importPdf.locator('#pdf-all').check();
+  await expect(importPdf.getByText(/全部背景图层约占 264 KB/)).toBeVisible();
   await importPdf.locator('#pdf-ppi').selectOption('72');
+  await expect(importPdf.getByText(/全部背景图层约占 61 KB/)).toBeVisible();
+  await expect(importPdf.getByText(/像素最多的页面: 144 × 72/)).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab')).toHaveText([/^多页 @ /, /^多页-p2 @ /]);
   await expect(page.getByText('144 × 72 像素')).toBeVisible();
