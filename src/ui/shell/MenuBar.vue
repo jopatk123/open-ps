@@ -118,6 +118,18 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   window.removeEventListener('blur', onWindowBlur);
 });
+function reason(item: MenuItem) {
+  if (enabled(item)) return;
+  const id = item.command.id;
+  const t = S.workbench;
+  if (!ctx.value.hasDocument) return t.needDoc;
+  if (id === 'edit.undo' || id === 'edit.redo') return t.noHistory;
+  if (id === 'layer.mergeDown') return t.needBelow;
+  if (!ctx.value.hasSelection && (id === 'edit.contentAwareFill' || id.startsWith('select.')))
+    return t.needSelection;
+  if (ctx.value.activeLayerLocked) return t.locked;
+  if (ctx.value.groupFocused) return t.needLayer;
+}
 async function fullscreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -156,6 +168,7 @@ async function fullscreen() {
             role="menuitem"
             :class="{ disabled: !enabled(item), hot: hot === i }"
             :aria-disabled="!enabled(item)"
+            :title="reason(item)"
             :data-command="item.command.id"
             @pointerenter="hot = enabled(item) ? i : -1"
             @pointerleave="hot = -1"
@@ -168,6 +181,13 @@ async function fullscreen() {
       </ul>
     </div>
     <button
+      class="screen help"
+      :title="S.workbench.help"
+      :aria-label="S.workbench.help"
+      @click="ui.openDialog('shortcuts')"
+    >
+      ?</button
+    ><button
       class="screen"
       :title="S.workbench.fullscreen"
       :aria-label="S.workbench.fullscreen"
@@ -179,8 +199,10 @@ async function fullscreen() {
 </template>
 
 <style scoped>
-.screen {
+.help {
   margin-left: auto;
+}
+.screen {
   border: none;
   background: none;
   font-size: 16px;

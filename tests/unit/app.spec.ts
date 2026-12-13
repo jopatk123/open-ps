@@ -445,3 +445,11 @@ it('独立折叠右侧面板并用中键关闭文档', async () => {
   await wrapper.get('.tab').trigger('auxclick', { button: 1 });
   expect(useWorkspaceStore().activeSummary).toBeUndefined();
 });
+it('问号打开快捷键表，状态栏提示随工具变化', async () => {
+  await createDocumentViaDialog();
+  await key('KeyS');
+  expect(wrapper.get('.status-bar').text()).toContain('取样点');
+  await namedKey('?', window);
+  expect(dialogTitle()).toBe('快捷键帮助');
+  expect(dialog().text()).toContain('橡皮擦工具');
+});

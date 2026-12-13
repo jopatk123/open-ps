@@ -12,6 +12,7 @@ export interface Shortcut {
 }
 
 export type DialogId =
+  | 'shortcuts'
   | 'new'
   | 'open'
   | 'export'

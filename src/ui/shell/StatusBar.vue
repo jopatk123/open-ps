@@ -3,9 +3,17 @@ import { computed, ref, watch } from 'vue';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 
+import { useShellStore } from '../../app/stores/shell';
+const shell = useShellStore();
 const workspace = useWorkspaceStore();
 const tab = computed(() => workspace.activeSummary);
 
+const hint = computed(() => {
+  if (workspace.transformSession) return S.hints.transform;
+  const selection = tab.value?.hasSelection ? workspace.activeDocument()?.selection?.bounds : null;
+  const prefix = selection ? S.hints.selection(selection.width, selection.height) + ' · ' : '';
+  return prefix + S.hints[shell.activeToolId];
+});
 const zoomText = ref('');
 const zoomLabel = computed(() => `${tab.value?.zoomLabel ?? 100}%`);
 const reset = () => (zoomText.value = zoomLabel.value);
@@ -36,11 +44,31 @@ function onKeydown(e: KeyboardEvent) {
     />
     <span class="divider" />
     <span class="info">{{ S.status.dimensions(tab.width, tab.height) }}</span>
+    <button :title="S.commands['view.zoomOut']" @click="workspace.zoomOut()">−</button>
+    <button :title="S.commands['view.zoomIn']" @click="workspace.zoomIn()">+</button>
+    <button @click="workspace.actualPixels()">100%</button>
+    <button @click="workspace.fitToWindow()">{{ S.commands['view.fitToWindow'] }}</button>
+    <span class="hint" :title="hint">{{ hint }}</span>
   </footer>
 </template>
 
 <style scoped>
+.hint {
+  margin-left: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ps-text-muted);
+}
+button {
+  border: none;
+  background: none;
+  padding: 1px 5px;
+}
+button:hover {
+  background: #fff6;
+}
 .status-bar {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   height: var(--ps-statusbar-h);

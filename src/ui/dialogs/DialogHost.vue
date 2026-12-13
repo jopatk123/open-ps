@@ -2,6 +2,7 @@
 import { useUiStore } from '../../app/stores/ui';
 import CanvasSizeDialog from './CanvasSizeDialog.vue';
 import ColorPickerDialog from './ColorPickerDialog.vue';
+import ShortcutsDialog from './ShortcutsDialog.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import DuplicateToDialog from './DuplicateToDialog.vue';
 import ExportDialog from './ExportDialog.vue';
@@ -48,7 +49,7 @@ const ui = useUiStore();
       kind="hueSaturation"
       @close="ui.closeDialog()"
     />
-    <ConfirmDialog />
+    <ShortcutsDialog v-if="ui.dialog === 'shortcuts'" @close="ui.closeDialog()" /><ConfirmDialog />
   </div>
   <ImportPdfDialog />
 </template>

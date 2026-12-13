@@ -50,6 +50,19 @@ const keyDeps = {
 };
 const dispatchKeydown = createKeyDownHandler(keyDeps);
 function onKeydown(e: KeyboardEvent) {
+  if (
+    e.key === '?' &&
+    !e.isComposing &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey &&
+    !keyDeps.isBlocked() &&
+    !isEditableTarget(e.target)
+  ) {
+    e.preventDefault();
+    ui.openDialog('shortcuts');
+    return;
+  }
   if (e.code === 'Tab' && workspace.textEditor) return;
   if (e.code === 'Escape' && !e.isComposing && !keyDeps.isBlocked() && caf.job) {
     if (keyDeps.handleToolKey(e)) {
