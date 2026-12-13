@@ -1,3 +1,4 @@
+import { copyMerged } from '../clipboardActions';
 import { computed } from 'vue';
 import { isEffectivelyVisible } from '../../document/ops/layerGroups';
 import { canGroupCurrent, targetUngroupId } from '../groupActions';
@@ -51,6 +52,7 @@ export function useAppContext() {
       newLayer: () => workspace.createLayer(),
       duplicateLayer: () => workspace.duplicateActiveLayer(),
       copy: () => workspace.copy(),
+      copyMerged: () => void copyMerged(workspace),
       cut: () => workspace.cut(),
       paste: () => void workspace.paste(),
       newFromClipboard: () => void workspace.createDocumentFromClipboard(),

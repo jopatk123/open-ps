@@ -156,3 +156,20 @@ describe('工作区剪贴板', () => {
     expect(s.summaries).toHaveLength(0);
   });
 });
+it('复制合成结果包含下层并保留画布尺寸', async () => {
+  setActivePinia(createPinia());
+  const w = useWorkspaceStore();
+  w.createNewDocument({
+    name: '',
+    width: 4,
+    height: 3,
+    background: 'white',
+    foregroundHex: '#000000',
+  });
+  w.createLayer();
+  const { copyMerged } = await import('../../src/app/clipboardActions');
+  await copyMerged(w);
+  const snap = (await import('../../src/app/clipboard')).clipboardSnapshot();
+  expect(snap?.pixels.width).toBe(4);
+  expect(snap?.pixels.data[3]).toBe(255);
+});

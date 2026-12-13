@@ -4,7 +4,8 @@ import { Layer } from '../document/Layer';
 import { extractLayerSprite } from '../document/ops/floatPixels';
 import { insertLayerAboveCommand } from '../document/ops/insertLayer';
 import { canEditLayerPixels } from '../document/ops/layerLock';
-import { createSurface, writePixels, type PixelBlock } from '../document/surface';
+import { flattenDocument } from '../export/encode';
+import { readPixels, createSurface, writePixels, type PixelBlock } from '../document/surface';
 import { ImportImageError } from '../export/importImage';
 import type { Rect } from '../lib/geometry';
 import { validateDocumentSize } from '../lib/limits';
@@ -25,6 +26,20 @@ import { S } from './strings';
 import { useUiStore } from './stores/ui';
 import type { WorkspaceHost } from './workspaceHost';
 
+export async function copyMerged(store: WorkspaceHost) {
+  store.commitLayerOpacity();
+  const doc = store.activeDocument();
+  if (!doc) return;
+  const pixels = readPixels(flattenDocument(doc, 'png'), {
+    x: 0,
+    y: 0,
+    width: doc.width,
+    height: doc.height,
+  });
+  const snap = setClipboardSnapshot({ pixels, x: 0, y: 0, sourceDocumentId: doc.id });
+  const success = await writePngToSystemClipboard(snap);
+  useUiStore().showToast(success ? S.workbench.copied : S.workbench.internal);
+}
 export function copyActiveLayer(store: WorkspaceHost): void {
   store.commitTextStyleGesture();
   copyOrCut(store, false);

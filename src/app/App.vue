@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { placeImage } from './placeImage';
 import Welcome from '../ui/shell/Welcome.vue';
 import { ref, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useAppContext } from './commands/context';
@@ -87,6 +88,25 @@ const onDrop = (e: DragEvent) => {
   if (ui.isModalOpen) return;
   const files = [...(e.dataTransfer?.files ?? [])];
   if (files.length === 0) return;
+  const file = files[0];
+  const canvas = e.target instanceof Element ? e.target.closest('.canvas-host') : null;
+  const viewport = workspace.activeView()?.viewport;
+  if (
+    canvas &&
+    viewport &&
+    file?.type.startsWith('image/') &&
+    files.length === 1 &&
+    !e.shiftKey &&
+    !workspace.toolSession
+  ) {
+    const bounds = canvas.getBoundingClientRect();
+    const point = viewport.toDoc({ x: e.clientX - bounds.left, y: e.clientY - bounds.top });
+    const tab = workspace.activeSummary!;
+    if (point.x >= 0 && point.x < tab.width && point.y >= 0 && point.y < tab.height) {
+      void placeImage(workspace, file, point);
+      return;
+    }
+  }
   void workspace.openFiles(files);
 };
 

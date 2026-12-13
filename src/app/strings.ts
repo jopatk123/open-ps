@@ -5,6 +5,10 @@
 export const S = {
   appName: 'open-ps',
   workbench: {
+    place: '置入图片',
+    placeCanceled: '文档已变化，请重新拖入图片。',
+    copied: '合成图片已复制到系统剪贴板。',
+    internal: '系统剪贴板不可用，已复制到应用内。',
     drop: '拖入图片、PDF 或 .ops 工程',
     open: '打开文件',
     create: '新建画布',
@@ -95,6 +99,7 @@ export const S = {
     'edit.redo': '重做',
     'edit.contentAwareFill': '智能填充',
     'edit.copy': '拷贝',
+    'edit.copyMerged': '复制合成图片',
     'edit.cut': '剪切',
     'edit.paste': '粘贴',
     'edit.freeTransform': '自由变换',

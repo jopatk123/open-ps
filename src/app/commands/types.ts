@@ -58,6 +58,7 @@ export interface AppContext {
   newLayer(): void;
   duplicateLayer(): void;
   copy(): void;
+  copyMerged(): void;
   cut(): void;
   paste(): void;
   newFromClipboard(): void;

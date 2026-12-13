@@ -85,16 +85,18 @@ export function imageFileFromClipboard(data: DataTransfer | null): File | null {
   return null;
 }
 
-export async function writePngToSystemClipboard(source: ClipboardSnapshot): Promise<void> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.write) return;
-  if (typeof ClipboardItem === 'undefined') return;
+export async function writePngToSystemClipboard(source: ClipboardSnapshot): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.write) return false;
+  if (typeof ClipboardItem === 'undefined') return false;
   const png = pixelBlockToPngBlob(source.pixels);
   try {
     // 在当前用户手势中调用 write，编码完成后再提供 PNG。
     await Promise.all([navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), png]);
     systemSnapshot = source;
+    return true;
   } catch {
     void png.catch(() => {});
+    return false;
     // iframe / 权限策略下静默失败，内部剪贴板仍可用。
   }
 }

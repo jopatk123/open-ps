@@ -82,6 +82,7 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.copy(),
     (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.groupFocused,
   ),
+  cmd('edit.copyMerged', { menu: 'edit', order: 32.5 }, [], (ctx) => ctx.copyMerged(), hasDoc),
   cmd(
     'edit.cut',
     { menu: 'edit', order: 33 },
