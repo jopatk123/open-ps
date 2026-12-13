@@ -9,6 +9,8 @@ export function startBrushAdjustment(e: PointerEvent, refresh: () => void) {
   const cleanup = new AbortController();
   const options = { signal: cleanup.signal };
   target.setPointerCapture(e.pointerId);
+  shell.adjustingBrush = true;
+  refresh();
   target.addEventListener(
     'pointermove',
     (event) => {
@@ -21,7 +23,15 @@ export function startBrushAdjustment(e: PointerEvent, refresh: () => void) {
     },
     options,
   );
-  target.addEventListener('lostpointercapture', () => cleanup.abort(), options);
+  target.addEventListener(
+    'lostpointercapture',
+    () => {
+      cleanup.abort();
+      shell.adjustingBrush = false;
+      refresh();
+    },
+    options,
+  );
   e.preventDefault();
   return true;
 }

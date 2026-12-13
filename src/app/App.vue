@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePreferences } from './preferences';
 import { placeImage } from './placeImage';
 import Welcome from '../ui/shell/Welcome.vue';
 import { ref, onBeforeUnmount, onMounted, watch } from 'vue';
@@ -32,6 +33,7 @@ import CanvasMenu from '../ui/canvas/CanvasMenu.vue';
 const menu = ref<InstanceType<typeof CanvasMenu>>();
 const shell = useShellStore();
 const ui = useUiStore();
+usePreferences();
 const workspace = useWorkspaceStore();
 const caf = useContentAwareFillStore();
 const { ctx, runCommand } = useAppContext();
@@ -206,7 +208,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    :style="{ '--ps-dock-w': (ui.dockCollapsed ? 22 : ui.dockWidth) + 'px' }"
+    :style="{
+      '--ps-dock-w': ui.dockCollapsed
+        ? '22px'
+        : 'min(' + ui.dockWidth + 'px, max(246px, 100vw - 300px))',
+      '--ps-font-size': Math.round(ui.scale * 0.12) + 'px',
+    }"
     class="app-shell"
     :class="{ 'panels-hidden': ui.panelsHidden }"
   >
@@ -230,6 +237,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-shell {
+  font-size: var(--ps-font-size);
   display: grid;
   grid-template-areas:
     'menu menu menu'

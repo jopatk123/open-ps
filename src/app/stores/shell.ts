@@ -43,6 +43,7 @@ export const useShellStore = defineStore('shell', {
     foregroundColor: DEFAULT_FOREGROUND,
     spaceDown: false,
     altDown: false,
+    adjustingBrush: false,
   }),
 
   actions: {

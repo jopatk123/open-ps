@@ -466,3 +466,12 @@ it('双击重命名文档可撤销，从列表切换文档', async () => {
   await wrapper.get('.strip select').setValue(w.summaries[0]!.id);
   expect(w.activeSummary?.name).toBe('未命名-1');
 });
+it('本地只记住常用参数，切换界面字号不会改变文档缩放', async () => {
+  await createDocumentViaDialog();
+  const w = useWorkspaceStore();
+  const zoom = w.activeSummary?.zoom;
+  await wrapper.get('.menubar select').setValue('115');
+  expect(w.activeSummary?.zoom).toBe(zoom);
+  expect(JSON.parse(localStorage.getItem('open-ps.preferences.v1')!).scale).toBe(115);
+  localStorage.removeItem('open-ps.preferences.v1');
+});

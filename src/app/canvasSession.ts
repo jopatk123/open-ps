@@ -153,7 +153,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     },
     foreground: hexToRgba(shell.foregroundColor),
     spaceDown: shell.spaceDown,
-    altDown: shell.altDown,
+    altDown: shell.altDown && !shell.adjustingBrush,
     hover: store.hoverScreen ? view.viewport.toDoc(store.hoverScreen) : null,
     requestRender: () => store.bumpView(),
     requestOverlay: () => store.bumpOverlay(),

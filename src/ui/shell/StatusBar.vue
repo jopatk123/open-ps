@@ -9,6 +9,10 @@ const workspace = useWorkspaceStore();
 const tab = computed(() => workspace.activeSummary);
 
 const hint = computed(() => {
+  if (shell.adjustingBrush) {
+    const b = shell.activeToolId === 'clone' ? shell.toolOptions.clone : shell.toolOptions.brush;
+    return `${b.size} px · ${S.options.hardness} ${b.hardness}%`;
+  }
   if (workspace.transformSession) return S.hints.transform;
   const selection = tab.value?.hasSelection ? workspace.activeDocument()?.selection?.bounds : null;
   const prefix = selection ? S.hints.selection(selection.width, selection.height) + ' · ' : '';

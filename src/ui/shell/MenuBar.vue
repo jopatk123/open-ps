@@ -180,8 +180,17 @@ async function fullscreen() {
         </template>
       </ul>
     </div>
+    <select
+      v-model="ui.scale"
+      class="help"
+      :aria-label="S.workbench.scale"
+      :title="S.workbench.scale"
+      @change="($event.target as HTMLSelectElement).blur()"
+    >
+      <option v-for="n in [100, 115, 125]" :key="n" :value="n">{{ n }}%</option>
+    </select>
     <button
-      class="screen help"
+      class="screen"
       :title="S.workbench.help"
       :aria-label="S.workbench.help"
       @click="ui.openDialog('shortcuts')"
@@ -200,6 +209,9 @@ async function fullscreen() {
 
 <style scoped>
 .help {
+  background: none;
+  border: 0;
+  font-size: 12px;
   margin-left: auto;
 }
 .screen {

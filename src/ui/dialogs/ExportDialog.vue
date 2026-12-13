@@ -21,9 +21,9 @@ const workspace = useWorkspaceStore();
 const ui = useUiStore();
 const documentId = workspace.activeSummary?.id;
 const fileName = ref(workspace.activeSummary?.name ?? S.tabs.untitled(1));
-const format = ref<(typeof FORMATS)[number]['id']>(ui.preferredExportFormat ?? 'png');
+const format = ref<(typeof FORMATS)[number]['id']>(ui.preferredExportFormat ?? ui.exportFormat);
 ui.preferredExportFormat = null;
-const quality = ref(90);
+const quality = ref(ui.exportQuality);
 const current = computed(() => FORMATS.find((f) => f.id === format.value) ?? FORMATS[0]);
 const estimated = ref<string>(T.estimatedUnknown);
 const exporting = ref(false);
@@ -88,10 +88,17 @@ function scheduleEstimate() {
 
 watch([format, quality], scheduleEstimate, { immediate: true });
 
+function confirm(file: EncodedExport) {
+  if (file.format !== 'ops') {
+    ui.exportFormat = file.format;
+    if (current.value.lossy) ui.exportQuality = quality.value;
+  }
+  workspace.confirmExport(file);
+}
 async function submit() {
   if (exporting.value) return;
   if (pendingSave.value) {
-    workspace.confirmExport(pendingSave.value.file);
+    confirm(pendingSave.value.file);
     emit('close');
     return;
   }
@@ -103,7 +110,7 @@ async function submit() {
     if (disposed) return;
     const { filename, needsConfirmation } = workspace.downloadExport(file, name);
     if (!needsConfirmation) {
-      workspace.confirmExport(file);
+      confirm(file);
       emit('close');
     } else {
       pendingSave.value = { file, filename, url: URL.createObjectURL(file.blob) };

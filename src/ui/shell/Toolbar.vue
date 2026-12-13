@@ -25,7 +25,7 @@ const ui = useUiStore();
         :data-tool="t.id"
         @click="shell.setTool(t.id)"
       >
-        <Icon :name="t.id" />
+        <Icon :name="t.id" :size="Math.round(ui.scale * 0.2)" />
       </button>
     </div>
     <div class="color-sep" />
@@ -97,7 +97,9 @@ const ui = useUiStore();
 .tool.active {
   border-color: var(--ps-tool-active-border);
   background: var(--ps-tool-active-bg);
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 3px 0 var(--ps-highlight),
+    inset 1px 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 .tool:focus-visible {
