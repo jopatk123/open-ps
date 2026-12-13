@@ -1,3 +1,4 @@
+import { layersAt } from '../tools/move/hitTestLayer';
 import { parseZoomPercent } from '../canvas/Viewport';
 import { isGroupFocused } from '../document/groupSession';
 import type { Command } from '../document/history/Command';
@@ -118,6 +119,14 @@ export function paintActiveView(
     );
 }
 
+export function layersAtScreen(store: WorkspaceHost, screen: Point) {
+  const view = store.activeView();
+  if (!view) return [];
+  return Array.from(layersAt(view.doc, view.viewport.toDoc(screen)), (layer) => ({
+    id: layer.id,
+    name: layer.name,
+  }));
+}
 export function refreshCursor(store: WorkspaceHost): void {
   const ctx = store.makeToolContext();
   const cursor = ctx ? store.toolManager.cursor(ctx) : 'default';

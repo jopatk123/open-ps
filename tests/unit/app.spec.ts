@@ -475,3 +475,13 @@ it('本地只记住常用参数，切换界面字号不会改变文档缩放', a
   expect(JSON.parse(localStorage.getItem('open-ps.preferences.v1')!).scale).toBe(115);
   localStorage.removeItem('open-ps.preferences.v1');
 });
+it('右键笔刷面板可调大小，Esc 关闭', async () => {
+  await createDocumentViaDialog();
+  await key('KeyB');
+  await wrapper.get('.canvas-host').trigger('contextmenu');
+  await wrapper.get('.brush-popup input[type=range]').setValue(35);
+  expect(wrapper.get('.options-bar input').element).toHaveProperty('value', '35 px');
+  await namedKey('Escape');
+  expect(wrapper.find('.brush-popup').exists()).toBe(false);
+  localStorage.removeItem('open-ps.preferences.v1');
+});

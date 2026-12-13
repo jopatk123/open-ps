@@ -155,6 +155,9 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 200;
   min-width: 180px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
   margin: 0;
   padding: 2px;
   list-style: none;

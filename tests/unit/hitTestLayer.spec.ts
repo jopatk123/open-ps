@@ -5,7 +5,7 @@ import { Layer } from '../../src/document/Layer';
 import { writePixels } from '../../src/document/surface';
 import { RGBA_WHITE } from '../../src/lib/color';
 import { LayerGroup } from '../../src/document/LayerGroup';
-import { hitTestLayer } from '../../src/tools/move/hitTestLayer';
+import { hitTestLayer, layersAt } from '../../src/tools/move/hitTestLayer';
 
 function pixel(r: number, g: number, b: number, a: number) {
   return { data: new Uint8ClampedArray([r, g, b, a]), width: 1, height: 1 };
@@ -28,6 +28,7 @@ describe('移动工具命中测试', () => {
     writePixels(offset.surface, pixel(0, 255, 0, 255), 0, 0);
     d.insertLayer(offset, 2);
 
+    expect([...layersAt(d, { x: 1.2, y: 1.8 })].map((l) => l.name)).toEqual(['上', '背景']);
     expect(hitTestLayer(d, { x: 1.2, y: 1.8 })?.name).toBe('上');
     expect(hitTestLayer(d, { x: 2, y: 2 })?.name).toBe('背景');
     expect(hitTestLayer(d, { x: 4.4, y: 5.1 })?.name).toBe('偏');
