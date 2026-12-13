@@ -73,3 +73,12 @@ test('拖入单图置入为新层，取消变换后可撤销', async ({ page, re
   await page.locator('.history-list button').first().click();
   await expect(page.getByRole('tab')).toContainText('背景');
 });
+test('横向滚动工具栏不会裁掉画笔滑杆', async ({ page, releaseUrl }) => {
+  await page.setViewportSize({ width: 760, height: 550 });
+  await page.goto(releaseUrl.href);
+  await page.keyboard.press('b');
+  await page.locator('.options-bar .popup-btn').first().click();
+  const slider = page.locator('.options-bar input[type=range]');
+  await expect(slider).toBeInViewport({ ratio: 1 });
+  await slider.click();
+});

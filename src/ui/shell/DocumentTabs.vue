@@ -58,12 +58,8 @@ function activateTab(id: typeof workspace.activeDocumentId) {
       >
         <input
           v-if="editing === tab.id"
+          :ref="focusName"
           v-model="name"
-          :ref="
-            (el) => {
-              focusName(el);
-            }
-          "
           :aria-label="S.workbench.rename"
           @blur="finish"
           @keydown.enter="!$event.isComposing && finish()"

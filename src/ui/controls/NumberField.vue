@@ -94,6 +94,16 @@ function onScrubUp() {
 }
 
 const popupOpen = ref(false);
+const popupStyle = ref({});
+function placePopup() {
+  const rect = root.value?.getBoundingClientRect();
+  if (rect)
+    popupStyle.value = {
+      position: 'fixed',
+      top: rect.bottom + 2 + 'px',
+      right: Math.max(2, Math.min(innerWidth - 160, innerWidth - rect.right)) + 'px',
+    };
+}
 const root = ref<HTMLElement | null>(null);
 
 function onOutsidePointer(e: PointerEvent) {
@@ -103,12 +113,19 @@ function onOutsidePointer(e: PointerEvent) {
 function togglePopup() {
   if (popupOpen.value) closePopup();
   else {
+    if (root.value?.closest('.options-bar')) {
+      placePopup();
+      window.addEventListener('resize', placePopup);
+      document.addEventListener('scroll', placePopup, true);
+    }
     popupOpen.value = true;
     document.addEventListener('pointerdown', onOutsidePointer, true);
   }
 }
 
 function closePopup() {
+  window.removeEventListener('resize', placePopup);
+  document.removeEventListener('scroll', placePopup, true);
   popupOpen.value = false;
   document.removeEventListener('pointerdown', onOutsidePointer, true);
 }
@@ -153,7 +170,7 @@ onBeforeUnmount(closePopup);
     >
       <Icon name="chevronDown" :size="12" />
     </button>
-    <span v-if="popupOpen" class="popup">
+    <span v-if="popupOpen" :style="popupStyle" class="popup">
       <input
         type="range"
         :min="min"
