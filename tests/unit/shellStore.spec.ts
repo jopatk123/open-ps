@@ -20,6 +20,22 @@ describe('shell store（工具与拾色器）', () => {
     expect(s.foregroundColor).toBe('#ffffff');
   });
 
+  it('最近颜色去重置顶，收藏满时保留原有收藏', () => {
+    for (let i = 0; i < 16; i++) {
+      const hex = '#' + i.toString(16).repeat(6);
+      s.rememberColor(hex);
+      s.toggleFavorite(hex);
+    }
+    s.rememberColor('#333333');
+    expect(s.recentColors).toHaveLength(15);
+    expect(s.recentColors.slice(0, 2)).toEqual(['#333333', '#ffffff']);
+    expect(s.recentColors).not.toContain('#000000');
+    expect(s.favoriteColors).toHaveLength(15);
+    expect(s.favoriteColors).not.toContain('#ffffff');
+    s.toggleFavorite('#333333');
+    expect(s.favoriteColors).not.toContain('#333333');
+  });
+
   it('[ ] 在仿制工具下调仿制笔尖，不改画笔', () => {
     s.setTool('clone');
     s.adjustBrush(5, -10);

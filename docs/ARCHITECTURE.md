@@ -142,7 +142,7 @@ Workspace（app/stores/workspace，薄 store）
  ├─ documents / views / summaries  多标签；像素与视口不进 Pinia
  ├─ activeDocumentId
  ├─ 动作入口转发至 documentLifecycle / layerActions / canvasSession
- └─ 拾色器与当前工具在 shell store（全局共享）
+ └─ 拾色器与当前工具在 shell store（全局共享），最近颜色与收藏随 preferences 保存
 
 Document
  ├─ width, height                  画布尺寸（像素）
@@ -449,7 +449,7 @@ interface ToolContext {
 | 魔棒 W | 读当前图层像素 → 扫描线洪水填充（`连续`）或全图阈值（不连续）→ mask → `combine`。容差按 RGBA 各通道最大差判断。大图（> 400 万像素）放 Worker。 |
 | 裁剪 C | overlay 画框与压暗；`Enter` 生成 `CompositeCommand`：每层 `ReplaceSurfaceCommand`（裁到新范围）+ `ResizeCanvasCommand` + 清除选区。 |
 | 画笔 B | 沿合并后的指针采样点盖印，间距为笔尖直径的 25%，按选区裁剪并在缓冲区内记录各像素的最大覆盖度。预览和提交都先把笔触混入当前图层，再应用图层不透明度。松手执行一个 `PixelPatchCommand`。文字图层仅在首个盖印会改变像素时提示栅格化，确认后提交该盖印。蒙版编辑目标下改为混合灰度通道，松手执行 `MaskPatchCommand`，不栅格化文字。 |
-| 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 写入拾色器。不入历史。 |
+| 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 写入拾色器。不入历史。拾色弹窗的 PickerSampler 通过 Dialog 背景插槽接收指针，用视口换算坐标后复用 workspace.sampleColor，只更新弹窗草稿。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用拾色器颜色 + 不透明度画入 → `PixelPatchCommand`。 |

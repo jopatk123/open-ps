@@ -78,12 +78,12 @@ test('工具栏拾色与文字改色分别生效，文字改色可撤销', async
   await panel.getByRole('button', { name: '仿粗体' }).click();
 
   await textColor.click();
-  await expect(hex).toHaveValue('ffffff');
+  await expect(hex).toHaveValue('FFFFFF');
   await hex.fill('ff0000');
   await confirm.click();
   await expect(foreground).toHaveCSS('background-color', 'rgb(255, 0, 0)');
   await textColor.click();
-  await expect(hex).toHaveValue('ff0000');
+  await expect(hex).toHaveValue('FF0000');
   await picker.getByRole('button', { name: '取消' }).click();
 
   await page.keyboard.press('ControlOrMeta+z');

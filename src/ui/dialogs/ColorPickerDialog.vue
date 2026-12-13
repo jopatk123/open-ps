@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useShellStore } from '../../app/stores/shell';
+import { PALETTE_SIZE, useShellStore } from '../../app/stores/shell';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import {
   hexToRgb,
   hsbToRgb,
   hueToHex,
-  normalizeHex,
+  parsePickerColor,
   rgbToHex,
   rgbToHsb,
   type HSB,
   type RGB,
 } from '../../lib/color';
 import { clamp } from '../../lib/geometry';
+import PickerSampler from './PickerSampler.vue';
+import PickerPalette from './PickerPalette.vue';
+import NumberField from '../controls/NumberField.vue';
+import Icon from '../icons/Icon.vue';
 import Dialog from './Dialog.vue';
 
 const props = defineProps<{ forText?: boolean }>();
@@ -27,13 +31,32 @@ const text =
 const currentColor = text ? rgbToHex(text.color) : shell.foregroundColor;
 const rgb = ref<RGB>(hexToRgb(currentColor));
 const hsb = ref<HSB>(rgbToHsb(rgb.value));
-const hexText = ref(currentColor.slice(1));
-
+const hexText = ref(currentColor.slice(1).toUpperCase());
 const newColor = computed(() => rgbToHex(rgb.value));
+const parsed = computed(() => parsePickerColor(hexText.value));
+const copyStatus = ref('');
+const favorite = computed(() => shell.favoriteColors.includes(newColor.value));
+const full = computed(() => !favorite.value && shell.favoriteColors.length >= PALETTE_SIZE);
+const channels = [
+  { key: 'h', label: T.hue, max: 360, unit: '°', name: T.channels.h },
+  { key: 's', label: T.saturation, max: 100, unit: '%', name: T.channels.s },
+  { key: 'b', label: T.brightness, max: 100, unit: '%', name: T.channels.v },
+] as const;
+const rgbChannels = [
+  { key: 'r', label: T.red, name: T.channels.r },
+  { key: 'g', label: T.green, name: T.channels.g },
+  { key: 'b', label: T.blue, name: T.channels.b },
+] as const;
+
 const fieldBg = computed(
   () =>
     `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueToHex(hsb.value.h)}`,
 );
+
+function syncHex() {
+  hexText.value = newColor.value.slice(1).toUpperCase();
+  copyStatus.value = '';
+}
 
 function applyRgb(next: RGB, updateHex = true) {
   rgb.value = {
@@ -44,23 +67,45 @@ function applyRgb(next: RGB, updateHex = true) {
   const nextHsb = rgbToHsb(rgb.value);
   if (nextHsb.s === 0) nextHsb.h = hsb.value.h;
   hsb.value = nextHsb;
-  if (updateHex) hexText.value = rgbToHex(rgb.value).slice(1);
+  if (updateHex) syncHex();
 }
 
 function applyHsb(next: HSB) {
   hsb.value = {
-    h: clamp(next.h, 0, 360) % 360,
-    s: Math.round(clamp(next.s, 0, 100)),
-    b: Math.round(clamp(next.b, 0, 100)),
+    h: clamp(next.h, 0, 360),
+    s: clamp(next.s, 0, 100),
+    b: clamp(next.b, 0, 100),
   };
   rgb.value = hsbToRgb(hsb.value);
-  hexText.value = rgbToHex(rgb.value).slice(1);
+  syncHex();
+}
+
+function choose(hex: string) {
+  applyRgb(hexToRgb(hex));
 }
 
 function onHexInput(value: string) {
+  // 输入第 3 位时只预览，保留继续输入第 4–6 位的机会。
+  copyStatus.value = '';
   hexText.value = value;
-  const parsed = normalizeHex(value);
-  if (parsed) applyRgb(hexToRgb(parsed), false);
+  if (parsed.value) applyRgb(hexToRgb(parsed.value), false);
+}
+
+function pasteColor(event: ClipboardEvent) {
+  const hex = parsePickerColor(event.clipboardData?.getData('text/plain') ?? '');
+  if (!hex) return;
+  event.preventDefault();
+  choose(hex);
+}
+
+async function copyColor() {
+  const hex = newColor.value;
+  try {
+    await navigator.clipboard.writeText(hex.toUpperCase());
+    if (hex === newColor.value) copyStatus.value = T.copied;
+  } catch {
+    copyStatus.value = T.copyFailed;
+  }
 }
 
 function fieldPos(e: PointerEvent, el: HTMLElement): { s: number; b: number } {
@@ -73,7 +118,7 @@ function fieldPos(e: PointerEvent, el: HTMLElement): { s: number; b: number } {
 
 function hueFromBar(e: PointerEvent, el: HTMLElement): number {
   const rect = el.getBoundingClientRect();
-  return clamp((1 - (e.clientY - rect.top) / rect.height) * 360, 0, 359);
+  return clamp((1 - (e.clientY - rect.top) / rect.height) * 360, 0, 360);
 }
 
 function updateColorFromPointer(e: PointerEvent, area: 'hue' | 'field') {
@@ -98,29 +143,32 @@ function onColorPointerTrack(e: PointerEvent, area: 'hue' | 'field') {
   }
 }
 
-function onChannelChange(e: Event, ...[group, key]: ['hsb', keyof HSB] | ['rgb', keyof RGB]) {
-  const input = e.target as HTMLInputElement;
-  const n = input.value.trim() ? Number(input.value) : NaN;
-  if (group === 'hsb') {
-    if (Number.isFinite(n)) applyHsb({ ...hsb.value, [key]: n });
-    input.value = String(Math.round(hsb.value[key]));
-  } else {
-    if (Number.isFinite(n)) applyRgb({ ...rgb.value, [key]: n });
-    input.value = String(rgb.value[key]);
-  }
-}
-
 function onOk() {
-  const parsed = normalizeHex(hexText.value);
-  if (!parsed) return;
-  if (props.forText) workspace.applyTextColor(parsed);
-  else shell.setForeground(parsed);
+  const hex = parsed.value;
+  if (!hex) return;
+  if (props.forText) workspace.applyTextColor(hex);
+  else shell.setForeground(hex);
+  shell.rememberColor(hex);
   emit('close');
 }
 </script>
 
 <template>
-  <Dialog :title="T.title" :ok-disabled="!normalizeHex(hexText)" @ok="onOk" @cancel="emit('close')">
+  <Dialog :title="T.title" :ok-disabled="!parsed" @ok="onOk" @cancel="emit('close')">
+    <template #backdrop><PickerSampler @sample="applyRgb" /></template>
+    <template #aside>
+      <button
+        type="button"
+        class="ps-btn"
+        :disabled="!parsed || full"
+        @click="shell.toggleFavorite(newColor)"
+      >
+        {{ favorite ? T.removeFavorite : full ? T.full : T.addFavorite }}
+      </button>
+      <div v-if="workspace.activeDocumentId" class="hint">
+        <Icon name="eyedropper" :size="16" />{{ T.sample }}
+      </div>
+    </template>
     <div class="picker">
       <div
         class="field"
@@ -140,84 +188,93 @@ function onOk() {
         <span class="hue-marker" :style="{ bottom: `${(hsb.h / 360) * 100}%` }" />
       </div>
       <div class="side">
+        <div class="hex">
+          <label
+            ><span>{{ T.hex }}</span>
+            <input
+              class="ps-input"
+              type="text"
+              spellcheck="false"
+              :value="hexText"
+              :aria-invalid="!parsed"
+              @input="onHexInput(($event.target as HTMLInputElement).value)"
+              @paste="pasteColor"
+              @click="($event.target as HTMLInputElement).select()"
+              @focus="($event.target as HTMLInputElement).select()"
+              @blur="parsed && syncHex()"
+          /></label>
+          <button type="button" class="ps-btn" :disabled="!parsed" @click="copyColor">
+            {{ T.copy }}
+          </button>
+        </div>
+        <div
+          role="status"
+          class="status"
+          :class="{ error: !parsed || copyStatus === T.copyFailed }"
+        >
+          {{ parsed ? copyStatus : T.invalidHex }}
+        </div>
         <div class="swatches">
-          <span class="swatch-label">{{ T.newColor }}</span>
+          <span>{{ T.newColor }}</span>
           <span class="swatch" :style="{ backgroundColor: newColor }" />
-          <span class="swatch" :style="{ backgroundColor: currentColor }" />
-          <span class="swatch-label">{{ T.currentColor }}</span>
+          <button
+            type="button"
+            class="swatch"
+            :title="T.restore"
+            :aria-label="T.restore"
+            :style="{ backgroundColor: currentColor }"
+            @click="choose(currentColor)"
+          />
+          <span>{{ T.currentColor }}</span>
         </div>
         <div class="values">
-          <span>{{ T.hue }}</span>
-          <input
-            class="ps-input"
-            :value="Math.round(hsb.h)"
-            :aria-label="T.channels.h"
-            @change="onChannelChange($event, 'hsb', 'h')"
-          /><span>{{ T.degree }}</span>
-          <span>{{ T.saturation }}</span>
-          <input
-            class="ps-input"
-            :value="hsb.s"
-            :aria-label="T.channels.s"
-            @change="onChannelChange($event, 'hsb', 's')"
-          /><span>%</span>
-          <span>{{ T.brightness }}</span>
-          <input
-            class="ps-input"
-            :value="hsb.b"
-            :aria-label="T.channels.v"
-            @change="onChannelChange($event, 'hsb', 'b')"
-          /><span>%</span>
-          <span class="gap" />
-          <span>{{ T.red }}</span>
-          <input
-            class="ps-input"
-            :value="rgb.r"
-            :aria-label="T.channels.r"
-            @change="onChannelChange($event, 'rgb', 'r')"
-          /><span />
-          <span>{{ T.green }}</span>
-          <input
-            class="ps-input"
-            :value="rgb.g"
-            :aria-label="T.channels.g"
-            @change="onChannelChange($event, 'rgb', 'g')"
-          /><span />
-          <span>{{ T.blue }}</span>
-          <input
-            class="ps-input"
-            :value="rgb.b"
-            :aria-label="T.channels.b"
-            @change="onChannelChange($event, 'rgb', 'b')"
-          /><span />
+          <div class="column">
+            <div v-for="c in channels" :key="c.key">
+              <NumberField
+                live
+                :label="c.label"
+                :aria-label="c.name"
+                :model-value="Math.round(hsb[c.key])"
+                :min="0"
+                :max="c.max"
+                :width="42"
+                @update:model-value="applyHsb({ ...hsb, [c.key]: $event })"
+              />
+              {{ c.unit }}
+            </div>
+          </div>
+          <div class="column">
+            <NumberField
+              v-for="c in rgbChannels"
+              :key="c.key"
+              live
+              :label="c.label"
+              :aria-label="c.name"
+              :model-value="rgb[c.key]"
+              :min="0"
+              :max="255"
+              :width="42"
+              @update:model-value="applyRgb({ ...rgb, [c.key]: $event })"
+            />
+          </div>
         </div>
-        <label class="hex">
-          <span>{{ T.hex }}</span>
-          <input
-            class="ps-input"
-            type="text"
-            maxlength="7"
-            spellcheck="false"
-            :value="hexText"
-            @input="onHexInput(($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <p v-if="!normalizeHex(hexText)" class="error">{{ T.invalidHex }}</p>
       </div>
     </div>
+    <PickerPalette :color="newColor" @choose="choose" />
   </Dialog>
 </template>
 
 <style scoped>
 .picker {
+  --size: min(300px, calc(100vw - 350px), calc(100vh - 160px));
   display: flex;
   gap: 12px;
 }
 
 .field {
   position: relative;
-  width: 256px;
-  height: 256px;
+  width: var(--size);
+  height: var(--size);
   border: 1px solid var(--ps-border-strong);
   cursor: crosshair;
   touch-action: none;
@@ -237,7 +294,7 @@ function onOk() {
 .hue {
   position: relative;
   width: 20px;
-  height: 256px;
+  height: var(--size);
   border: 1px solid var(--ps-border-strong);
   background: linear-gradient(to top, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
   cursor: ns-resize;
@@ -246,65 +303,107 @@ function onOk() {
 
 .hue-marker {
   position: absolute;
-  right: -6px;
-  left: -6px;
-  height: 0;
-  border-top: 1px solid #000;
-  border-bottom: 1px solid #fff;
+  inset-inline: 0;
   pointer-events: none;
 }
-
+.hue-marker::before,
+.hue-marker::after {
+  position: absolute;
+  top: -5px;
+  content: '';
+  border: 5px solid transparent;
+}
+.hue-marker::before {
+  right: 100%;
+  border-left: 7px solid var(--ps-text);
+}
+.hue-marker::after {
+  left: 100%;
+  border-right: 7px solid var(--ps-text);
+}
 .side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 150px;
+  width: 158px;
 }
-
 .swatches {
+  order: -2;
+  flex: 1;
   display: grid;
-  grid-template-columns: 60px;
-  justify-items: center;
+  grid-template-columns: 80px auto;
+  grid-template-rows: 1fr 1fr;
+  column-gap: 10px;
+  align-items: center;
+  padding: 2px 0 14px;
 }
-
 .swatch {
-  width: 60px;
-  height: 30px;
+  grid-column: 1;
+  align-self: stretch;
   border: 1px solid var(--ps-border-strong);
 }
-
-.swatch + .swatch {
-  border-top: none;
+span.swatch {
+  grid-row: 1;
+  border-bottom: 0;
 }
-
+button.swatch {
+  grid-row: 2;
+  cursor: pointer;
+}
+button.swatch:hover {
+  outline: 1px solid var(--ps-focus-ring);
+}
 .values {
+  order: -1;
+  display: flex;
+  justify-content: space-between;
+  border-block: 1px solid var(--ps-bevel-dark);
+  padding-block: 12px;
+  margin-bottom: 12px;
+}
+.column {
   display: grid;
-  grid-template-columns: 18px 48px auto;
-  gap: 4px;
-  align-items: center;
+  gap: 6px;
 }
-
-.values .gap {
-  grid-column: 1 / -1;
-  height: 2px;
+.column :deep(.scrub-label) {
+  width: 17px;
 }
-
-.values .ps-input {
-  width: 48px;
-}
-
-.hex {
+.hex,
+.hex label {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
-
+.hex {
+  justify-content: space-between;
+}
 .hex .ps-input {
-  width: 72px;
+  width: 82px;
+  text-transform: uppercase;
 }
-
+.hex .ps-input[aria-invalid='true'] {
+  border-color: #b00;
+  outline-color: #b00;
+}
+.hex .ps-btn {
+  min-width: 52px;
+  padding: 0 6px;
+}
+.status {
+  height: 18px;
+  padding-top: 3px;
+  font-size: var(--ps-font-size-small);
+  white-space: nowrap;
+}
 .error {
-  margin: 0;
-  color: #b00;
+  color: #a00;
+}
+.hint {
+  margin-top: 12px;
+  line-height: 1.6;
+  color: var(--ps-text-muted);
+  text-align: center;
+}
+.hint svg {
+  margin: 0 auto 4px;
 }
 </style>

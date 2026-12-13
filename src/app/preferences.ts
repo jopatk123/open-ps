@@ -1,6 +1,18 @@
 import { watch } from 'vue';
-import { useShellStore } from './stores/shell';
+import { normalizeHex } from '../lib/color';
+import { PALETTE_SIZE, useShellStore } from './stores/shell';
 import { useUiStore } from './stores/ui';
+
+function restorePalette(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const colors = new Set<string>();
+  for (const item of value) {
+    const hex = typeof item === 'string' && normalizeHex(item);
+    if (hex) colors.add(hex);
+    if (colors.size === PALETTE_SIZE) break;
+  }
+  return [...colors];
+}
 
 const key = 'open-ps.preferences.v1';
 export function usePreferences() {
@@ -8,6 +20,8 @@ export function usePreferences() {
   const ui = useUiStore();
   const { brush, clone, magicWand, fill, marquee } = shell.toolOptions;
   const fields = () => ({
+    recentColors: shell.recentColors,
+    favoriteColors: shell.favoriteColors,
     brushSize: brush.size,
     brushHardness: brush.hardness,
     brushOpacity: brush.opacity,
@@ -33,6 +47,8 @@ export function usePreferences() {
         const n = saved[name];
         return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
       }
+      shell.recentColors = restorePalette(saved.recentColors);
+      shell.favoriteColors = restorePalette(saved.favoriteColors);
       brush.size = restore('brushSize', brush.size, 1, 1000);
       brush.hardness = restore('brushHardness', brush.hardness, 0, 100);
       brush.opacity = restore('brushOpacity', brush.opacity, 1, 100);

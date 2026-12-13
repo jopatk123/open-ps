@@ -9,6 +9,9 @@ const props = withDefaults(
     min: number;
     max: number;
     label?: string;
+    ariaLabel?: string;
+    /** 输入时预览，Enter 和 Escape 交给外层对话框。 */
+    live?: boolean;
     icon?: IconName;
     /** 显示在数字后的单位，如 `%`、` px` */
     suffix?: string;
@@ -17,7 +20,16 @@ const props = withDefaults(
     slider?: boolean;
     disabled?: boolean;
   }>(),
-  { label: '', icon: undefined, suffix: '', width: 48, slider: false, disabled: false },
+  {
+    label: '',
+    ariaLabel: '',
+    live: false,
+    icon: undefined,
+    suffix: '',
+    width: 48,
+    slider: false,
+    disabled: false,
+  },
 );
 
 const emit = defineEmits<{
@@ -40,6 +52,12 @@ function set(v: number) {
   text.value = format(next);
 }
 
+function preview(e: Event) {
+  if (!props.live) return;
+  const raw = (e.target as HTMLInputElement).value;
+  if (/^\d+$/.test(raw)) set(Number(raw));
+}
+
 function commit() {
   if (text.value === format(props.modelValue)) return;
   const n = parseFloat(text.value);
@@ -55,11 +73,11 @@ function onBlur() {
 function onKeydown(e: KeyboardEvent) {
   if (e.isComposing) return;
   const input = e.target as HTMLInputElement;
-  if (e.key === 'Enter') {
+  if (!props.live && e.key === 'Enter') {
     e.preventDefault();
     e.stopPropagation();
     input.blur();
-  } else if (e.key === 'Escape') {
+  } else if (!props.live && e.key === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
     text.value = format(props.modelValue);
@@ -153,9 +171,12 @@ onBeforeUnmount(closePopup);
       class="ps-input"
       type="text"
       inputmode="numeric"
-      :aria-label="label || undefined"
+      :aria-label="ariaLabel || label || undefined"
       :disabled="disabled"
       :style="{ width: `${width}px` }"
+      @input="preview"
+      @click="live && ($event.target as HTMLInputElement).select()"
+      @focus="live && ($event.target as HTMLInputElement).select()"
       @keydown="onKeydown"
       @blur="onBlur"
     />
@@ -176,7 +197,7 @@ onBeforeUnmount(closePopup);
         :min="min"
         :max="max"
         :value="modelValue"
-        :aria-label="label || undefined"
+        :aria-label="ariaLabel || label || undefined"
         :disabled="disabled"
         @change="emit('change-end')"
         @pointercancel="emit('change-end')"
@@ -195,6 +216,7 @@ onBeforeUnmount(closePopup);
 }
 
 .scrub-label {
+  touch-action: none;
   cursor: ew-resize;
   white-space: nowrap;
 }

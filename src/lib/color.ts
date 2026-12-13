@@ -44,6 +44,16 @@ export function normalizeHex(input: string): string | null {
   return null;
 }
 
+/** 拾色器还接受从 CSS 复制的整数 RGB。 */
+export function parsePickerColor(input: string): string | null {
+  const match = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(input.trim());
+  if (!match) return normalizeHex(input);
+  const r = Number(match[1]),
+    g = Number(match[2]),
+    b = Number(match[3]);
+  return Math.max(r, g, b) <= 255 ? rgbToHex({ r, g, b }) : null;
+}
+
 export function hexToRgb(hex: string): RGB {
   const n = normalizeHex(hex);
   if (n === null) throw new Error(`Invalid hex color: ${hex}`);
@@ -104,7 +114,7 @@ export function rgbToHsb({ r, g, b }: RGB): HSB {
     if (h < 0) h += 360;
   }
   const s = max === 0 ? 0 : d / max;
-  return { h: Math.round(h), s: Math.round(s * 100), b: Math.round(max * 100) };
+  return { h, s: s * 100, b: max * 100 };
 }
 
 /** 色相为 h、饱和度与明度均为 100% 的纯色，用于拾色器方块底色。 */

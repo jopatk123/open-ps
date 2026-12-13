@@ -20,6 +20,7 @@ export interface ToolOptions {
   text: TextToolOptions;
 }
 
+export const PALETTE_SIZE = 15;
 export const DEFAULT_FOREGROUND = '#ffffff';
 
 function defaultToolOptions(): ToolOptions {
@@ -41,6 +42,8 @@ export const useShellStore = defineStore('shell', {
     activeToolId: 'move' as ToolId,
     toolOptions: defaultToolOptions(),
     foregroundColor: DEFAULT_FOREGROUND,
+    recentColors: [] as string[],
+    favoriteColors: [] as string[],
     spaceDown: false,
     altDown: false,
     adjustingBrush: false,
@@ -52,6 +55,18 @@ export const useShellStore = defineStore('shell', {
     },
     setForeground(hex: string) {
       this.foregroundColor = hex;
+    },
+    rememberColor(hex: string) {
+      this.recentColors = [hex, ...this.recentColors.filter((c) => c !== hex)].slice(
+        0,
+        PALETTE_SIZE,
+      );
+    },
+    toggleFavorite(hex: string) {
+      if (this.favoriteColors.includes(hex))
+        this.favoriteColors = this.favoriteColors.filter((c) => c !== hex);
+      else if (this.favoriteColors.length < PALETTE_SIZE)
+        this.favoriteColors = [...this.favoriteColors, hex];
     },
     resetForeground() {
       this.foregroundColor = DEFAULT_FOREGROUND;

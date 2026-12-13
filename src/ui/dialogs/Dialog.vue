@@ -139,10 +139,11 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="overlay"
-    :class="{ stacked: props.stacked }"
+    :class="{ stacked: props.stacked, transparent: !!$slots.backdrop }"
     @pointerdown.self.prevent
     @contextmenu.prevent
   >
+    <slot name="backdrop" />
     <div
       ref="box"
       class="dialog"
@@ -204,6 +205,11 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding-bottom: 8vh;
   background: rgba(0, 0, 0, 0.04);
+}
+
+.overlay.transparent {
+  background: transparent;
+  padding-bottom: 0;
 }
 
 .overlay.stacked {
