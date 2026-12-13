@@ -1,6 +1,6 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 实现基线为 Wave 1–4（Step 1–33），图层组与图层蒙版见 §16–§17。
+> 实现基线为 Wave 1–5（Step 1–44），图层组与图层蒙版见 §16–§17。
 > 产品范围见 [PRODUCT.md](./PRODUCT.md)，后续候选见 [ROADMAP.md](./ROADMAP.md)。
 > 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
 
@@ -68,7 +68,7 @@ open-ps/
 │  │  ├─ Compositor.ts        # 图层合成 + 合成缓存 + 脏矩形
 │  │  ├─ ViewRenderer.ts      # 把合成结果画到屏幕 canvas
 │  │  └─ overlays/            # 蚂蚁线、变换框、裁剪框、钢笔路径、笔刷光标
-│  ├─ tools/                  # 10 个工具 + 自由变换模式
+│  ├─ tools/                  # 11 个工具 + 自由变换模式
 │  │  ├─ Tool.ts              # 工具接口
 │  │  ├─ ToolManager.ts       # 当前工具、临时工具（空格/Alt）
 │  │  ├─ move/                # 移动、画布点选命中、内容边界吸附与参考线
@@ -258,7 +258,7 @@ export class Document {
   activeLayerId: LayerId;
   selection: Selection | null;
   readonly history: History;
-  dirty: boolean;             // 自上次导出后是否有修改
+  dirty: boolean;             // 当前内容修订与已保存修订是否不同
 
   execute(cmd: Command): void;          // 执行并入栈
   commit(cmd: Command): void;           // 已在外部实时应用（如画笔），只入栈
@@ -609,3 +609,11 @@ type FilterResponse =
 - schema 1 作为旧格式读取，缺省为无组、无蒙版，并保留锁定缺省规则。含组或蒙版的工程写 schema 2，manifest 用 `requiredFeatures` 声明 `groups` / `masks`；未使用新增能力时仍写 schema 1。读取器遇到未实现的必需特性拒绝打开，避免旧版本重新保存时静默丢弃数据。
 - 组记录存于 manifest；蒙版在对应图层条目记录文件引用，灰度字节存为独立 ZIP 条目。导入校验组归属、顺序、引用、画布与图层尺寸、蒙版长度和必需特性，失败时不打开半成品文档。保存采用现有工程快照时序，异步编码前同步捕获同一修订的层、组和蒙版。IndexedDB 草稿复用同一工程读写与校验。折叠、组行焦点及蒙版编辑目标不写入工程。
 - 回归覆盖旧工程打开、工程往返、草稿恢复、取消预览、撤销重做，以及组与蒙版共同参与混合、导出、自动选择和持久化。
+
+## Wave 5 工作区与编辑状态
+
+- 历史面板通过 `History.timeline` 获取可撤销与可重做的步骤名称，跳转复用文档撤销与重做，不额外复制图层。历史预算淘汰后最早一步代表仍可恢复的状态。
+- `documentLifecycle.encodeForExport` 在异步编码前记录修订与是否应保留工程。扁平导出多层、组、文字、蒙版和特殊图层属性时不移动保存点，原有草稿继续有效。关闭时保存工程只在相同修订确认后关闭标签。
+- `placeImage` 在解码前记录目标文档与修订，插入素材和清空旧选区合为一次命令。合成复制复用 PNG 导出合成逻辑与应用内剪贴板。
+- 橡皮擦和画笔共享覆盖度、选区与笔触历史。新图层填充使用目标蒙版与选区控制透明度，重试以源图层为输入，把新的随机种子传入 Worker，仅更新修补图层。对比使用临时隐藏预览。
+- `preferences.ts` 只保存常用参数、字号与导出偏好。浏览器限制本地存储时沿用内存状态。
