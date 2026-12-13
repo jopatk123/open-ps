@@ -142,7 +142,7 @@ async function rasterizePage(
       canvasContext: ctx,
       viewport,
       transform: sx === 1 && sy === 1 ? undefined : [sx, 0, 0, sy, 0, 0],
-      annotationMode: AnnotationMode.DISABLE,
+      annotationMode: AnnotationMode.ENABLE,
       intent: 'display',
     }).promise;
     throwIfAborted(signal);

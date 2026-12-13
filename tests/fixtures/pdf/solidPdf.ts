@@ -1,7 +1,7 @@
 /** 生成实色矩形页的最小 PDF 1.4，供单元与端到端测试使用。 */
 
 export function buildSolidPdf(
-  pages: { widthPt: number; heightPt: number; rgb: [number, number, number] }[],
+  pages: { widthPt: number; heightPt: number; rgb: [number, number, number]; redStamp?: boolean }[],
 ): Uint8Array {
   if (pages.length === 0) throw new Error('need pages');
   const encoder = new TextEncoder();
@@ -20,11 +20,29 @@ export function buildSolidPdf(
       id: contentId,
       body: `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
     });
+    let annotations = '';
+    if (page.redStamp) {
+      const stampId = nextId++;
+      const appearanceId = nextId++;
+      const appearance = '1 0 0 rg 0 0 36 36 re f\n';
+      annotations = `/Annots [${stampId} 0 R] `;
+      chunks.push(
+        {
+          id: stampId,
+          body: `<< /Type /Annot /Subtype /Stamp /Rect [18 18 54 54] /F 4 /AP << /N ${appearanceId} 0 R >> >>`,
+        },
+        {
+          id: appearanceId,
+          body: `<< /Type /XObject /Subtype /Form /BBox [0 0 36 36] /Resources << >> /Length ${appearance.length} >>\nstream\n${appearance}endstream`,
+        },
+      );
+    }
     chunks.push({
       id: pageId,
       body:
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.widthPt} ${page.heightPt}] ` +
         `/CropBox [0 0 ${page.widthPt} ${page.heightPt}] /Contents ${contentId} 0 R ` +
+        annotations +
         `/Resources << /ProcSet [/PDF] >> >>`,
     });
   }

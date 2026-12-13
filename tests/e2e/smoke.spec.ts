@@ -145,37 +145,44 @@ test('发布包从子路径启动，首屏资源、新建文档和工具快捷�
   expect(startupErrors).toEqual([]);
 });
 
-test('打开 PDF 并按默认 150 PPI 栅格化', async ({ page, releaseUrl }) => {
-  const pdf = Buffer.from(buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40] }]));
-  await page.goto(releaseUrl.href);
-  await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
-  await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
-  const open = page.getByRole('dialog', { name: '打开' });
-  const chooserPromise = page.waitForEvent('filechooser');
-  await open.getByRole('button', { name: '选择文件…', exact: true }).click();
-  await (
-    await chooserPromise
-  ).setFiles({
-    name: '色块.pdf',
-    mimeType: 'application/pdf',
-    buffer: pdf,
-  });
-  const importPdf = page.getByRole('dialog', { name: '导入 PDF' });
-  await expect(importPdf).toBeVisible();
-  await expect(importPdf.getByText(/150 × 150 像素/)).toBeVisible();
-  await importPdf.getByRole('button', { name: '确定' }).click();
-  await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
-  await expect(page.getByText('150 × 150 像素')).toBeVisible();
-  const canvas = page.getByRole('region', { name: '画布' }).locator('canvas.screen');
-  await expect
-    .poll(() =>
-      canvas.evaluate((el: HTMLCanvasElement) =>
-        Array.from(
-          el
-            .getContext('2d')!
-            .getImageData(Math.floor(el.width / 2), Math.floor(el.height / 2), 1, 1).data,
+for (const redStamp of [false, true]) {
+  test(`打开 PDF 并按默认 150 PPI 栅格化${redStamp ? '印章批注' : '正文'}`, async ({
+    page,
+    releaseUrl,
+  }) => {
+    const pdf = Buffer.from(
+      buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40], redStamp }]),
+    );
+    await page.goto(releaseUrl.href);
+    await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+    await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: /打开/ }).click();
+    const open = page.getByRole('dialog', { name: '打开' });
+    const chooserPromise = page.waitForEvent('filechooser');
+    await open.getByRole('button', { name: '选择文件…', exact: true }).click();
+    await (
+      await chooserPromise
+    ).setFiles({
+      name: '色块.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdf,
+    });
+    const importPdf = page.getByRole('dialog', { name: '导入 PDF' });
+    await expect(importPdf).toBeVisible();
+    await expect(importPdf.getByText(/150 × 150 像素/)).toBeVisible();
+    await importPdf.getByRole('button', { name: '确定' }).click();
+    await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
+    await expect(page.getByText('150 × 150 像素')).toBeVisible();
+    const canvas = page.getByRole('region', { name: '画布' }).locator('canvas.screen');
+    await expect
+      .poll(() =>
+        canvas.evaluate((el: HTMLCanvasElement) =>
+          Array.from(
+            el
+              .getContext('2d')!
+              .getImageData(Math.floor(el.width / 2), Math.floor(el.height / 2), 1, 1).data,
+          ),
         ),
-      ),
-    )
-    .toEqual([220, 40, 40, 255]);
-});
+      )
+      .toEqual(redStamp ? [255, 0, 0, 255] : [220, 40, 40, 255]);
+  });
+}
