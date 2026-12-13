@@ -25,6 +25,7 @@ export const TOOLS: readonly ToolDef[] = [
   def('magicWand', 'W'),
   def('crop', 'C'),
   def('brush', 'B'),
+  def('eraser', 'E'),
   def('eyedropper', 'I'),
   def('pen', 'P'),
   def('clone', 'S'),

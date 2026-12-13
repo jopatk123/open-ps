@@ -15,6 +15,7 @@ import { brushRadius } from './dab';
 import { walkStroke } from './walkStroke';
 
 interface Stroke {
+  erase: boolean;
   layer: Layer;
   revision: number;
   selection: Selection | null;
@@ -29,7 +30,10 @@ interface Stroke {
 }
 
 export class BrushTool implements Tool {
-  readonly id = 'brush' as const;
+  readonly id: 'brush' | 'eraser';
+  constructor(id: 'brush' | 'eraser' = 'brush') {
+    this.id = id;
+  }
   #stroke: Stroke | null = null;
 
   cursor(): string {
@@ -54,11 +58,15 @@ export class BrushTool implements Tool {
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
     const stroke: Stroke = {
+      erase: this.id === 'eraser',
       layer,
       revision: history.revision,
       selection,
       bounds,
-      options: { ...ctx.options.brush },
+      options: {
+        ...ctx.options.brush,
+        maskMode: this.id === 'eraser' ? 'hide' : ctx.options.brush.maskMode,
+      },
       color: { ...ctx.foreground },
       coverage: new CoverageMap(),
       last: e.doc,
@@ -167,6 +175,7 @@ function publish(stroke: Stroke, ctx: ToolContext): void {
   } else {
     ctx.setLivePaint({
       type: 'brush',
+      erase: stroke.erase,
       layerId: layer.id,
       rect: coverage.painted,
       coverageRect: coverage.rect,
@@ -188,14 +197,22 @@ function strokePatch(
   if (editingMask) return maskStrokePatch(layer, coverage, rect, options, ctx);
   const before = readPixels(layer.surface, { ...rect, x: rect.x - layer.x, y: rect.y - layer.y });
   const after = cloneBlock(before);
-  blendCoverage(after, rect, coverage.data, coverage.rect, color, options.opacity / 100);
+  blendCoverage(
+    after,
+    rect,
+    coverage.data,
+    coverage.rect,
+    color,
+    options.opacity / 100,
+    stroke.erase,
+  );
   if (after.data.every((channel, i) => channel === before.data[i])) return null;
   return new PixelPatchCommand({
     layerId: layer.id,
     rect,
     before,
     after,
-    label: ctx.historyLabel('brush'),
+    label: ctx.historyLabel(stroke.erase ? 'eraser' : 'brush'),
   });
 }
 

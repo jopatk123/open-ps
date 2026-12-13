@@ -95,3 +95,25 @@ describe('画笔盖印', () => {
     expect(doc.history.undoCount).toBe(1);
   });
 });
+it('橡皮擦按不透明度擦除并支持一步撤销', () => {
+  const doc = createDocument({
+    name: 'test',
+    width: 5,
+    height: 5,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const ctx = toolContext(doc);
+  const stroke = (tool: BrushTool) => {
+    tool.pointerDown(pointer(1, 1), ctx);
+    tool.pointerUp(pointer(1, 1), ctx);
+  };
+  const alpha = () =>
+    readPixels(doc.activeLayer!.surface, { x: 1, y: 1, width: 1, height: 1 }).data[3];
+  stroke(new BrushTool());
+  ctx.options.brush.opacity = 50;
+  stroke(new BrushTool('eraser'));
+  expect(alpha()).toBe(128);
+  doc.undo();
+  expect(alpha()).toBe(255);
+});

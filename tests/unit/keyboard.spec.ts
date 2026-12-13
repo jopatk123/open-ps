@@ -106,13 +106,13 @@ describe('全局键盘分发', () => {
     document.body.innerHTML = '';
   });
 
-  it('10 个字母键切换到对应工具', () => {
+  it('11 个字母键切换到对应工具', () => {
     for (const t of TOOLS) {
       const e = press(t.code);
       expect(setTool).toHaveBeenLastCalledWith(t.id);
       expect(e.defaultPrevented).toBe(true);
     }
-    expect(setTool).toHaveBeenCalledTimes(10);
+    expect(setTool).toHaveBeenCalledTimes(11);
   });
 
   it('按物理键位识别，不受大小写/布局影响', () => {

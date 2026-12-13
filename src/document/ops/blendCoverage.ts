@@ -10,6 +10,7 @@ export function blendCoverage(
   coverageRect: Rect,
   color: RGBA,
   opacity: number,
+  erase = false,
 ): void {
   const x0 = Math.max(destRect.x, coverageRect.x);
   const y0 = Math.max(destRect.y, coverageRect.y);
@@ -20,10 +21,16 @@ export function blendCoverage(
     for (let x = x0; x < x1; x++) {
       const ci = (y - coverageRect.y) * coverageRect.width + (x - coverageRect.x);
       const cov = (coverage[ci] ?? 0) / 255;
-      const sa = cov * op * (color.a / 255);
+      const sa = cov * op * (erase ? 1 : color.a / 255);
       if (sa <= 0) continue;
       const di = ((y - destRect.y) * dest.width + (x - destRect.x)) * 4;
       const da = (dest.data[di + 3] ?? 0) / 255;
+      if (erase) {
+        const alpha = Math.round(255 * da * (1 - sa));
+        if (!alpha) dest.data.fill(0, di, di + 4);
+        else dest.data[di + 3] = alpha;
+        continue;
+      }
       const outA = sa + da * (1 - sa);
       dest.data[di] = Math.round((color.r * sa + (dest.data[di] ?? 0) * da * (1 - sa)) / outA);
       dest.data[di + 1] = Math.round(

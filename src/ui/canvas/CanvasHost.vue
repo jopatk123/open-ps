@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { startBrushAdjustment } from './brushAdjustment';
 import { isEditableTarget } from '../../app/keyboard';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
@@ -119,6 +120,12 @@ function focusTextEditor() {
 
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
+  if (
+    captured === null &&
+    !workspace.toolSession &&
+    startBrushAdjustment(e, () => workspace.bumpOverlay())
+  )
+    return;
   if (e.button !== PRIMARY_POINTER_BUTTON || captured !== null || !el) return;
   if (
     workspace.activeDocumentId &&

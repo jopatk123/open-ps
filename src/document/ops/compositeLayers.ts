@@ -33,6 +33,7 @@ const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 export type LivePaint =
   | {
       type: 'brush';
+      erase?: boolean;
       layerId: LayerId;
       rect: Rect;
       coverageRect: Rect;
@@ -177,7 +178,15 @@ function drawLayerBlock(
     height: hit.height,
   });
   if (live?.type === 'brush') {
-    blendCoverage(block, hit, live.coverage, live.coverageRect, live.color, live.opacity);
+    blendCoverage(
+      block,
+      hit,
+      live.coverage,
+      live.coverageRect,
+      live.color,
+      live.opacity,
+      live.erase,
+    );
   } else if (live?.type === 'clone') {
     blendCloneCoverage(
       block,

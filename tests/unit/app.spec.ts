@@ -277,7 +277,7 @@ describe('工具栏与选项栏', () => {
 
   it('悬停提示为「移动工具 (V)」格式，点击切换', async () => {
     const tools = wrapper.findAll('.tool');
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(11);
     expect(tools[0]!.attributes('title')).toBe('移动工具 (V)');
     await tools[3]!.trigger('click');
     expect(activeTool()).toBe('crop');

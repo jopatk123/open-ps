@@ -49,6 +49,11 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
         stroke-linejoin="miter"
       />
     </template>
+    <g v-else-if="name === 'eraser'">
+      <path d="M2 12 L12 2 L18 8 L9 17 H7 Z" fill="#eee" />
+      <path d="M7 7 L13 13 L18 8 L12 2 Z" fill="currentColor" />
+      <path d="M9 17 H18" />
+    </g>
     <template v-else-if="name === 'brush'">
       <path d="M17.5 2.5l-7 7" stroke-width="2" />
       <path d="M10.2 9.8l-1-1" stroke-width="2.6" stroke-linecap="butt" />

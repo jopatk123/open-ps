@@ -231,8 +231,12 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
     </template>
 
     <!-- 画笔工具 B -->
-    <template v-else-if="tool.id === 'brush'">
-      <span v-if="workspace.activeSummary?.editingMaskLayerId" class="group" role="group">
+    <template v-else-if="tool.id === 'brush' || tool.id === 'eraser'">
+      <span
+        v-if="tool.id === 'brush' && workspace.activeSummary?.editingMaskLayerId"
+        class="group"
+        role="group"
+      >
         <button
           type="button"
           class="ps-icon-btn"

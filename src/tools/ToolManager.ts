@@ -18,6 +18,7 @@ const TOOL_IDS: readonly ToolId[] = [
   'magicWand',
   'crop',
   'brush',
+  'eraser',
   'eyedropper',
   'pen',
   'clone',
@@ -40,7 +41,7 @@ export class ToolManager {
       TOOL_IDS.map((id) => {
         if (id === 'marquee') return [id, new MarqueeTool()];
         if (id === 'move') return [id, new MoveTool()];
-        if (id === 'brush') return [id, new BrushTool()];
+        if (id === 'brush' || id === 'eraser') return [id, new BrushTool(id)];
         if (id === 'eyedropper') return [id, this.#eyedropper];
         if (id === 'magicWand') return [id, new MagicWandTool()];
         if (id === 'fill') return [id, new FillTool()];

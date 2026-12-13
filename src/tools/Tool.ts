@@ -14,6 +14,7 @@ export type ToolId =
   | 'magicWand'
   | 'crop'
   | 'brush'
+  | 'eraser'
   | 'eyedropper'
   | 'pen'
   | 'clone'
@@ -108,6 +109,7 @@ export interface ToolContext {
   historyLabel(
     kind:
       | 'brush'
+      | 'eraser'
       | 'clone'
       | 'moveLayer'
       | 'movePixels'
