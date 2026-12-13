@@ -1,5 +1,6 @@
 import { runContentAwareFill } from '../caf/client';
 import { layerRect } from '../document/ops/floatPixels';
+import { layerMaskAt } from '../document/ops/layerMask';
 import { mixPremul } from '../document/ops/pixelMix';
 import type { Layer } from '../document/Layer';
 import type { Selection } from '../document/Selection';
@@ -13,6 +14,7 @@ export async function prepareContentAwareFill(
   selection: Selection,
   signal: AbortSignal,
   onProgress: (value: number) => void,
+  options: { newLayer?: boolean; seed?: number } = {},
 ): Promise<FillPatch | 'no-source' | null> {
   const bounds = layerRect(layer);
   const target = intersectRect(selection.bounds, bounds);
@@ -52,6 +54,7 @@ export async function prepareContentAwareFill(
     { width: readRect.width, height: readRect.height, mask, pixels: source.data },
     signal,
     onProgress,
+    options.seed,
   );
   signal.throwIfAborted();
   if (!result) return 'no-source';
@@ -69,6 +72,21 @@ export async function prepareContentAwareFill(
       const di = offset + x * 4;
       const si = start + x * 4;
       const t = selection.valueAt(rect.x + x, rect.y + y) / 255;
+      if (options.newLayer) {
+        if (!t) continue;
+        const alpha =
+          (result[si + 3]! *
+            t *
+            layer.opacity *
+            layerMaskAt(layer, rect.x + x - layer.x, rect.y + y - layer.y)) /
+          255;
+        data[di] = result[si]!;
+        data[di + 1] = result[si + 1]!;
+        data[di + 2] = result[si + 2]!;
+        data[di + 3] = Math.round(alpha);
+        changed ||= data[di + 3] !== 0;
+        continue;
+      }
       mixPremul(data, di, before.data, di, result, si, t);
       if (
         !changed &&

@@ -20,6 +20,10 @@ export const S = {
     selection: (w: number, h: number) => `选区 ${w} × ${h} px`,
   },
   workbench: {
+    fillLayer: '填充到新图层',
+    again: '重新生成',
+    compare: '按住看原图',
+    expand: '扩展 2 px',
     help: '快捷键帮助',
     needDoc: '请先打开或新建文档',
     needSelection: '请先建立选区',

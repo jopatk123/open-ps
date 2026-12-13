@@ -49,8 +49,8 @@ function sourceCenters(level: Level) {
   return { valid, centers, radius: 0 };
 }
 
-function freshRandom(): () => number {
-  let state = 0x3c6ef372;
+function freshRandom(seed?: number): () => number {
+  let state = seed || 0x3c6ef372;
   return () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -105,6 +105,7 @@ export function synthesize(
   level: Level,
   coarse: Synthesis | undefined,
   onProgress: (value: number) => void,
+  seed?: number,
 ): Synthesis {
   const { width, height, mask, holes, pixels } = level;
   const { valid, centers, radius } = sourceCenters(level);
@@ -112,7 +113,7 @@ export function synthesize(
   const guide = source.slice();
   const matches = new Int32Array(mask.length);
   const scores = new Float32Array(mask.length);
-  const random = freshRandom();
+  const random = freshRandom(seed);
   const sampleCount = radius === 2 ? 9 : radius === 1 ? 5 : 1;
   let unknownWeight = 0;
   let x = 0;

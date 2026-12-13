@@ -84,6 +84,7 @@ export function contentAwareFill(
   image: FillImage,
   onProgress: (value: number) => void = () => {},
   maxWorkPixels = MAX_WORK_PIXELS,
+  seed?: number,
 ): Uint8ClampedArray<ArrayBuffer> | null {
   const area = image.width * image.height;
   if (
@@ -99,7 +100,8 @@ export function contentAwareFill(
   const { scale, finest } = working;
   if (!finest.holes.length) return image.pixels;
   onProgress(0.04);
-  const synthesis = findCoherentPatch(finest) ?? synthesizePyramid(finest, onProgress);
+  const synthesis =
+    (seed ? null : findCoherentPatch(finest)) ?? synthesizePyramid(finest, onProgress, seed);
   unpremultiply(synthesis.guide, finest.holes);
   const endOfBlend = scale === 1 ? 1 : 0.92;
   const blended = blendEdges(synthesis, (value) => onProgress(0.75 + (endOfBlend - 0.75) * value));
@@ -108,7 +110,11 @@ export function contentAwareFill(
   return image.pixels;
 }
 
-function synthesizePyramid(finest: Level, onProgress: (value: number) => void): Synthesis {
+function synthesizePyramid(
+  finest: Level,
+  onProgress: (value: number) => void,
+  seed?: number,
+): Synthesis {
   const levels: Level[] = [finest];
   let level = finest;
   while (Math.max(level.width, level.height) > COARSE_SIDE) {
@@ -120,8 +126,11 @@ function synthesizePyramid(finest: Level, onProgress: (value: number) => void): 
   const total = levels.reduce((sum, current) => sum + current.holes.length, 0);
   let complete = 0;
   for (const current of levels.reverse()) {
-    synthesis = synthesize(current, synthesis, (value) =>
-      onProgress(0.04 + 0.71 * ((complete + current.holes.length * value) / total)),
+    synthesis = synthesize(
+      current,
+      synthesis,
+      (value) => onProgress(0.04 + 0.71 * ((complete + current.holes.length * value) / total)),
+      seed,
     );
     complete += current.holes.length;
   }

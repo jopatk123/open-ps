@@ -9,10 +9,17 @@ export async function runContentAwareFill(
   { width, height, pixels, mask }: FillImage,
   signal: AbortSignal,
   onProgress: (value: number) => void,
+  seed?: number,
 ): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./caf.worker.ts', import.meta.url), { type: 'module' });
-  const request: CafRequest = { width, height, pixels: copyBuffer(pixels), mask: copyBuffer(mask) };
+  const request: CafRequest = {
+    seed,
+    width,
+    height,
+    pixels: copyBuffer(pixels),
+    mask: copyBuffer(mask),
+  };
   let abort: () => void = () => {};
   try {
     return await new Promise((resolve, reject) => {

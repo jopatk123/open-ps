@@ -27,3 +27,18 @@ it('智能填充覆盖低于 50% 的软选区，并保留未选中的像素作�
     after: { data: Uint8ClampedArray.of(191, 191, 191, 255) },
   });
 });
+it('新图层只写入选中区域并用透明度表示羽化', async () => {
+  const layer = new Layer({ name: '原图', width: 4, height: 1, fill: RGBA_WHITE });
+  const selection = Selection.fromMask(4, 1, Uint8Array.of(64, 0, 255, 0));
+  vi.mocked(runContentAwareFill).mockResolvedValueOnce(new Uint8ClampedArray(16).fill(255));
+  const patch = await prepareContentAwareFill(
+    layer,
+    selection,
+    new AbortController().signal,
+    vi.fn(),
+    { newLayer: true },
+  );
+  expect(patch).toMatchObject({
+    after: { data: Uint8ClampedArray.of(255, 255, 255, 64, 0, 0, 0, 0, 255, 255, 255, 255) },
+  });
+});

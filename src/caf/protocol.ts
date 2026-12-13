@@ -1,4 +1,5 @@
 export type CafRequest = {
+  seed?: number;
   width: number;
   height: number;
   pixels: ArrayBuffer;

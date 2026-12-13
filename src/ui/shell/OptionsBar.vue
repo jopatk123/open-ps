@@ -5,6 +5,7 @@ import { useUiStore } from '../../app/stores/ui';
 import { LAYER_ORIGIN_MAX, LAYER_ORIGIN_MIN, useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
+import FillOptions from './FillOptions.vue';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
 import type { IconName } from '../icons/names';
@@ -458,6 +459,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       <button class="ps-btn" :disabled="!isEnabled(fill, ctx)" @click="runCommand(fill)">
         {{ fill.label }}
       </button>
+      <FillOptions :disabled="!isEnabled(fill, ctx)" />
       <button class="ps-btn" @click="workspace.deselect()">
         {{ S.commands['select.deselect'] }}
       </button>
