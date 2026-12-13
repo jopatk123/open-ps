@@ -20,6 +20,9 @@ export const S = {
     selection: (w: number, h: number) => `选区 ${w} × ${h} px`,
   },
   workbench: {
+    cropRatio: '裁剪比例',
+    free: '自由比例',
+    original: '原始比例',
     fillLayer: '填充到新图层',
     again: '重新生成',
     compare: '按住看原图',

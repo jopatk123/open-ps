@@ -198,5 +198,14 @@ function drawDocShape(
   };
   stroke('#ffffff', 0);
   stroke('#000000', 4);
+  const label = `X ${Math.round(Math.min(rect.x, rect.x + rect.width))}  Y ${Math.round(Math.min(rect.y, rect.y + rect.height))}   ${Math.round(Math.abs(rect.width))} × ${Math.round(Math.abs(rect.height))} px`;
+  g.font = '12px sans-serif';
+  const boxWidth = g.measureText(label).width + 14;
+  const left = Math.max(0, Math.min(x + w + 8, ctx.viewport.cssWidth - boxWidth));
+  const top = Math.max(0, Math.min(y + h + 8, ctx.viewport.cssHeight - 22));
+  g.fillStyle = '#222d';
+  g.fillRect(left, top, boxWidth, 22);
+  g.fillStyle = '#fff';
+  g.fillText(label, left + 7, top + 15);
   g.restore();
 }

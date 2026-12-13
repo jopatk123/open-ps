@@ -141,6 +141,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     doc,
     viewport: view.viewport,
     options: {
+      cropRatio: shell.cropRatio === -1 ? doc.width / doc.height : shell.cropRatio,
       move: { ...shell.toolOptions.move },
       marquee: { ...shell.toolOptions.marquee },
       magicWand: { ...shell.toolOptions.magicWand },

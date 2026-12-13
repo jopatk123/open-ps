@@ -37,6 +37,7 @@ function defaultToolOptions(): ToolOptions {
 
 export const useShellStore = defineStore('shell', {
   state: () => ({
+    cropRatio: 0,
     activeToolId: 'move' as ToolId,
     toolOptions: defaultToolOptions(),
     foregroundColor: DEFAULT_FOREGROUND,

@@ -208,6 +208,28 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
 
     <!-- 裁剪工具 C：提交/取消只在裁剪进行中可用 -->
     <template v-else-if="tool.id === 'crop'">
+      <select
+        v-model="shell.cropRatio"
+        class="ps-select"
+        :aria-label="S.workbench.cropRatio"
+        @change="workspace.cancelCrop()"
+      >
+        <option :value="0">{{ S.workbench.free }}</option>
+        <option :value="-1">{{ S.workbench.original }}</option>
+        <option
+          v-for="[w, h] in [
+            [1, 1],
+            [4, 3],
+            [3, 4],
+            [16, 9],
+            [9, 16],
+          ] as const"
+          :key="w + '/' + h"
+          :value="w / h"
+        >
+          {{ w }}:{{ h }}
+        </option>
+      </select>
       <span class="spacer" />
       <button
         type="button"

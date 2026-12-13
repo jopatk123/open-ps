@@ -86,3 +86,13 @@ describe('裁剪工具', () => {
     expect(d.height).toBe(12);
   });
 });
+it('从右下反向裁剪，触及画布边缘仍按比例约束', () => {
+  const d = doc(),
+    ctx = toolContext(d),
+    tool = new CropTool();
+  ctx.options.cropRatio = 4 / 3;
+  tool.pointerDown(pointer(16, 18), ctx);
+  tool.pointerUp(pointer(-10, 9), ctx);
+  tool.commit(ctx);
+  expect([d.width, d.height]).toEqual([16, 12]);
+});

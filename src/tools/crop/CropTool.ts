@@ -1,3 +1,4 @@
+import { ratioRect } from './ratio';
 import { cropCommand, normalizeCropRect } from '../../document/ops/crop';
 import { clamp, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
@@ -91,6 +92,7 @@ export class CropTool implements Tool {
         this.#drag.current,
         ctx.doc.width,
         ctx.doc.height,
+        ctx.options.cropRatio,
       );
       ctx.setToolSession(!!this.#frame);
       ctx.requestOverlay();
@@ -106,7 +108,13 @@ export class CropTool implements Tool {
     this.#drag = null;
     if (!drag) return;
     if (drag.kind === 'create') {
-      this.#frame = previewRect(drag.origin, e.doc, ctx.doc.width, ctx.doc.height);
+      this.#frame = previewRect(
+        drag.origin,
+        e.doc,
+        ctx.doc.width,
+        ctx.doc.height,
+        ctx.options.cropRatio,
+      );
     } else {
       this.#frame = adjustRect(drag.start, drag.handle, drag.grabbed, e.doc, ctx);
     }
@@ -168,7 +176,14 @@ export class CropTool implements Tool {
   }
 }
 
-function previewRect(origin: Point, current: Point, docW: number, docH: number): Rect | null {
+function previewRect(
+  origin: Point,
+  current: Point,
+  docW: number,
+  docH: number,
+  ratio?: number,
+): Rect | null {
+  if (ratio) return ratioRect(origin, current, docW, docH, ratio);
   return normalizeCropRect(
     { x: origin.x, y: origin.y, width: current.x - origin.x, height: current.y - origin.y },
     docW,
@@ -200,6 +215,21 @@ function adjustRect(
   if (handle.includes('e')) r = start.x + start.width + dx;
   if (handle.includes('n')) y = start.y + dy;
   if (handle.includes('s')) b = start.y + start.height + dy;
+  if (ctx.options.cropRatio) {
+    const west = handle.includes('w'),
+      north = handle.includes('n');
+    const axis = handle.length > 1 ? 'both' : handle === 'n' || handle === 's' ? 'y' : 'x';
+    return (
+      ratioRect(
+        { x: west ? r : x, y: north ? b : y },
+        { x: west ? x : r, y: north ? y : b },
+        ctx.doc.width,
+        ctx.doc.height,
+        ctx.options.cropRatio,
+        axis,
+      ) ?? start
+    );
+  }
   return (
     normalizeCropRect({ x, y, width: r - x, height: b - y }, ctx.doc.width, ctx.doc.height) ?? start
   );
