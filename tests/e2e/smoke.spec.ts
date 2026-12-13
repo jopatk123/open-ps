@@ -150,6 +150,16 @@ for (const redStamp of [false, true]) {
     page,
     releaseUrl,
   }) => {
+    await page.addInitScript(() => {
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function () {
+        if (this.name === '色块.pdf') {
+          const root = document.documentElement;
+          root.dataset.pdfReads = String(Number(root.dataset.pdfReads ?? 0) + 1);
+        }
+        return read.call(this);
+      };
+    });
     const pdf = Buffer.from(
       buildSolidPdf([{ widthPt: 72, heightPt: 72, rgb: [220, 40, 40], redStamp }]),
     );
@@ -172,6 +182,7 @@ for (const redStamp of [false, true]) {
     await importPdf.getByRole('button', { name: '确定' }).click();
     await expect(page.getByRole('tab')).toHaveText(/色块 @ .+% \(背景, RGB\/8\)/);
     await expect(page.getByText('150 × 150 像素')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-pdf-reads', '1');
     const canvas = page.getByRole('region', { name: '画布' }).locator('canvas.screen');
     await expect
       .poll(() =>

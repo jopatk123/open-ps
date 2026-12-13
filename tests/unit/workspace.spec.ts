@@ -17,7 +17,7 @@ import {
   ImportImageError,
   importImageFile,
 } from '../../src/export/importImage';
-import type { rasterizePdf as rasterizePdfFile } from '../../src/export/importPdf';
+import type { PdfSession } from '../../src/export/importPdf';
 import { loadPdfEngine } from '../../src/export/loadPdfEngine';
 
 vi.mock('../../src/export/importImage', async (importOriginal) => {
@@ -599,19 +599,23 @@ describe('workspace store', () => {
       width: 2,
       height: 2,
     } as ImageData;
+    const destroy = vi.fn(async () => {});
     vi.mocked(loadPdfEngine).mockResolvedValue({
-      inspectPdf: vi.fn().mockResolvedValue({
-        fileName: '海报',
-        pageCount: 2,
-        pages: [
-          { widthPt: 72, heightPt: 72 },
-          { widthPt: 72, heightPt: 72 },
-        ],
+      openPdfSession: async () => ({
+        destroy,
+        meta: {
+          fileName: '海报',
+          pageCount: 2,
+          pages: [
+            { widthPt: 72, heightPt: 72 },
+            { widthPt: 72, heightPt: 72 },
+          ],
+        },
+        rasterize: vi.fn<PdfSession['rasterize']>(async (_choice, { onPage }) => {
+          onPage({ name: '海报', image, scaled: false, resolution: 150 });
+        }),
       }),
-      rasterizePdf: vi.fn<typeof rasterizePdfFile>(async (_file, _choice, { onPage }) => {
-        onPage({ name: '海报', image, scaled: false, resolution: 150 });
-      }),
-    } as Awaited<ReturnType<typeof loadPdfEngine>>);
+    });
 
     const pending = s.openFiles([
       new File([new Uint8Array([1])], '海报.pdf', { type: 'application/pdf' }),
@@ -620,6 +624,7 @@ describe('workspace store', () => {
     await vi.waitFor(() => expect(ui.pdfImport?.pageCount).toBe(2));
     await ui.pdfImport!.onConfirm({ page: 1, allPages: false, ppi: 150 });
     expect(await pending).toBe(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
     expect(s.activeSummary?.name).toBe('海报');
     expect(s.activeSummary?.width).toBe(2);
     expect(s.activeSummary?.resolution).toBe(150);
@@ -636,14 +641,19 @@ describe('workspace store', () => {
       pageCount: 1,
       pages: [{ widthPt: 72, heightPt: 72 }],
     }));
-    const rasterizePdf = vi.fn<typeof rasterizePdfFile>(
-      async (_file, _choice, { onPage, onProgress }) => {
-        onPage({ name: '第一页', image, scaled: false, resolution: 150 });
-        onProgress?.(0.5);
-        await renderComplete;
-      },
-    );
-    vi.mocked(loadPdfEngine).mockResolvedValue({ inspectPdf, rasterizePdf });
+    const rasterizePdf = vi.fn<PdfSession['rasterize']>(async (_choice, { onPage, onProgress }) => {
+      onPage({ name: '第一页', image, scaled: false, resolution: 150 });
+      onProgress?.(0.5);
+      await renderComplete;
+    });
+    const destroy = vi.fn(async () => {});
+    vi.mocked(loadPdfEngine).mockResolvedValue({
+      openPdfSession: async (file) => ({
+        meta: await inspectPdf(file),
+        rasterize: rasterizePdf,
+        destroy,
+      }),
+    });
 
     const first = s.openFiles([new File(['pdf'], '第一份.pdf')]);
     const second = s.openFiles([new File(['pdf'], '第二份.pdf')]);
@@ -660,13 +670,13 @@ describe('workspace store', () => {
     expect(s.summaries).toHaveLength(0);
     ui.pdfImport!.onCancel();
     expect(await second).toBe(0);
+    expect(destroy).toHaveBeenCalledTimes(2);
     expect(ui.pdfImport).toBeNull();
   });
 
   it('加密 PDF 提示且不建档', async () => {
     vi.mocked(loadPdfEngine).mockResolvedValue({
-      inspectPdf: vi.fn().mockRejectedValue(new ImportImageError('encrypted')),
-      rasterizePdf: vi.fn(),
+      openPdfSession: vi.fn().mockRejectedValue(new ImportImageError('encrypted')),
     } as Awaited<ReturnType<typeof loadPdfEngine>>);
     const n = await s.openFiles([
       new File([new Uint8Array([1])], '锁.pdf', { type: 'application/pdf' }),
