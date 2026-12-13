@@ -4,6 +4,22 @@
 
 export const S = {
   appName: 'open-ps',
+  workbench: {
+    drop: '拖入图片、PDF 或 .ops 工程',
+    open: '打开文件',
+    create: '新建画布',
+    paste: (key: string) => `也可以按 ${key} 粘贴图片`,
+    save: '保存工程',
+    discard: '直接关闭',
+    copyLayer: '通过拷贝的图层',
+    actions: '画布操作',
+    history: '历史记录',
+    resize: '拖动调整面板宽度',
+    dock: '折叠或展开面板',
+    fullscreen: '切换全屏',
+    fullscreenError: '当前窗口不支持全屏，可按 Tab 隐藏面板。',
+    keep: '已导出合成图。请保存 .ops 工程以保留图层。',
+  },
 
   history: {
     undo: (action: string) => `撤销 ${action}`,

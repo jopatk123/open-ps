@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { S } from '../../app/strings';
 import { computed, ref } from 'vue';
 import { useAppContext } from '../../app/commands/context';
 import { COMMANDS, isEnabled } from '../../app/commands/registry';
@@ -55,7 +56,7 @@ const items = computed(() => {
     const c = COMMANDS.find((c) => c.id === id)!;
     return {
       id,
-      label: ctx.value.hasSelection && id === 'layer.duplicate' ? '通过拷贝的图层' : c.label,
+      label: ctx.value.hasSelection && id === 'layer.duplicate' ? S.workbench.copyLayer : c.label,
       disabled: !isEnabled(c, ctx.value),
       separatorBefore: id === 'select.deselect' || id === 'view.fitToWindow',
     };
@@ -68,7 +69,7 @@ defineExpose({ open });
     v-if="at"
     :x="at.x"
     :y="at.y"
-    label="画布操作"
+    :label="S.workbench.actions"
     :items="items"
     @activate="activate"
     @close="close"

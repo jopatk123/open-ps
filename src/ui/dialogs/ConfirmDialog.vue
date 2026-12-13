@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { S } from '../../app/strings';
 import { useUiStore } from '../../app/stores/ui';
 import Dialog from './Dialog.vue';
 
@@ -15,13 +16,15 @@ function accept() {
   <Dialog
     v-if="ui.confirm"
     :title="ui.confirm.title"
-    :ok-text="ui.confirm.onSave ? '保存工程' : ui.confirm.okText"
+    :ok-text="ui.confirm.onSave ? S.workbench.save : ui.confirm.okText"
     @ok="accept"
     @cancel="ui.cancelConfirm()"
   >
     <p class="message">{{ ui.confirm.message }}</p>
     <template v-if="ui.confirm.onSave" #aside
-      ><button class="ps-btn" data-discard @click="ui.acceptConfirm()">直接关闭</button></template
+      ><button class="ps-btn" data-discard @click="ui.acceptConfirm()">
+        {{ S.workbench.discard }}
+      </button></template
     ></Dialog
   >
 </template>

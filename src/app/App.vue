@@ -172,15 +172,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'panels-hidden': ui.panelsHidden }">
+  <div
+    :style="{ '--ps-dock-w': (ui.dockCollapsed ? 22 : ui.dockWidth) + 'px' }"
+    class="app-shell"
+    :class="{ 'panels-hidden': ui.panelsHidden }"
+  >
     <MenuBar class="area-menu" />
     <OptionsBar class="area-options" />
     <Toolbar class="area-tools" />
     <main class="area-doc" :class="{ dragging }">
       <DocumentTabs />
       <CanvasHost @contextmenu="menu?.open($event)" /><CanvasMenu ref="menu" /><Welcome
-        @contextmenu="menu?.open($event)"
         v-if="!workspace.activeSummary"
+        @contextmenu="menu?.open($event)"
       />
       <StatusBar />
     </main>

@@ -11,8 +11,8 @@ body {
 }
 
 body {
-  min-width: 1280px;
-  min-height: 720px;
+  min-width: 600px;
+  min-height: 440px;
   overflow: auto;
   font-family: var(--ps-font-family);
   font-size: var(--ps-font-size);

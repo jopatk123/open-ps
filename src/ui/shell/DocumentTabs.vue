@@ -23,6 +23,7 @@ function activateTab(id: typeof workspace.activeDocumentId) {
       :class="{ active: tab.id === workspace.activeDocumentId }"
       :aria-selected="tab.id === workspace.activeDocumentId"
       :title="tab.title"
+      @auxclick.middle.prevent="workspace.requestCloseTab(tab.id)"
       @pointerdown.left="activateTab(tab.id)"
     >
       <span class="title">{{ tab.title }}</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { S } from '../../app/strings';
 import { IS_MAC } from '../../lib/platform';
 import { useUiStore } from '../../app/stores/ui';
 const ui = useUiStore();
@@ -7,10 +8,10 @@ const ui = useUiStore();
   <section class="welcome" @dblclick.self="ui.openDialog('open')">
     <div @dblclick.self="ui.openDialog('open')">
       <strong>open-ps</strong>
-      <p>拖入图片、PDF 或 .ops 工程</p>
-      <button class="ps-btn" @click="ui.openDialog('open')">打开文件</button>
-      <button class="ps-btn" @click="ui.openDialog('new')">新建画布</button>
-      <p>也可以按 {{ IS_MAC ? '⌘V' : 'Ctrl+V' }} 粘贴图片</p>
+      <p>{{ S.workbench.drop }}</p>
+      <button class="ps-btn" @click="ui.openDialog('open')">{{ S.workbench.open }}</button>
+      <button class="ps-btn" @click="ui.openDialog('new')">{{ S.workbench.create }}</button>
+      <p>{{ S.workbench.paste(IS_MAC ? '⌘V' : 'Ctrl+V') }}</p>
     </div>
   </section>
 </template>

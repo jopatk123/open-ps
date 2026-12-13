@@ -456,15 +456,20 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
     <template v-if="ctx.hasSelection && !workspace.toolSession">
       <span class="ps-sep-v" />
       <button class="ps-btn" :disabled="!isEnabled(fill, ctx)" @click="runCommand(fill)">
-        智能填充
+        {{ fill.label }}
       </button>
-      <button class="ps-btn" @click="workspace.deselect()">取消选择</button>
+      <button class="ps-btn" @click="workspace.deselect()">
+        {{ S.commands['select.deselect'] }}
+      </button>
     </template>
   </div>
 </template>
 
 <style scoped>
 .options-bar {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -476,6 +481,9 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
   white-space: nowrap;
 }
 
+.options-bar > * {
+  flex-shrink: 0;
+}
 .preset {
   display: inline-flex;
   align-items: center;

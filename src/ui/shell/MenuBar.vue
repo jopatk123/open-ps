@@ -118,6 +118,14 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   window.removeEventListener('blur', onWindowBlur);
 });
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    ui.showToast(S.workbench.fullscreenError);
+  }
+}
 </script>
 
 <template>
@@ -159,10 +167,24 @@ onBeforeUnmount(() => {
         </template>
       </ul>
     </div>
+    <button
+      class="screen"
+      :title="S.workbench.fullscreen"
+      :aria-label="S.workbench.fullscreen"
+      @click="fullscreen"
+    >
+      ⛶
+    </button>
   </nav>
 </template>
 
 <style scoped>
+.screen {
+  margin-left: auto;
+  border: none;
+  background: none;
+  font-size: 16px;
+}
 .menubar {
   display: flex;
   align-items: stretch;

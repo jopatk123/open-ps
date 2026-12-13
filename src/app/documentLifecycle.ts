@@ -229,7 +229,7 @@ export function confirmExport(store: WorkspaceHost, file: EncodedExport): void {
   const doc = store.documents.get(file.documentId);
   if (!doc) return;
   if (file.preserveProject) {
-    if (doc.dirty) useUiStore().showToast('已导出合成图。请保存 .ops 工程以保留图层。');
+    if (doc.dirty) useUiStore().showToast(S.workbench.keep);
     return;
   }
   doc.markClean(file.revision);

@@ -438,3 +438,10 @@ it('历史记录可以回退和重做，分支会清除旧的未来步骤', asyn
   await nextTick();
   expect(w.activeSummary?.canRedo).toBe(false);
 });
+it('独立折叠右侧面板并用中键关闭文档', async () => {
+  await createDocumentViaDialog();
+  await wrapper.get('.dock-header').trigger('click');
+  expect(wrapper.get('.panel-dock').classes()).toContain('collapsed');
+  await wrapper.get('.tab').trigger('auxclick', { button: 1 });
+  expect(useWorkspaceStore().activeSummary).toBeUndefined();
+});

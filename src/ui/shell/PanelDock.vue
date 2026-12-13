@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { S } from '../../app/strings';
 import { useUiStore } from '../../app/stores/ui';
 import CharacterPanel from '../panels/CharacterPanel.vue';
 import LayersPanel from '../panels/LayersPanel.vue';
@@ -7,14 +8,45 @@ import { ref } from 'vue';
 import HistoryPanel from '../panels/HistoryPanel.vue';
 const historyOpen = ref(false);
 const ui = useUiStore();
+function resize(e: PointerEvent) {
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture(e.pointerId);
+}
+function drag(e: PointerEvent) {
+  const el = e.currentTarget as HTMLElement;
+  if (el.hasPointerCapture(e.pointerId))
+    ui.dockWidth = Math.round(
+      Math.min(
+        480,
+        window.innerWidth - 300,
+        Math.max(246, el.parentElement!.getBoundingClientRect().right - e.clientX),
+      ),
+    );
+}
 </script>
 
 <template>
-  <aside class="panel-dock">
-    <div class="dock-header" aria-hidden="true"><span /><span /></div>
+  <aside class="panel-dock" :class="{ collapsed: ui.dockCollapsed }">
+    <button
+      class="dock-header"
+      :title="S.workbench.dock"
+      :aria-label="S.workbench.dock"
+      :aria-expanded="!ui.dockCollapsed"
+      @click="ui.dockCollapsed = !ui.dockCollapsed"
+    >
+      {{ ui.dockCollapsed ? '«' : '»' }}
+    </button>
+    <div
+      v-if="!ui.dockCollapsed"
+      class="resize"
+      :title="S.workbench.resize"
+      @pointerdown.left="resize"
+      @pointermove="drag"
+    />
+
     <CharacterPanel v-if="ui.characterPanelOpen" />
     <button class="history-toggle" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">
-      {{ historyOpen ? '▾' : '▸' }} 历史记录
+      {{ historyOpen ? '▾' : '▸' }} {{ S.workbench.history }}
     </button>
     <HistoryPanel v-if="historyOpen" />
     <LayersPanel />
@@ -29,7 +61,21 @@ const ui = useUiStore();
   background: var(--ps-chrome-gradient);
   padding: 4px 8px;
 }
+.collapsed > :not(.dock-header) {
+  display: none;
+}
+.resize {
+  position: absolute;
+  left: -3px;
+  width: 6px;
+  top: 0;
+  bottom: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 2;
+}
 .panel-dock {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: var(--ps-dock-w);
@@ -39,6 +85,8 @@ const ui = useUiStore();
 }
 
 .dock-header {
+  border: 0;
+  color: white;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -46,13 +94,5 @@ const ui = useUiStore();
   height: var(--ps-panel-header-h);
   padding-right: 6px;
   background: var(--ps-panel-header-bg);
-}
-
-.dock-header span {
-  width: 3px;
-  height: 3px;
-  border-top: 1px solid #c8c8c8;
-  border-right: 1px solid #c8c8c8;
-  transform: rotate(45deg);
 }
 </style>

@@ -44,6 +44,8 @@ export const useUiStore = defineStore('ui', {
     toast: null as { id: number; message: string } | null,
     characterPanelOpen: false,
     panelsHidden: false,
+    dockCollapsed: false,
+    dockWidth: 250,
     closeAfterSave: false,
     preferredExportFormat: null as ExportFormat | null,
   }),
