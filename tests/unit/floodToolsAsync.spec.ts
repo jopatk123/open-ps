@@ -46,6 +46,7 @@ describe.each([
     const { doc, tool, ctx } = setup();
     doc.activeLayer!.locked = true;
     tool.pointerDown(pointer(0, 0), ctx);
+    if (tool instanceof MagicWandTool) tool.pointerUp(pointer(0, 0), ctx);
     expect(tool.busy()).toBe(tool.id === 'magicWand');
     pending.resolve(fullMask());
     await pending.promise;
@@ -75,6 +76,7 @@ describe.each([
     vi.mocked(runFloodFill).mockReturnValue(pending.promise);
     const { doc, tool, ctx } = setup();
     tool.pointerDown(pointer(0, 0), ctx);
+    if (tool instanceof MagicWandTool) tool.pointerUp(pointer(0, 0), ctx);
     expect(tool.busy()).toBe(true);
 
     change({ doc, tool, ctx });
@@ -92,6 +94,7 @@ describe.each([
     vi.mocked(runFloodFill).mockReturnValueOnce(fullMask());
     const { doc, tool, ctx } = setup();
     tool.pointerDown(pointer(0, 0), ctx);
+    if (tool instanceof MagicWandTool) tool.pointerUp(pointer(0, 0), ctx);
     tool.deactivate();
     expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
     pending.resolve(fullMask());
@@ -99,6 +102,7 @@ describe.each([
     expect(doc.history.canUndo).toBe(false);
 
     tool.pointerDown(pointer(0, 0), ctx);
+    if (tool instanceof MagicWandTool) tool.pointerUp(pointer(0, 0), ctx);
     expect(doc.history.undoCount).toBe(1);
   });
 
@@ -109,24 +113,26 @@ describe.each([
     const { doc, tool, ctx } = setup();
     const reportError = vi.spyOn(ctx, 'reportFloodFillError');
     tool.pointerDown(pointer(0, 0), ctx);
+    if (tool instanceof MagicWandTool) tool.pointerUp(pointer(0, 0), ctx);
     await expect(pending).rejects.toBe(failure);
     expect(reportError).toHaveBeenCalledOnce();
     expect(tool.busy()).toBe(false);
     expect(doc.history.canUndo).toBe(false);
   });
 
-  it('等待 Worker 时指针中断不取消任务', async () => {
+  it('指针中断放弃未确认的魔棒，已点击的填充继续执行', async () => {
     const pending = pendingMask();
     vi.mocked(runFloodFill).mockReturnValue(pending.promise);
     const { ctx } = setup();
     const manager = new ToolManager();
+    const wand = new FloodTool().id === 'magicWand';
     manager.setActive(new FloodTool().id, ctx);
     expect(manager.pointerDown(1, pointer(0, 0), ctx)).toBe(true);
     manager.pointerCancel(1, ctx);
-    expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(false);
+    expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(wand);
     pending.resolve(fullMask());
     await pending.promise;
-    expect(ctx.doc.history.undoCount).toBe(1);
+    expect(ctx.doc.history.undoCount).toBe(wand ? 0 : 1);
   });
 
   it('等待 Worker 时仍可用空格拖动画布', async () => {
@@ -149,4 +155,27 @@ describe.each([
     await pending.promise;
     expect(ctx.doc.history.undoCount).toBe(1);
   });
+});
+
+it('魔棒跳过中间容差，松手后只提交最终结果', async () => {
+  vi.resetAllMocks();
+  const pending = pendingMask();
+  vi.mocked(runFloodFill).mockReturnValueOnce(pending.promise).mockReturnValueOnce(fullMask());
+  const doc = createDocument({
+    name: 't',
+    width: 2,
+    height: 2,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const ctx = toolContext(doc),
+    tool = new MagicWandTool();
+  tool.pointerDown(pointer(0, 0), ctx);
+  tool.pointerMove(pointer(10, 0));
+  tool.pointerUp(pointer(20, 0), ctx);
+  expect(doc.history.undoCount).toBe(0);
+  pending.resolve(fullMask());
+  await pending.promise;
+  expect(vi.mocked(runFloodFill).mock.calls.map(([o]) => o.tolerance)).toEqual([32, 52]);
+  expect(doc.history.undoCount).toBe(1);
 });

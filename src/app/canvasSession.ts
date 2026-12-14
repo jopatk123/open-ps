@@ -174,6 +174,9 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
       commitSelection(doc, next, SELECT_LABEL[kind]);
     },
     execute: (cmd: Command) => doc.execute(cmd),
+    setWandTolerance: (value) => {
+      shell.toolOptions.magicWand.tolerance = value;
+    },
     setForeground: (hex: string) => shell.setForeground(hex),
     setLivePaint: (paint: LivePaint | null) => {
       view.livePaint = paint;

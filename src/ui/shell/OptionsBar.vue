@@ -226,6 +226,22 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       <label class="ps-check"
         ><input v-model="o.magicWand.contiguous" type="checkbox" />{{ S.options.contiguous }}</label
       >
+      <label class="ps-check"
+        ><input v-model="o.magicWand.antiAlias" type="checkbox" />{{ S.options.antiAlias }}</label
+      >
+      <label class="ps-check"
+        ><input v-model="o.magicWand.allLayers" type="checkbox" />{{
+          S.options.sampleAllLayers
+        }}</label
+      >
+      <NumberField
+        v-model="o.magicWand.expand"
+        :label="S.options.fillExpand"
+        :min="0"
+        :max="10"
+        suffix=" px"
+        slider
+      />
     </template>
 
     <!-- 裁剪工具 C：提交/取消只在裁剪进行中可用 -->

@@ -42,7 +42,14 @@ export interface ToolOptionsSnapshot {
     ratio: Point;
     size: Point;
   };
-  magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
+  magicWand: {
+    mode: MarqueeMode;
+    tolerance: number;
+    contiguous: boolean;
+    antiAlias: boolean;
+    expand: number;
+    allLayers: boolean;
+  };
   brush: BrushOptions;
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
@@ -132,6 +139,7 @@ export interface ToolContext {
     kind: 'replace' | 'add' | 'subtract' | 'intersect' | 'move' | 'deselect',
   ): void;
   execute(cmd: Command): void;
+  setWandTolerance?(value: number): void;
   setForeground(hex: string): void;
   setLivePaint(paint: LivePaint | null): void;
   composite(): Surface;

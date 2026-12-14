@@ -29,6 +29,7 @@ describe('魔棒工具', () => {
     const tool = new MagicWandTool();
     const ctx = toolContext(d);
     tool.pointerDown(pointer(1.2, 1.4), ctx);
+    tool.pointerUp(pointer(1.2, 1.4), ctx);
     expect(d.selection?.contains(1, 1)).toBe(true);
     expect(d.selection?.contains(2, 2)).toBe(true);
     expect(d.selection?.contains(3, 1)).toBe(false);
@@ -43,9 +44,11 @@ describe('魔棒工具', () => {
     const tool = new MagicWandTool();
     const ctx = toolContext(d);
     tool.pointerDown(pointer(1.1, 1.1, { shift: true }), ctx);
+    tool.pointerUp(pointer(1.1, 1.1, { shift: true }), ctx);
     expect(d.selection?.contains(5, 5)).toBe(true);
     expect(d.selection?.contains(1, 1)).toBe(true);
     tool.pointerDown(pointer(1.1, 1.1, { alt: true }), ctx);
+    tool.pointerUp(pointer(1.1, 1.1, { alt: true }), ctx);
     expect(d.selection?.contains(5, 5)).toBe(true);
     expect(d.selection?.contains(1, 1)).toBe(false);
   });
@@ -57,6 +60,7 @@ describe('魔棒工具', () => {
     const tool = new MagicWandTool();
     const ctx = toolContext(d);
     tool.pointerDown(pointer(1, 1), ctx);
+    tool.pointerUp(pointer(1, 1), ctx);
     expect(d.selection).toBeNull();
     expect(d.history.canUndo).toBe(false);
   });
@@ -65,7 +69,38 @@ describe('魔棒工具', () => {
     const d = blobDoc();
     d.activeLayer!.x = -2;
     d.activeLayer!.y = 2;
-    new MagicWandTool().pointerDown(pointer(0.5, 3.5), toolContext(d));
+    const tool = new MagicWandTool(),
+      ctx = toolContext(d);
+    tool.pointerDown(pointer(0.5, 3.5), ctx);
+    tool.pointerUp(pointer(0.5, 3.5), ctx);
     expect(d.selection?.bounds).toEqual({ x: 0, y: 3, width: 1, height: 2 });
   });
+});
+
+it('拖动容差只在松手提交一次，取消不影响历史', () => {
+  const d = blobDoc(),
+    ctx = toolContext(d),
+    tool = new MagicWandTool();
+  tool.pointerDown(pointer(1, 1), ctx);
+  tool.pointerMove(pointer(240, 1));
+  expect(tool.selectionPreview()?.selection?.contains(7, 7)).toBe(true);
+  expect(d.history.undoCount).toBe(0);
+  tool.pointerUp(pointer(4, 1), ctx);
+  expect(d.selection?.contains(7, 7)).toBe(false);
+  tool.pointerDown(pointer(7, 7), ctx);
+  tool.pointerCancel();
+  expect(d.history.undoCount).toBe(1);
+});
+it('按合成画面在活动层外取样，支持扩展且不受原选区限制', () => {
+  const d = blobDoc(),
+    src = blobDoc(),
+    tool = new MagicWandTool();
+  d.activeLayer!.x = 5;
+  const ctx = toolContext(d, { composite: () => src.activeLayer!.surface });
+  ctx.options.magicWand.allLayers = true;
+  ctx.options.magicWand.expand = 1;
+  d.setSelection(Selection.fromRect(8, 8, { x: 6, y: 6, width: 1, height: 1 }));
+  tool.pointerDown(pointer(1, 1), ctx);
+  tool.pointerUp(pointer(1, 1), ctx);
+  expect(d.selection?.bounds).toEqual({ x: 0, y: 0, width: 4, height: 4 });
 });

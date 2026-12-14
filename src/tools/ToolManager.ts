@@ -136,7 +136,7 @@ export class ToolManager {
       this.#pointerId = pointerId;
       return true;
     }
-    if (this.#active.busy()) return false;
+    if (this.#active.busy() && !(this.#active instanceof MagicWandTool)) return false;
     if (this.#usingEyedropper(e.alt)) {
       this.#eye = true;
       this.#eyedropper.pointerDown?.(e, ctx);

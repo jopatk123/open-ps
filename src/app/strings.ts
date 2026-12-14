@@ -33,7 +33,7 @@ export const S = {
   hints: {
     move: '拖动移动图层，Shift 限制方向',
     marquee: '拖动建立选区，Shift 约束比例，空格移动选框',
-    magicWand: '点击颜色相近的区域建立选区',
+    magicWand: '点击选取相近颜色，左右拖动调整容差，松手确认',
     crop: '拖出裁剪框，Enter 确认，Esc 取消',
     brush: '右键设置画笔，Shift 点击连线，Alt + 右键拖动调节大小和硬度',
     eraser: '擦除至透明，方括号调节大小',

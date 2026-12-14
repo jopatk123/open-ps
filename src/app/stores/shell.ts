@@ -17,7 +17,7 @@ export type TextAlign = 'left' | 'center' | 'right';
 export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
   marquee: ToolOptionsSnapshot['marquee'];
-  magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
+  magicWand: ToolOptionsSnapshot['magicWand'];
   brush: ToolOptionsSnapshot['brush'];
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
@@ -39,7 +39,14 @@ function defaultToolOptions(): ToolOptions {
       ratio: { x: 1, y: 1 },
       size: { x: 100, y: 100 },
     },
-    magicWand: { mode: 'new', tolerance: 32, contiguous: true },
+    magicWand: {
+      mode: 'new',
+      tolerance: 32,
+      contiguous: true,
+      antiAlias: true,
+      expand: 0,
+      allLayers: false,
+    },
     brush: defaultBrush(),
     eyedropper: { sampleSize: 'point', sample: 'all' },
     clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
