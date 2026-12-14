@@ -82,7 +82,7 @@ for (const { name, lostCapture } of [
   });
 }
 
-test('框选丢失指针捕获时提交预览，下一次拖动仍可使用', async ({ page, releaseUrl }) => {
+test('框选丢失指针捕获时放弃预览，下一次拖动仍可使用', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page);
   await page.keyboard.press('m');
@@ -112,8 +112,8 @@ test('框选丢失指针捕获时提交预览，下一次拖动仍可使用', as
     .getByRole('menu', { name: '选择' })
     .getByRole('menuitem', { name: /取消选择/ });
   await selection.click();
-  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
-  await deselect.click();
+  await expect(deselect).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
 
   await page.mouse.move(x, y);
   await page.mouse.down();
