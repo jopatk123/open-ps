@@ -179,3 +179,32 @@ it('魔棒跳过中间容差，松手后只提交最终结果', async () => {
   expect(vi.mocked(runFloodFill).mock.calls.map(([o]) => o.tolerance)).toEqual([32, 52]);
   expect(doc.history.undoCount).toBe(1);
 });
+
+it('再次点击魔棒可替换未完成任务，迟到的结果不改变新选区', async () => {
+  vi.resetAllMocks();
+  const pending = pendingMask();
+  const latest = {
+    mask: new Uint8Array([0, 0, 0, 255]),
+    bounds: { x: 1, y: 1, width: 1, height: 1 },
+  };
+  vi.mocked(runFloodFill).mockReturnValueOnce(pending.promise).mockReturnValueOnce(latest);
+  const doc = createDocument({
+    name: 't',
+    width: 2,
+    height: 2,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const ctx = toolContext(doc),
+    manager = new ToolManager();
+  manager.setActive('magicWand', ctx);
+  for (const x of [0, 1]) {
+    expect(manager.pointerDown(1, pointer(x, x), ctx)).toBe(true);
+    manager.pointerUp(1, pointer(x, x), ctx);
+  }
+  expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
+  pending.resolve(fullMask());
+  await pending.promise;
+  expect(doc.selection?.bounds).toEqual(latest.bounds);
+  expect(doc.history.undoCount).toBe(1);
+});

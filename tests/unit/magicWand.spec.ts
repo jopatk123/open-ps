@@ -104,3 +104,21 @@ it('按合成画面在活动层外取样，支持扩展且不受原选区限制'
   tool.pointerUp(pointer(1, 1), ctx);
   expect(d.selection?.bounds).toEqual({ x: 0, y: 0, width: 4, height: 4 });
 });
+
+it('魔棒只在启用消除锯齿时为近色边缘保留部分权重', () => {
+  const d = blobDoc(),
+    ctx = toolContext(d),
+    tool = new MagicWandTool();
+  writePixels(
+    d.activeLayer!.surface,
+    { data: new Uint8ClampedArray([207, 0, 0, 255]), width: 1, height: 1 },
+    3,
+    1,
+  );
+  for (const enabled of [true, false]) {
+    ctx.options.magicWand.antiAlias = enabled;
+    tool.pointerDown(pointer(1, 1), ctx);
+    tool.pointerUp(pointer(1, 1), ctx);
+    expect(d.selection?.valueAt(3, 1)).toBe(enabled ? 191 : 0);
+  }
+});
