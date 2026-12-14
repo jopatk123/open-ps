@@ -16,6 +16,7 @@ import {
 } from '../surface';
 import { blendCloneCoverage, blendCoverage } from './blendCoverage';
 import {
+  type BlendMode,
   blendImageData,
   needsSoftwareBlend,
   resolveBlendMode,
@@ -37,6 +38,7 @@ export type LivePaint = { tiles?: TilePreview } & (
   | {
       type: 'brush';
       erase?: boolean;
+      mode?: BlendMode;
       layerId: LayerId;
       rect: Rect;
       coverageRect: Rect;
@@ -190,6 +192,7 @@ function drawLayerBlock(
       live.color,
       live.opacity,
       live.erase,
+      live.mode,
     );
   } else if (live?.type === 'clone') {
     blendCloneCoverage(

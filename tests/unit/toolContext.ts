@@ -1,3 +1,4 @@
+import { defaultBrush } from '../../src/tools/brush/options';
 import { commitSelection } from '../../src/app/selectionActions';
 import { S } from '../../src/app/strings';
 import { createViewState, Viewport } from '../../src/canvas/Viewport';
@@ -18,7 +19,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
       move: { autoSelect: false, snap: true },
       marquee: { mode: 'new', shape: 'rect', feather: 0 },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
-      brush: { size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
+      brush: { ...defaultBrush(), size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
       eyedropper: { sampleSize: 'point', sample: 'current' },
       clone: { size: 1, hardness: 100, opacity: 100, aligned: true },
       fill: {

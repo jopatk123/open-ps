@@ -464,11 +464,12 @@ export const useWorkspaceStore = defineStore('workspace', {
         screenX: number;
         screenY: number;
         pressure: number;
+        pen?: boolean;
         buttons: number;
         shift: boolean;
         alt: boolean;
         ctrl: boolean;
-        coalesced?: Point[];
+        coalesced?: (Point & { pressure?: number })[];
       },
     ) {
       return runHandleCanvasPointer(this, phase, pointerId, input);

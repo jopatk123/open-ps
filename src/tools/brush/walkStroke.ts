@@ -5,19 +5,20 @@ import { brushSpacing } from './dab';
 export function walkStroke(
   stroke: { last: Point; carry: number; size: number },
   to: Point,
-  stamp: (at: Point) => void,
+  stamp: (at: Point, t: number) => void,
+  percent = 12,
 ): void {
   const from = stroke.last;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const distance = Math.hypot(dx, dy);
   if (distance === 0) return;
-  const spacing = brushSpacing(stroke.size);
-  let step = spacing - stroke.carry;
+  const spacing = brushSpacing(stroke.size, percent);
+  let step = Math.max(0, spacing - stroke.carry);
   for (; step <= distance; step += spacing) {
     const t = step / distance;
-    stamp({ x: from.x + dx * t, y: from.y + dy * t });
+    stamp({ x: from.x + dx * t, y: from.y + dy * t }, t);
   }
-  stroke.carry = distance - (step - spacing);
+  stroke.carry = Math.max(0, distance - (step - spacing));
   stroke.last = to;
 }

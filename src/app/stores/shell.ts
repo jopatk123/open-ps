@@ -1,3 +1,4 @@
+import { defaultBrush } from '../../tools/brush/options';
 /**
  * 全局工具与拾色器颜色（与文档无关）。文档数据在 workspace store。
  */
@@ -18,7 +19,7 @@ export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: SelectionMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
-  brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
+  brush: ToolOptionsSnapshot['brush'];
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: ToolOptionsSnapshot['fill'];
@@ -33,7 +34,7 @@ function defaultToolOptions(): ToolOptions {
     move: { autoSelect: true, snap: true },
     marquee: { mode: 'new', shape: 'rect', feather: 0 },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
-    brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
+    brush: defaultBrush(),
     eyedropper: { sampleSize: 'point', sample: 'all' },
     clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
     fill: {

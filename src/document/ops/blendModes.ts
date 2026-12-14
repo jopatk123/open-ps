@@ -143,7 +143,7 @@ export function blendImageData(
   }
 }
 
-function blendPixel(
+export function blendPixel(
   dest: Uint8ClampedArray,
   di: number,
   src: Uint8ClampedArray,

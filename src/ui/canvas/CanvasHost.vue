@@ -81,13 +81,15 @@ function toInput(e: PointerEvent) {
   const rect = el.getBoundingClientRect();
   const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const coalesced = (e.getCoalescedEvents?.() ?? []).map((event) => ({
+    pressure: event.pressure,
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
   }));
   return {
     screenX: screen.x,
     screenY: screen.y,
-    pressure: e.pressure || 0.5,
+    pressure: e.pressure,
+    pen: e.pointerType === 'pen',
     buttons: e.buttons,
     shift: e.shiftKey,
     alt: e.altKey,

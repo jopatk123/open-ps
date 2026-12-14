@@ -1,3 +1,4 @@
+import type { BrushOptions } from './brush/options';
 import type { Surface } from '../document/surface';
 import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Viewport } from '../canvas/Viewport';
@@ -35,7 +36,7 @@ export interface ToolOptionsSnapshot {
   move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: MarqueeMode; shape: MarqueeShape; feather: number };
   magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
-  brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
+  brush: BrushOptions;
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
   fill: {
@@ -100,11 +101,12 @@ export interface ToolPointerEvent {
   doc: Point;
   screen: Point;
   pressure: number;
+  pen?: boolean;
   buttons: number;
   shift: boolean;
   alt: boolean;
   ctrl: boolean;
-  coalesced: Point[];
+  coalesced: (Point & { pressure?: number })[];
 }
 
 export interface ToolContext {

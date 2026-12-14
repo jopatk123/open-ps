@@ -1,4 +1,6 @@
-import { TiledCoverage } from '../brush/TiledCoverage';
+import { scatterPoint } from './tip';
+import { TiledCoverage } from './TiledCoverage';
+import { pressureOptions } from './options';
 import { MaskPatchCommand } from '../../document/history/commands/MaskPatchCommand';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import type { Layer } from '../../document/Layer';
@@ -16,6 +18,7 @@ import { brushRadius } from './dab';
 import { walkStroke } from './walkStroke';
 
 interface Stroke {
+  index: number;
   erase: boolean;
   layer: Layer;
   revision: number;
@@ -28,6 +31,9 @@ interface Stroke {
   carry: number;
   size: number;
   editingMask: boolean;
+  pressure: number;
+  raw: Point;
+  pen: boolean;
 }
 
 export class BrushTool implements Tool {
@@ -36,6 +42,8 @@ export class BrushTool implements Tool {
     this.id = id;
   }
   #stroke: Stroke | null = null;
+  #spray?: ReturnType<typeof setInterval>;
+  #anchors = new WeakMap<Layer, { point: Point; mask: boolean; revision: number }>();
 
   cursor(): string {
     return 'none';
@@ -46,6 +54,7 @@ export class BrushTool implements Tool {
   }
 
   deactivate(ctx: ToolContext): void {
+    clearInterval(this.#spray);
     this.#stroke = null;
     ctx.setLivePaint(null);
     ctx.requestRender();
@@ -58,7 +67,13 @@ export class BrushTool implements Tool {
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
     if (!bounds) return;
+    const anchor = e.shift ? this.#anchors.get(layer) : null;
+    const start =
+      anchor && anchor.mask === editingMask && anchor.revision === history.revision
+        ? anchor.point
+        : e.doc;
     const stroke: Stroke = {
+      index: 0,
       erase: this.id === 'eraser',
       layer,
       revision: history.revision,
@@ -70,18 +85,33 @@ export class BrushTool implements Tool {
       },
       color: { ...ctx.foreground },
       coverage: new TiledCoverage(),
-      last: e.doc,
+      last: start,
+      raw: e.doc,
+      pressure: e.pen ? e.pressure : 1,
+      pen: !!e.pen,
       carry: 0,
       size: ctx.options.brush.size,
       editingMask,
     };
-    stamp(stroke, e.doc);
+    stamp(stroke, start);
+    if (start !== e.doc) advance(stroke, e.doc, stroke.pressure, false);
     if (layer.isText && !editingMask) {
       const patch = strokePatch(stroke, ctx);
       if (patch && ctx.ensureRasterized(() => ctx.execute(patch))) ctx.execute(patch);
       return;
     }
     this.#stroke = stroke;
+    if (stroke.options.airbrush) {
+      this.#spray = setInterval(() => {
+        if (!isCurrent(stroke, ctx)) {
+          this.deactivate(ctx);
+          return;
+        }
+        stamp(stroke, stroke.last);
+        stroke.carry = 0;
+        publish(stroke, ctx);
+      }, 50);
+    }
     publish(stroke, ctx);
   }
 
@@ -92,8 +122,8 @@ export class BrushTool implements Tool {
       this.deactivate(ctx);
       return;
     }
-    for (const point of e.coalesced) walkStroke(stroke, point, (at) => stamp(stroke, at));
-    walkStroke(stroke, e.doc, (at) => stamp(stroke, at));
+    for (const point of e.coalesced) advance(stroke, point, point.pressure ?? e.pressure, true);
+    advance(stroke, e.doc, e.pressure, true);
     publish(stroke, ctx);
   }
 
@@ -109,14 +139,17 @@ export class BrushTool implements Tool {
     const stroke = this.#stroke;
     this.deactivate(ctx);
     if (!stroke || !isCurrent(stroke, ctx)) return;
-    if (point) {
-      walkStroke(stroke, point, (at) => stamp(stroke, at));
-      if (stroke.carry > 0) stamp(stroke, point);
-    } else if (stroke.carry > 0) {
-      stamp(stroke, stroke.last);
-    }
+    advance(stroke, point ?? stroke.raw, stroke.pressure, false);
+    if (stroke.carry > 1e-6) stamp(stroke, stroke.last);
     const patch = strokePatch(stroke, ctx);
-    if (patch) ctx.execute(patch);
+    if (patch) {
+      ctx.execute(patch);
+      this.#anchors.set(stroke.layer, {
+        point: stroke.last,
+        mask: stroke.editingMask,
+        revision: ctx.doc.history.revision,
+      });
+    }
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -156,12 +189,48 @@ function isCurrent(stroke: Stroke, ctx: ToolContext): boolean {
   );
 }
 
-function stamp(stroke: Stroke, at: Point): void {
-  stroke.coverage.stamp(at, stroke.options, stroke.bounds, stroke.selection);
+function advance(stroke: Stroke, point: Point, pressure: number, smooth: boolean) {
+  if (smooth && point.x === stroke.raw.x && point.y === stroke.raw.y) return;
+  stroke.raw = point;
+  const from = stroke.last;
+  const dx = point.x - from.x,
+    dy = point.y - from.y;
+  const weight = smooth ? stroke.options.smoothing / 100 : 0;
+  const lag = Math.min(0.92 * weight, (24 * weight) / (Math.hypot(dx, dy) || 1));
+  const to = { x: point.x - dx * lag, y: point.y - dy * lag };
+  const next = stroke.pen ? pressure : 1;
+  stroke.size = pressureOptions(stroke.options, Math.min(stroke.pressure, next)).size;
+  walkStroke(
+    stroke,
+    to,
+    (at, t) => stamp(stroke, at, stroke.pressure + (next - stroke.pressure) * t),
+    stroke.options.spacing,
+  );
+  stroke.pressure = next;
+}
+
+function stamp(
+  stroke: Stroke,
+  at: Point,
+  pressure = stroke.pressure,
+  coverage = stroke.coverage,
+): void {
+  const options = pressureOptions(stroke.options, pressure);
+  const pos = scatterPoint(at, options.size, options.scatter, stroke.index);
+  if (coverage === stroke.coverage) stroke.index++;
+  coverage.stamp(pos, options, stroke.bounds, stroke.selection);
 }
 
 function publish(stroke: Stroke, ctx: ToolContext): void {
-  const { coverage, layer, color, options, editingMask } = stroke;
+  const { layer, color, options, editingMask } = stroke;
+  let coverage = stroke.coverage;
+  if (stroke.carry > 1e-6 || stroke.last.x !== stroke.raw.x || stroke.last.y !== stroke.raw.y) {
+    coverage = coverage.fork();
+    const tail = { ...stroke, coverage };
+    advance(tail, stroke.raw, stroke.pressure, false);
+    if (tail.carry > 1e-6) stamp(tail, tail.last);
+    stroke.coverage.changed = true;
+  }
   coverage.publish(ctx, (coverage) => {
     if (editingMask) {
       return {
@@ -177,6 +246,7 @@ function publish(stroke: Stroke, ctx: ToolContext): void {
       return {
         type: 'brush',
         erase: stroke.erase,
+        mode: options.mode,
         layerId: layer.id,
         rect: coverage.painted,
         coverageRect: coverage.rect,
@@ -206,6 +276,7 @@ function tilePatch(stroke: Stroke, coverage: CoverageMap, ctx: ToolContext) {
     color,
     options.opacity / 100,
     stroke.erase,
+    options.mode,
   );
   if (after.data.every((channel, i) => channel === before.data[i])) return null;
   return new PixelPatchCommand({

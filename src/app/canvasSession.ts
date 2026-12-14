@@ -246,11 +246,12 @@ export function handleCanvasPointer(
     screenX: number;
     screenY: number;
     pressure: number;
+    pen?: boolean;
     buttons: number;
     shift: boolean;
     alt: boolean;
     ctrl: boolean;
-    coalesced?: Point[];
+    coalesced?: (Point & { pressure?: number })[];
   },
 ): boolean {
   store.syncTool();
@@ -264,11 +265,15 @@ export function handleCanvasPointer(
     screen: { x: input.screenX, y: input.screenY },
     doc: ctx.viewport.toDoc({ x: input.screenX, y: input.screenY }),
     pressure: input.pressure,
+    pen: input.pen,
     buttons: input.buttons,
     shift: input.shift,
     alt: input.alt,
     ctrl: input.ctrl,
-    coalesced: (input.coalesced ?? []).map((p) => ctx.viewport.toDoc(p)),
+    coalesced: (input.coalesced ?? []).map((p) => ({
+      ...ctx.viewport.toDoc(p),
+      pressure: p.pressure,
+    })),
   };
   store.hoverScreen = e.screen;
   store.bumpOverlay();

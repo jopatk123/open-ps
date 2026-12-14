@@ -1,38 +1,54 @@
 import type { Selection } from '../../document/Selection';
 import { intersectRect, unionRect, type Point, type Rect } from '../../lib/geometry';
-import { brushRadius, dabCoverage } from './dab';
+import { brushRadius } from './dab';
+import { noise, sampleTip, type TipOptions } from './tip';
 
 /**
- * 文档坐标上的笔触覆盖度。同一笔内用 max 合并盖印，不透明度留到合成时一次性乘上。
+ * 文档坐标上的笔触覆盖度。满流量取最大值，低流量逐次逼近选区上限，不透明度留到合成时一次性乘上。
  */
 export class CoverageMap {
   revision = 0;
-  rect: Rect | null = null;
   painted: Rect | null = null;
-  data: Uint8Array = new Uint8Array(0);
-
+  data: Uint8Array;
+  rect: Rect;
+  fractions?: Float32Array;
+  constructor(rect: Rect) {
+    this.rect = rect;
+    this.data = new Uint8Array(rect.width * rect.height);
+  }
+  copy() {
+    const result = new CoverageMap(this.rect);
+    result.data.set(this.data);
+    result.fractions = this.fractions?.slice();
+    result.painted = this.painted;
+    result.revision = this.revision;
+    return result;
+  }
   stamp(
     center: Point,
-    options: { size: number; hardness: number },
-    bounds: Rect,
+    options: TipOptions,
     selection: Selection | null,
+    sample = sampleTip(options),
   ): void {
-    const { size, hardness } = options;
+    const { size } = options;
+    const bounds = this.rect;
+    const flow = (options.flow ?? 100) / 100;
+    const texture = (options.texture ?? 0) / 100;
     // 1px 笔尖始终落在指针所在的像素内。
     const cx = size === 1 ? Math.floor(center.x) + 0.5 : center.x;
     const cy = size === 1 ? Math.floor(center.y) + 0.5 : center.y;
     const radius = brushRadius(size);
-    const x = Math.floor(cx - radius);
-    const y = Math.floor(cy - radius);
+    const edge = size === 1 || options.pencil ? radius : radius + 0.5;
+    const x = Math.floor(cx - edge);
+    const y = Math.floor(cy - edge);
     const hit = intersectRect(bounds, {
       x,
       y,
-      width: Math.ceil(cx + radius) - x,
-      height: Math.ceil(cy + radius) - y,
+      width: Math.ceil(cx + edge) - x,
+      height: Math.ceil(cy + edge) - y,
     });
     if (!hit) return;
-    this.#ensure(hit.x, hit.y, hit, bounds);
-    this.#ensure(hit.x + hit.width - 1, hit.y + hit.height - 1, hit, bounds);
+    if (flow < 1 && !this.fractions) this.fractions = new Float32Array(this.data);
     let minX = hit.x + hit.width;
     let minY = hit.y + hit.height;
     let maxX = hit.x - 1;
@@ -41,12 +57,15 @@ export class CoverageMap {
       for (let x = hit.x; x < hit.x + hit.width; x++) {
         const m = selection ? selection.valueAt(x, y) : 255;
         if (m === 0) continue;
-        const coverage = Math.round(
-          (dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness / 100) * 255 * m) / 255,
-        );
-        if (coverage === 0) continue;
-        const rect = this.rect!;
-        const i = (y - rect.y) * rect.width + (x - rect.x);
+        const dx = x + 0.5 - cx,
+          dy = y + 0.5 - cy;
+        const amount = sample(dx, dy) * (texture ? 1 - noise(x, y) * texture : 1);
+        if (amount <= 0) continue;
+        const i = (y - bounds.y) * bounds.width + x - bounds.x;
+        const old = this.fractions?.[i] ?? this.data[i]!;
+        const next = flow >= 1 ? Math.max(old, amount * m) : old + (m - old) * amount * flow;
+        if (this.fractions) this.fractions[i] = next;
+        const coverage = Math.round(next);
         if (this.data[i]! >= coverage) continue;
         this.data[i] = coverage;
         minX = Math.min(minX, x);
@@ -64,42 +83,5 @@ export class CoverageMap {
         height: maxY - minY + 1,
       });
     }
-  }
-
-  #ensure(x: number, y: number, hit: Rect, bounds: Rect): Rect {
-    const rect = this.rect;
-    if (!rect) {
-      this.rect = hit;
-      this.data = new Uint8Array(hit.width * hit.height);
-      return hit;
-    }
-    const right = rect.x + rect.width;
-    const bottom = rect.y + rect.height;
-    if (x >= rect.x && y >= rect.y && x < right && y < bottom) return rect;
-
-    // 按现有容量扩展，避免拖动每跨过一列或一行都复制整个笔触。
-    const growX = Math.max(16, Math.ceil(rect.width / 2));
-    const growY = Math.max(16, Math.ceil(rect.height / 2));
-    const left = x < rect.x ? Math.max(bounds.x, Math.min(hit.x, rect.x - growX)) : rect.x;
-    const top = y < rect.y ? Math.max(bounds.y, Math.min(hit.y, rect.y - growY)) : rect.y;
-    const endX =
-      x >= right
-        ? Math.min(bounds.x + bounds.width, Math.max(hit.x + hit.width, right + growX))
-        : right;
-    const endY =
-      y >= bottom
-        ? Math.min(bounds.y + bounds.height, Math.max(hit.y + hit.height, bottom + growY))
-        : bottom;
-    const next = { x: left, y: top, width: endX - left, height: endY - top };
-    const grown = new Uint8Array(next.width * next.height);
-    const dx = rect.x - next.x;
-    const dy = rect.y - next.y;
-    for (let row = 0; row < rect.height; row++) {
-      const src = row * rect.width;
-      grown.set(this.data.subarray(src, src + rect.width), (row + dy) * next.width + dx);
-    }
-    this.rect = next;
-    this.data = grown;
-    return next;
   }
 }

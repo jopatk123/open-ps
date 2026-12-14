@@ -1,3 +1,4 @@
+import { blendPixel, type BlendMode } from './blendModes';
 import type { RGBA } from '../../lib/color';
 import type { Point, Rect } from '../../lib/geometry';
 import type { PixelBlock } from '../surface';
@@ -11,11 +12,14 @@ export function blendCoverage(
   color: RGBA,
   opacity: number,
   erase = false,
+  mode: BlendMode = 'normal',
 ): void {
   const x0 = Math.max(destRect.x, coverageRect.x);
   const y0 = Math.max(destRect.y, coverageRect.y);
   const x1 = Math.min(destRect.x + destRect.width, coverageRect.x + coverageRect.width);
   const y1 = Math.min(destRect.y + destRect.height, coverageRect.y + coverageRect.height);
+  const source =
+    mode === 'normal' || erase ? null : new Uint8ClampedArray([color.r, color.g, color.b, color.a]);
   const op = Math.max(0, Math.min(1, opacity));
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
@@ -24,6 +28,10 @@ export function blendCoverage(
       const sa = cov * op * (erase ? 1 : color.a / 255);
       if (sa <= 0) continue;
       const di = ((y - destRect.y) * dest.width + (x - destRect.x)) * 4;
+      if (source) {
+        blendPixel(dest.data, di, source, 0, cov * op, mode);
+        continue;
+      }
       const da = (dest.data[di + 3] ?? 0) / 255;
       if (erase) {
         const alpha = Math.round(255 * da * (1 - sa));

@@ -1,3 +1,4 @@
+import { defaultBrush } from '../../src/tools/brush/options';
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
@@ -129,7 +130,7 @@ describe('图层蒙版', () => {
     const painting = toolContext(d, {
       options: {
         ...toolContext(d).options,
-        brush: { size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
+        brush: { ...defaultBrush(), size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
       },
       setLivePaint(paint) {
         if (paint) painted = paint.type;

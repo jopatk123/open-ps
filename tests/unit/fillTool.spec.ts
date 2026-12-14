@@ -1,3 +1,4 @@
+import { defaultBrush } from '../../src/tools/brush/options';
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { Compositor } from '../../src/canvas/Compositor';
@@ -89,7 +90,7 @@ describe('填充工具', () => {
         move: { autoSelect: false, snap: true },
         marquee: { mode: 'new', shape: 'rect', feather: 0 },
         magicWand: { mode: 'new', tolerance: 32, contiguous: true },
-        brush: { size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
+        brush: { ...defaultBrush(), size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
         eyedropper: { sampleSize: 'point', sample: 'current' },
         clone: { size: 1, hardness: 100, opacity: 100, aligned: true },
         fill: {
