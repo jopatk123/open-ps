@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
+import { eyedropperCursor } from '../../src/tools/colorCursors';
 import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
 import { createDocument, embedFrame, setPickerColor } from './helpers';
 import { test } from './releaseServer';
@@ -856,7 +857,7 @@ test('逐字输入十六进制颜色并应用，再用 Alt 临时吸取白色', 
   const box = (await host.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.down('Alt');
-  await expect(host).toHaveCSS('cursor', 'crosshair');
+  await expect(host).toHaveCSS('cursor', eyedropperCursor);
   await page.mouse.down();
   await page.mouse.up();
   await page.keyboard.up('Alt');
