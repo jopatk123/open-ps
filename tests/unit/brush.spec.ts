@@ -117,3 +117,40 @@ it('橡皮擦按不透明度擦除并支持一步撤销', () => {
   doc.undo();
   expect(alpha()).toBe(255);
 });
+
+it('长斜线按块预览、一次撤销，重绘和历史不扩展为整幅图', async () => {
+  const { Compositor } = await import('../../src/canvas/Compositor');
+  const doc = createDocument({
+    name: 'diagonal',
+    width: 1024,
+    height: 1024,
+    baseLayerName: '背景',
+    nextLayerNumber: 1,
+  });
+  const compositor = new Compositor(doc);
+  compositor.composite();
+  let preview: import('../../src/document/ops/compositeLayers').TilePreview | undefined;
+  const ctx = toolContext(doc, {
+    setLivePaint(p) {
+      preview = p?.tiles;
+    },
+  });
+  const tool = new BrushTool();
+  tool.pointerDown(pointer(0.5, 0.5), ctx);
+  tool.pointerMove(pointer(1023.5, 1023.5), ctx);
+  const visible = { x: 0, y: 0, width: 256, height: 256 };
+  const tiles = compositor.previewTiles(preview!, visible);
+  expect(tiles).toHaveLength(2);
+  expect(compositor.previewTiles(preview!, visible)[0]).toBe(tiles[0]);
+  tool.pointerUp(pointer(1023.5, 1023.5), ctx);
+  expect(doc.history.usedBytes).toBeLessThan(1.1 * 1024 * 1024);
+  expect(doc.history.undoCount).toBe(1);
+  const alpha = () =>
+    readPixels(compositor.composite(), { x: 128, y: 128, width: 1, height: 1 }).data[3];
+  expect(alpha()).toBe(255);
+  doc.undo();
+  expect(alpha()).toBe(0);
+  doc.redo();
+  expect(alpha()).toBe(255);
+  compositor.dispose();
+});

@@ -1,3 +1,4 @@
+import { TiledCoverage } from '../brush/TiledCoverage';
 import type { Document } from '../../document/Document';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import type { Layer } from '../../document/Layer';
@@ -6,7 +7,7 @@ import { cloneBlock, layerRect } from '../../document/ops/floatPixels';
 import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import { intersectRect, type Point, type Rect } from '../../lib/geometry';
-import { CoverageMap } from '../brush/CoverageMap';
+import type { CoverageMap } from '../brush/CoverageMap';
 import { brushRadius } from '../brush/dab';
 import { walkStroke } from '../brush/walkStroke';
 import type { Tool, ToolContext, ToolOptionsSnapshot, ToolPointerEvent } from '../Tool';
@@ -25,7 +26,7 @@ interface Stroke {
   options: ToolOptionsSnapshot['clone'];
   snapshot: PixelBlock;
   offset: Point;
-  coverage: CoverageMap;
+  coverage: TiledCoverage;
   last: Point;
   carry: number;
   size: number;
@@ -82,7 +83,7 @@ export class CloneTool implements Tool {
         height: layer.surface.height,
       }),
       offset,
-      coverage: new CoverageMap(),
+      coverage: new TiledCoverage(),
       last: e.doc,
       carry: 0,
       size: ctx.options.clone.size,
@@ -132,7 +133,7 @@ export class CloneTool implements Tool {
     } else if (stroke.carry > 0) {
       stamp(stroke, stroke.last);
     }
-    if (!stroke.coverage.painted) return;
+    if (!stroke.coverage.tiles.size) return;
     const patch = strokePatch(stroke, ctx);
     if (patch) ctx.execute(patch);
     rememberAlignment(stroke);
@@ -176,25 +177,26 @@ function stamp(stroke: Stroke, at: Point): void {
 
 function publish(stroke: Stroke, ctx: ToolContext): void {
   const { coverage, layer, snapshot, offset, options } = stroke;
-  if (!coverage.rect || !coverage.painted) return;
-  ctx.setLivePaint({
-    type: 'clone',
-    layerId: layer.id,
-    rect: coverage.painted,
-    coverageRect: coverage.rect,
-    coverage: coverage.data,
-    source: snapshot,
-    sourceOrigin: { x: layer.x, y: layer.y },
-    offset,
-    opacity: options.opacity / 100,
+  coverage.publish(ctx, (coverage) => {
+    return {
+      type: 'clone',
+      layerId: layer.id,
+      rect: coverage.painted,
+      coverageRect: coverage.rect,
+      coverage: coverage.data,
+      source: snapshot,
+      sourceOrigin: { x: layer.x, y: layer.y },
+      offset,
+      opacity: options.opacity / 100,
+    };
   });
-  ctx.requestRender();
 }
 
-function strokePatch(
-  { layer, coverage, snapshot, offset, options }: Stroke,
-  ctx: ToolContext,
-): PixelPatchCommand | null {
+function strokePatch(stroke: Stroke, ctx: ToolContext) {
+  return stroke.coverage.command((coverage) => tilePatch(stroke, coverage, ctx));
+}
+function tilePatch(stroke: Stroke, coverage: CoverageMap, ctx: ToolContext) {
+  const { layer, snapshot, offset, options } = stroke;
   const rect = coverage.painted;
   if (!rect || !coverage.rect) return null;
   const before = readPixels(layer.surface, { ...rect, x: rect.x - layer.x, y: rect.y - layer.y });

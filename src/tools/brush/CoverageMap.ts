@@ -6,6 +6,7 @@ import { brushRadius, dabCoverage } from './dab';
  * 文档坐标上的笔触覆盖度。同一笔内用 max 合并盖印，不透明度留到合成时一次性乘上。
  */
 export class CoverageMap {
+  revision = 0;
   rect: Rect | null = null;
   painted: Rect | null = null;
   data: Uint8Array = new Uint8Array(0);
@@ -30,6 +31,8 @@ export class CoverageMap {
       height: Math.ceil(cy + radius) - y,
     });
     if (!hit) return;
+    this.#ensure(hit.x, hit.y, hit, bounds);
+    this.#ensure(hit.x + hit.width - 1, hit.y + hit.height - 1, hit, bounds);
     let minX = hit.x + hit.width;
     let minY = hit.y + hit.height;
     let maxX = hit.x - 1;
@@ -42,9 +45,10 @@ export class CoverageMap {
           (dabCoverage(x + 0.5 - cx, y + 0.5 - cy, radius, hardness / 100) * 255 * m) / 255,
         );
         if (coverage === 0) continue;
-        const rect = this.#ensure(x, y, hit, bounds);
+        const rect = this.rect!;
         const i = (y - rect.y) * rect.width + (x - rect.x);
-        this.data[i] = Math.max(this.data[i] ?? 0, coverage);
+        if (this.data[i]! >= coverage) continue;
+        this.data[i] = coverage;
         minX = Math.min(minX, x);
         minY = Math.min(minY, y);
         maxX = Math.max(maxX, x);
@@ -52,6 +56,7 @@ export class CoverageMap {
       }
     }
     if (minX <= maxX) {
+      this.revision++;
       this.painted = unionRect(this.painted, {
         x: minX,
         y: minY,

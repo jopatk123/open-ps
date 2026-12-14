@@ -87,8 +87,11 @@ export class DocumentView {
   ): void {
     const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
     let livePatch;
+    let tiles;
     if (!overlayOnly) {
       if (dropPreview) livePatch = previewLayerDrop(dropPreview.drag, this, dropPreview.drop);
+      else if (this.livePaint?.tiles)
+        tiles = this.compositor.previewTiles(this.livePaint.tiles, this.viewport.visibleDocRect());
       else if (this.livePaint) livePatch = this.compositor.compositeLive(this.livePaint);
     }
     renderView({
@@ -96,6 +99,7 @@ export class DocumentView {
       overlay,
       viewport: this.viewport,
       composite,
+      tiles,
       livePatch: livePatch ?? undefined,
       overlayOnly,
       paintOverlay: (g, viewport) => {

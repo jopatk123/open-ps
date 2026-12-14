@@ -1,3 +1,4 @@
+import { TiledCoverage } from '../brush/TiledCoverage';
 import { MaskPatchCommand } from '../../document/history/commands/MaskPatchCommand';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import type { Layer } from '../../document/Layer';
@@ -10,7 +11,7 @@ import type { RGBA } from '../../lib/color';
 import { intersectRect, type Point, type Rect } from '../../lib/geometry';
 import type { Tool, ToolContext, ToolOptionsSnapshot, ToolPointerEvent } from '../Tool';
 import { blendCoverage } from '../../document/ops/blendCoverage';
-import { CoverageMap } from './CoverageMap';
+import type { CoverageMap } from './CoverageMap';
 import { brushRadius } from './dab';
 import { walkStroke } from './walkStroke';
 
@@ -22,7 +23,7 @@ interface Stroke {
   bounds: Rect;
   options: ToolOptionsSnapshot['brush'];
   color: RGBA;
-  coverage: CoverageMap;
+  coverage: TiledCoverage;
   last: Point;
   carry: number;
   size: number;
@@ -68,7 +69,7 @@ export class BrushTool implements Tool {
         maskMode: this.id === 'eraser' ? 'hide' : ctx.options.brush.maskMode,
       },
       color: { ...ctx.foreground },
-      coverage: new CoverageMap(),
+      coverage: new TiledCoverage(),
       last: e.doc,
       carry: 0,
       size: ctx.options.brush.size,
@@ -161,37 +162,37 @@ function stamp(stroke: Stroke, at: Point): void {
 
 function publish(stroke: Stroke, ctx: ToolContext): void {
   const { coverage, layer, color, options, editingMask } = stroke;
-  if (!coverage.rect || !coverage.painted) return;
-  if (editingMask) {
-    ctx.setLivePaint({
-      type: 'maskBrush',
-      layerId: layer.id,
-      rect: coverage.painted,
-      coverageRect: coverage.rect,
-      coverage: coverage.data,
-      hide: options.maskMode === 'hide',
-      opacity: options.opacity / 100,
-    });
-  } else {
-    ctx.setLivePaint({
-      type: 'brush',
-      erase: stroke.erase,
-      layerId: layer.id,
-      rect: coverage.painted,
-      coverageRect: coverage.rect,
-      coverage: coverage.data,
-      color,
-      opacity: options.opacity / 100,
-    });
-  }
-  ctx.requestRender();
+  coverage.publish(ctx, (coverage) => {
+    if (editingMask) {
+      return {
+        type: 'maskBrush',
+        layerId: layer.id,
+        rect: coverage.painted,
+        coverageRect: coverage.rect,
+        coverage: coverage.data,
+        hide: options.maskMode === 'hide',
+        opacity: options.opacity / 100,
+      };
+    } else {
+      return {
+        type: 'brush',
+        erase: stroke.erase,
+        layerId: layer.id,
+        rect: coverage.painted,
+        coverageRect: coverage.rect,
+        coverage: coverage.data,
+        color,
+        opacity: options.opacity / 100,
+      };
+    }
+  });
 }
 
-function strokePatch(
-  stroke: Stroke,
-  ctx: ToolContext,
-): PixelPatchCommand | MaskPatchCommand | null {
-  const { layer, coverage, color, options, editingMask } = stroke;
+function strokePatch(stroke: Stroke, ctx: ToolContext) {
+  return stroke.coverage.command((coverage) => tilePatch(stroke, coverage, ctx));
+}
+function tilePatch(stroke: Stroke, coverage: CoverageMap, ctx: ToolContext) {
+  const { layer, color, options, editingMask } = stroke;
   const rect = coverage.painted;
   if (!rect || !coverage.rect) return null;
   if (editingMask) return maskStrokePatch(layer, coverage, rect, options, ctx);

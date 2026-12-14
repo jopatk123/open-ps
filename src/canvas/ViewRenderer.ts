@@ -20,6 +20,7 @@ export function renderView(opts: {
   overlay: HTMLCanvasElement;
   viewport: Viewport;
   composite: Surface;
+  tiles?: { surface: Surface; rect: Rect }[];
   livePatch?: { surface: Surface; rect: Rect };
   paintOverlay?: OverlayPainter;
   overlayOnly?: boolean;
@@ -45,8 +46,7 @@ export function renderView(opts: {
     ctx.imageSmoothingEnabled = z < 2;
     ctx.imageSmoothingQuality = z < 1 ? 'high' : 'low';
     drawComposite(ctx, composite, docWidth, docHeight);
-    if (opts.livePatch) {
-      const { surface, rect } = opts.livePatch;
+    for (const { surface, rect } of opts.tiles ?? (opts.livePatch ? [opts.livePatch] : [])) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(rect.x, rect.y, rect.width, rect.height);

@@ -20,7 +20,7 @@ export interface ViewState {
 }
 
 export type DocumentEvents = {
-  pixels: { layerId: LayerId; rect: Rect };
+  pixels: { layerId: LayerId; rect: Rect; regions?: Rect[] };
   structure: void;
   selection: void;
   history: void;

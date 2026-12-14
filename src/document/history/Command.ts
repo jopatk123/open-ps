@@ -12,7 +12,7 @@ export interface Command {
   readonly byteSize: number;
   readonly affects?: CommandAffects;
   readonly changesSelection?: boolean;
-  readonly pixelDirty?: { layerId: LayerId; rect: Rect };
+  readonly pixelDirty?: { layerId: LayerId; rect: Rect; regions?: Rect[] };
 }
 
 /** 把多个命令合成一步撤销（例如向下合并）。 */
@@ -40,13 +40,15 @@ export class CompositeCommand implements Command {
     return this.parts.some((part) => part.changesSelection || part.affects === 'selection');
   }
 
-  get pixelDirty(): { layerId: LayerId; rect: Rect } | undefined {
-    let dirty: { layerId: LayerId; rect: Rect } | undefined;
+  get pixelDirty(): { layerId: LayerId; rect: Rect; regions?: Rect[] } | undefined {
+    let dirty: { layerId: LayerId; rect: Rect; regions?: Rect[] } | undefined;
+    const regions: Rect[] = [];
     for (const part of this.parts) {
       if (part.affects === 'selection') continue;
       const next = part.pixelDirty;
       if (!next || (dirty && dirty.layerId !== next.layerId)) return undefined;
-      dirty = { layerId: next.layerId, rect: unionRect(dirty?.rect ?? null, next.rect) };
+      regions.push(...(next.regions ?? [next.rect]));
+      dirty = { regions, layerId: next.layerId, rect: unionRect(dirty?.rect ?? null, next.rect) };
     }
     return dirty;
   }

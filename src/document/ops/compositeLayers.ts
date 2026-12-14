@@ -30,7 +30,10 @@ import { fadePixelAlpha } from './pixelMix';
 const FALLBACK_BLOCK_PIXELS = 1024 * 1024;
 
 /** 文档图层在指针操作期间的临时预览。 */
-export type LivePaint =
+export interface TilePreview {
+  patches(): Iterable<{ key: object; revision: number; paint: LivePaint }>;
+}
+export type LivePaint = { tiles?: TilePreview } & (
   | {
       type: 'brush';
       erase?: boolean;
@@ -91,7 +94,8 @@ export type LivePaint =
       coverage: Uint8Array;
       hide: boolean;
       opacity: number;
-    };
+    }
+);
 
 export function compositeLayers(
   layers: readonly Layer[],
