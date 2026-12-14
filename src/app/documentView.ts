@@ -1,3 +1,4 @@
+import { drawSelectionMask } from '../canvas/overlays/selectionMask';
 import type { SelectionPreview } from '../tools/Tool';
 import { layerRect } from '../document/Layer';
 import { Compositor } from '../canvas/Compositor';
@@ -21,6 +22,7 @@ export class DocumentView {
   readonly compositor: Compositor;
   livePaint: LivePaint | null = null;
   antsOffset = 0;
+  showSelectionMask = false;
 
   constructor(doc: Document) {
     this.doc = doc;
@@ -112,7 +114,8 @@ export class DocumentView {
             : preview?.offset;
         const selection = preview ? preview.selection : this.doc.selection;
         if (selection && live?.type !== 'transform') {
-          drawMarchingAnts(g, selection, viewport, this.antsOffset, offset);
+          if (this.showSelectionMask) drawSelectionMask(g, selection, viewport, offset);
+          else drawMarchingAnts(g, selection, viewport, this.antsOffset, offset);
         }
         extra?.(g, viewport);
       },

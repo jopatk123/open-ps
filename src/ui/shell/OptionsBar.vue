@@ -30,6 +30,10 @@ function swapDimensions() {
   [d.x, d.y] = [d.y, d.x];
 }
 
+const maskVisible = computed(() => {
+  void workspace.overlayEpoch;
+  return workspace.activeView()?.showSelectionMask ?? false;
+});
 const selectionModes: Array<{ id: SelectionMode; icon: IconName; label: string }> = [
   { id: 'new', icon: 'selNew', label: S.options.selectionModes.new },
   { id: 'add', icon: 'selAdd', label: S.options.selectionModes.add },
@@ -562,6 +566,13 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
     </template>
     <template v-if="ctx.hasSelection && !workspace.toolSession">
       <span class="ps-sep-v" />
+      <label class="ps-check"
+        ><input
+          type="checkbox"
+          :checked="maskVisible"
+          @change="workspace.toggleSelectionMask()"
+        />{{ S.options.maskPreview }}</label
+      >
       <button class="ps-btn" :disabled="!isEnabled(fill, ctx)" @click="runCommand(fill)">
         {{ fill.label }}
       </button>

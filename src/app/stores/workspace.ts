@@ -436,6 +436,12 @@ export const useWorkspaceStore = defineStore('workspace', {
     ) {
       runPaintActiveView(this, screen, overlay, overlayOnly, dropPreview);
     },
+    toggleSelectionMask() {
+      const view = this.activeView();
+      if (!view) return;
+      view.showSelectionMask = !view.showSelectionMask;
+      this.bumpOverlay();
+    },
     bumpOverlay() {
       this.overlayEpoch += 1;
     },

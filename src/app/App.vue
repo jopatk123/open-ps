@@ -48,7 +48,13 @@ const keyDeps = {
   resetForeground: () => shell.resetForeground(),
   setSpaceDown: (down: boolean) => shell.setSpaceDown(down),
   setAltDown: (down: boolean) => shell.setAltDown(down),
-  handleToolKey: (e: KeyboardEvent) => workspace.handleToolKey(e),
+  handleToolKey: (e: KeyboardEvent) => {
+    if (e.code === 'KeyQ' && !e.shiftKey && workspace.activeDocument()?.selection) {
+      if (!e.repeat) workspace.toggleSelectionMask();
+      return true;
+    }
+    return workspace.handleToolKey(e);
+  },
 };
 const dispatchKeydown = createKeyDownHandler(keyDeps);
 function onKeydown(e: KeyboardEvent) {

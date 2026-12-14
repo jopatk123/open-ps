@@ -225,6 +225,7 @@ export const S = {
     fillExpand: '扩展:',
     antiAlias: '消除锯齿',
     fillSampleHint: '按可见图层的合成颜色判断范围，只填充当前图层',
+    maskPreview: '遮罩预览 (Q)',
     marqueeRect: '矩形选框',
     marqueeEllipse: '椭圆选框',
     feather: '羽化:',
