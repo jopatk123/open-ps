@@ -28,6 +28,7 @@ export type SampleSource = 'all' | 'current';
 
 export interface ToolOptionsSnapshot {
   transformLinked?: boolean;
+  transformSnap?: boolean;
   cropRatio?: number;
   move: { autoSelect: boolean; snap: boolean };
   marquee: { mode: MarqueeMode; shape: MarqueeShape; feather: number };

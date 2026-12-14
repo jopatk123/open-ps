@@ -236,6 +236,7 @@ export const S = {
     height: '变换高度',
     rotation: '旋转角度',
     link: '锁定宽高比',
+    snapHint: '对齐画布和可见图层，旋转靠近 45° 的倍数时吸附。按住 Ctrl 或 ⌘ 暂停吸附',
     units: '切换宽高单位（% / px）',
     flipX: '水平翻转',
     flipY: '垂直翻转',

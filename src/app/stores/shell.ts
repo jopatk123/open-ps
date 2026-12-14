@@ -39,6 +39,7 @@ function defaultToolOptions(): ToolOptions {
 export const useShellStore = defineStore('shell', {
   state: () => ({
     transformLinked: true,
+    transformSnap: true,
     cropRatio: 0,
     activeToolId: 'move' as ToolId,
     toolOptions: defaultToolOptions(),

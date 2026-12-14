@@ -164,9 +164,28 @@ function onPointerMove(e: PointerEvent) {
   if (captured === null) workspace.handleCanvasHover(toScreen(e));
 }
 
+let transformInput: ReturnType<typeof toInput> = null;
+function onTransformModifier(e: KeyboardEvent) {
+  if (
+    captured === null ||
+    !workspace.transformSession ||
+    !transformInput ||
+    e.repeat ||
+    !['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)
+  )
+    return;
+  workspace.handleCanvasPointer('move', captured, {
+    ...transformInput,
+    shift: e.shiftKey,
+    alt: e.altKey,
+    ctrl: e.ctrlKey || e.metaKey,
+  });
+}
+
 function onCapturedPointerMove(e: PointerEvent) {
   if (captured !== e.pointerId || crossDrag.move(e)) return;
   const ev = toInput(e);
+  if (workspace.transformSession) transformInput = ev;
   if (ev) workspace.handleCanvasPointer('move', e.pointerId, ev);
 }
 
@@ -205,6 +224,8 @@ function attachWindowPointer() {
   window.addEventListener('pointermove', onCapturedPointerMove, true);
   window.addEventListener('pointerup', onPointerEnd, true);
   window.addEventListener('pointercancel', onPointerCancel, true);
+  window.addEventListener('keydown', onTransformModifier, true);
+  window.addEventListener('keyup', onTransformModifier, true);
   window.addEventListener('keydown', crossDrag.onKey, true);
   window.addEventListener('keyup', crossDrag.onKey, true);
 }
@@ -213,6 +234,8 @@ function detachWindowPointer() {
   window.removeEventListener('pointermove', onCapturedPointerMove, true);
   window.removeEventListener('pointerup', onPointerEnd, true);
   window.removeEventListener('pointercancel', onPointerCancel, true);
+  window.removeEventListener('keydown', onTransformModifier, true);
+  window.removeEventListener('keyup', onTransformModifier, true);
   window.removeEventListener('keydown', crossDrag.onKey, true);
   window.removeEventListener('keyup', crossDrag.onKey, true);
 }
@@ -220,6 +243,7 @@ function detachWindowPointer() {
 function releaseCapture() {
   const id = captured;
   captured = null;
+  transformInput = null;
   window.clearTimeout(pointerLossTimer);
   pointerLossTimer = undefined;
   crossDrag.clear();

@@ -21,6 +21,7 @@ export function usePreferences() {
   const { brush, clone, magicWand, fill, marquee } = shell.toolOptions;
   const fields = () => ({
     transformLinked: shell.transformLinked,
+    transformSnap: shell.transformSnap,
     recentColors: shell.recentColors,
     favoriteColors: shell.favoriteColors,
     brushSize: brush.size,
@@ -48,6 +49,7 @@ export function usePreferences() {
         const n = saved[name];
         return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
       }
+      if (typeof saved.transformSnap === 'boolean') shell.transformSnap = saved.transformSnap;
       if (typeof saved.transformLinked === 'boolean') shell.transformLinked = saved.transformLinked;
       shell.recentColors = restorePalette(saved.recentColors);
       shell.favoriteColors = restorePalette(saved.favoriteColors);

@@ -151,6 +151,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     viewport: view.viewport,
     options: {
       transformLinked: shell.transformLinked,
+      transformSnap: shell.transformSnap,
       cropRatio: shell.cropRatio === -1 ? doc.width / doc.height : shell.cropRatio,
       move: { ...shell.toolOptions.move },
       marquee: { ...shell.toolOptions.marquee },

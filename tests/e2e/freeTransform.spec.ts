@@ -69,3 +69,45 @@ test('自由变换记忆比例开关，非法数值不会被 Enter 提交', asyn
   await bar.getByRole('button', { name: /切换宽高单位/ }).click();
   await expect(width).toHaveValue('100');
 });
+
+test('自由变换拖动显示参考线，按下 Ctrl 即时解除，松手清除参考线', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 200, height: 160 });
+  const host = page.getByRole('region', { name: '画布' });
+  const rect = (await host.boundingBox())!;
+  const x = Math.round(rect.x + rect.width / 2),
+    y = Math.round(rect.y + rect.height / 2);
+  const bar = page.locator('.transform-options');
+  const center = bar.getByRole('textbox', { name: '中心 X' });
+  const hasGuide = () =>
+    host.locator('canvas.overlay').evaluate((canvas: HTMLCanvasElement) => {
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i] === 255 && data[i + 1] === 36 && data[i + 2] === 189 && data[i + 3] === 255)
+          return true;
+      return false;
+    });
+  await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^自由变换/ }).click();
+  await center.fill('130');
+  await page.mouse.move(x + 30, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 3, y + 12);
+  await expect(center).toHaveValue('100');
+  await expect.poll(hasGuide).toBe(true);
+  await page.keyboard.down('Control');
+  await expect(center).toHaveValue('103');
+  await expect.poll(hasGuide).toBe(false);
+  await page.keyboard.up('Control');
+  await expect(center).toHaveValue('100');
+  await page.mouse.up();
+  await expect.poll(hasGuide).toBe(false);
+  const snap = bar.getByRole('checkbox', { name: '吸附' });
+  await snap.uncheck();
+  await center.fill('130');
+  await page.mouse.move(x + 30, y + 12);
+  await page.mouse.down();
+  await page.mouse.move(x + 3, y + 12);
+  await page.mouse.up();
+  await expect(center).toHaveValue('103');
+});

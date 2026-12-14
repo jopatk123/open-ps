@@ -18,6 +18,15 @@ import {
 import type { Point, Rect } from '../../lib/geometry';
 import type { ToolContext, ToolPointerEvent } from '../Tool';
 
+import { drawGuides, type Guide } from '../move/snapGuides';
+import {
+  collectTargets,
+  snapAngle,
+  snapMove,
+  snapScale,
+  type Targets,
+  type Alignment,
+} from './snapping';
 import { drawTransform, handleCursor, hitTest, rotateCursor } from './overlay';
 import { editBox, normalizeAngle, type TransformEdit } from './parameters';
 
@@ -34,6 +43,8 @@ export class FreeTransformMode {
   readonly #sourceRect: Rect;
   readonly #selection: Selection | null;
   #pointer: Point | null = null;
+  #targets?: Targets;
+  #guides: Guide[] = [];
   #box: TransformBox;
   #drag: Drag | null = null;
   #closed = false;
@@ -119,6 +130,7 @@ export class FreeTransformMode {
     const hit = hitTest(this.#box, e.screen, ctx.viewport);
     if (!hit) return;
     this.#pointer = null;
+    this.#guides = [];
     if (hit === 'move') this.#drag = { kind: 'move', start: this.#box, origin: { ...e.doc } };
     else if (hit === 'rotate')
       this.#drag = { kind: 'rotate', start: this.#box, origin: { ...e.doc } };
@@ -137,7 +149,9 @@ export class FreeTransformMode {
   pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
     if (!this.#drag || !this.isCurrent(ctx.doc)) return;
     this.#pointer = e.screen;
-    this.#box = nextBox(this.#drag, e, ctx.options.transformLinked ?? true);
+    const result = this.#dragResult(this.#drag, e, ctx);
+    this.#box = result.box;
+    this.#guides = result.guides;
     this.#preview(ctx);
   }
 
@@ -145,7 +159,7 @@ export class FreeTransformMode {
     const drag = this.#drag;
     this.#drag = null;
     if (!drag || !this.isCurrent(ctx.doc)) return;
-    this.#box = nextBox(drag, e, ctx.options.transformLinked ?? true);
+    this.#box = this.#dragResult(drag, e, ctx).box;
     this.#preview(ctx);
   }
 
@@ -216,7 +230,40 @@ export class FreeTransformMode {
       this.#drag && this.#pointer
         ? { at: this.#pointer, text: dragLabel(this.#drag, this.#box) }
         : null;
+    if (this.#drag) drawGuides(g, ctx, this.#guides, '#ff24bd');
     drawTransform(g, ctx.viewport, this.#box, tip);
+  }
+
+  #snapTargets(): Targets {
+    return (this.#targets ??= collectTargets(this.#doc));
+  }
+
+  #dragResult(drag: Drag, e: ToolPointerEvent, ctx: ToolContext): Alignment {
+    const { start } = drag;
+    const snap = ctx.options.transformSnap !== false && !e.ctrl;
+    const zoom = ctx.viewport.zoom;
+    if (drag.kind === 'rotate') {
+      if (e.doc.x === drag.origin.x && e.doc.y === drag.origin.y) return { box: start, guides: [] };
+      const box = applyRotate(start, drag.origin, e.doc, e.shift);
+      box.rotation = normalizeAngle(snap && !e.shift ? snapAngle(box.rotation) : box.rotation);
+      return { box, guides: [] };
+    }
+    if (drag.kind === 'move') {
+      const box = applyMove(start, drag.origin, e.doc, e.shift);
+      if (!snap || (box.cx === start.cx && box.cy === start.cy)) return { box, guides: [] };
+      return snapMove(start, box, this.#snapTargets(), zoom, e.shift);
+    }
+    const point = { x: e.doc.x + drag.offset.x, y: e.doc.y + drag.offset.y };
+    const linked = ctx.options.transformLinked ?? true;
+    const lock = drag.handle.length === 2 ? linked !== e.shift : e.shift;
+    const opts = { alt: e.alt, shift: lock, aspect: Math.abs(start.width / start.height) };
+    const box = applyScale(start, drag.handle, point, opts);
+    if (
+      !snap ||
+      (Math.abs(box.width - start.width) < 1e-7 && Math.abs(box.height - start.height) < 1e-7)
+    )
+      return { box, guides: [] };
+    return snapScale(start, box, drag.handle, opts, this.#snapTargets(), zoom);
   }
 
   #preview(ctx: ToolContext): void {
@@ -245,21 +292,6 @@ export class FreeTransformMode {
     ctx.setToolSession(false);
     ctx.requestOverlay();
   }
-}
-
-function nextBox(drag: Drag, e: ToolPointerEvent, linked: boolean): TransformBox {
-  if (drag.kind === 'move') return applyMove(drag.start, drag.origin, e.doc, e.shift);
-  if (drag.kind === 'rotate') {
-    const box = applyRotate(drag.start, drag.origin, e.doc, e.shift);
-    return { ...box, rotation: normalizeAngle(box.rotation) };
-  }
-  const point = { x: e.doc.x + drag.offset.x, y: e.doc.y + drag.offset.y };
-  const lock = drag.handle.length === 2 ? linked !== e.shift : e.shift;
-  return applyScale(drag.start, drag.handle, point, {
-    alt: e.alt,
-    shift: lock,
-    aspect: Math.abs(drag.start.width / drag.start.height),
-  });
 }
 
 function dragLabel(drag: Drag, box: TransformBox) {

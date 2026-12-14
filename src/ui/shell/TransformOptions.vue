@@ -108,6 +108,9 @@ function keydown(e: KeyboardEvent, field: TransformField) {
       </button>
       <span v-if="field === 'rotation'">°</span>
     </template>
+    <label class="ps-check" :title="S.transform.snapHint" @mousedown.prevent="finishInput"
+      ><input v-model="shell.transformSnap" type="checkbox" />{{ S.options.snap }}</label
+    >
     <span class="ps-sep-v" />
     <button
       v-for="action in actions"
@@ -143,7 +146,7 @@ label {
 label {
   margin-left: 4px;
 }
-input {
+input[type='text'] {
   width: 64px;
   font-variant-numeric: tabular-nums;
 }
