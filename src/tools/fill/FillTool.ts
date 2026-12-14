@@ -28,12 +28,13 @@ export class FillTool implements Tool {
     if (!ctx.ensureRasterized(() => this.pointerDown(e, ctx))) return;
     const { opacity } = ctx.options.fill;
     const color = { ...ctx.foreground };
-    this.#job.start(ctx, layer, local, ctx.options.fill, (mask) => {
+    this.#job.start(ctx, layer, local, ctx.options.fill, (mask, coverageRect, dirty) => {
       const cmd = createCoverageEdit(ctx.doc, {
         coverage: mask,
         color,
         opacity: opacity / 100,
-        selection,
+        coverageRect,
+        dirty,
         label: ctx.historyLabel('fill'),
       });
       if (cmd) ctx.execute(cmd);

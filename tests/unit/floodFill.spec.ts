@@ -4,9 +4,14 @@ import { handleFilterRequest } from '../../src/filters/dispatch';
 import {
   FLOOD_FILL_WORKER_PIXELS,
   colorMatches,
-  floodFillMask,
+  floodFillRegion,
+  type FloodFillInput,
   shouldOffloadFloodFill,
 } from '../../src/filters/floodFill';
+
+function floodFillMask(input: FloodFillInput) {
+  return floodFillRegion(input).mask;
+}
 
 function rgba(w: number, h: number, fill: [number, number, number, number]): Uint8ClampedArray {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -125,4 +130,48 @@ describe('洪水填充', () => {
     expect(response.jobId).toBe(7);
     expect([...new Uint8Array(response.mask)]).toEqual([...expected]);
   });
+});
+
+it('完全透明的像素忽略隐藏 RGB', () => {
+  expect(colorMatches(Uint8Array.of(200, 30, 0, 0), 0, 0, 0, 0, 0, 0)).toBe(true);
+});
+it('边缘仅过渡一圈，扩展按像素推进，Worker 保留选区权重', () => {
+  const data = rgba(5, 1, [64, 0, 0, 255]);
+  setPx(data, 5, 0, 0, [0, 0, 0, 255]);
+  const input = { width: 5, height: 1, x: 0, y: 0, tolerance: 32, contiguous: true };
+  expect([...floodFillMask({ ...input, data })]).toEqual([255, 0, 0, 0, 0]);
+  expect([...floodFillMask({ ...input, data, antiAlias: true })]).toEqual([255, 128, 0, 0, 0]);
+  const result = handleFilterRequest({
+    ...input,
+    type: 'floodFill',
+    jobId: 1,
+    pixels: data.buffer as ArrayBuffer,
+    antiAlias: true,
+    expand: 1,
+    selection: Uint8Array.of(255, 255, 128, 255, 255),
+  });
+  if (result.type !== 'done' || !result.mask) throw new Error('missing mask');
+  expect([...new Uint8Array(result.mask)]).toEqual([255, 255, 64, 0, 0]);
+  expect(result.bounds).toEqual({ x: 0, y: 0, width: 3, height: 1 });
+});
+it('消除锯齿平滑斜线台阶，不侵入直边', () => {
+  const data = rgba(3, 2, [0, 0, 0, 255]);
+  for (const [x, y] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ] as const)
+    setPx(data, 3, x, y, [255, 255, 255, 255]);
+  expect([
+    ...floodFillMask({
+      data,
+      width: 3,
+      height: 2,
+      x: 0,
+      y: 0,
+      tolerance: 0,
+      contiguous: true,
+      antiAlias: true,
+    }),
+  ]).toEqual([255, 255, 0, 255, 32, 0]);
 });

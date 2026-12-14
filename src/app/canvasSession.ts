@@ -177,6 +177,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     setLivePaint: (paint: LivePaint | null) => {
       view.livePaint = paint;
     },
+    composite: () => view.compositor.composite(),
     sampleColor: (x, y) => store.sampleColor(x, y),
     adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
     reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),

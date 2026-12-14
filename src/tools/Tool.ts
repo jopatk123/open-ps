@@ -1,3 +1,4 @@
+import type { Surface } from '../document/surface';
 import type { LivePaint } from '../document/ops/compositeLayers';
 import type { Viewport } from '../canvas/Viewport';
 import type { Command } from '../document/history/Command';
@@ -36,7 +37,14 @@ export interface ToolOptionsSnapshot {
   brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
-  fill: { tolerance: number; contiguous: boolean; opacity: number };
+  fill: {
+    tolerance: number;
+    contiguous: boolean;
+    opacity: number;
+    antiAlias: boolean;
+    expand: number;
+    allLayers: boolean;
+  };
   text: TextToolOptions;
 }
 
@@ -105,6 +113,7 @@ export interface ToolContext {
   execute(cmd: Command): void;
   setForeground(hex: string): void;
   setLivePaint(paint: LivePaint | null): void;
+  composite(): Surface;
   sampleColor(docX: number, docY: number): RGBA | null;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
   reportFloodFillError(): void;

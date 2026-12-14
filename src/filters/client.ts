@@ -1,5 +1,10 @@
 import { colorAdjust, type ColorAdjustOp } from './colorAdjust';
-import { floodFillMask, shouldOffloadFloodFill, type FloodFillInput } from './floodFill';
+import {
+  floodFillRegion,
+  shouldOffloadFloodFill,
+  type FloodResult,
+  type FloodFillInput,
+} from './floodFill';
 import { gaussianBlur } from './gaussianBlur';
 import type { FilterRequest, FilterResponse } from './protocol';
 import { unsharpMask } from './unsharpMask';
@@ -10,7 +15,7 @@ export type FilterPixelsInput = {
   height: number;
 };
 
-type JobOk = { pixels?: Uint8ClampedArray; mask?: Uint8Array };
+type JobOk = { pixels?: Uint8ClampedArray; mask?: Uint8Array; bounds?: FloodResult['bounds'] };
 
 let worker: Worker | null = null;
 let nextJob = 1;
@@ -46,6 +51,7 @@ function getWorker(): Worker {
     else {
       job.resolve({
         pixels: msg.pixels ? new Uint8ClampedArray(msg.pixels) : undefined,
+        bounds: msg.bounds,
         mask: msg.mask ? new Uint8Array(msg.mask) : undefined,
       });
     }
@@ -122,7 +128,7 @@ function copyBuffer(data: Uint8ClampedArray): ArrayBuffer {
 
 type FloodFillSnapshot = FloodFillInput & { data: Uint8ClampedArray<ArrayBuffer> };
 
-function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promise<Uint8Array> {
+function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promise<FloodResult> {
   const pixels = input.data.buffer;
   const request: FilterRequest = {
     type: 'floodFill',
@@ -134,17 +140,28 @@ function floodFillOnWorker(input: FloodFillSnapshot, signal: AbortSignal): Promi
     y: input.y,
     tolerance: input.tolerance,
     contiguous: input.contiguous,
+    selection: input.selection,
+    antiAlias: input.antiAlias,
+    expand: input.expand,
   };
-  return runOnWorker(request, [pixels], signal).then((result) => result.mask ?? new Uint8Array());
+  return runOnWorker(
+    request,
+    input.selection ? [pixels, input.selection.buffer] : [pixels],
+    signal,
+  ).then(({ mask, bounds }) => {
+    if (!mask || bounds === undefined) throw new Error('填充结果不完整');
+    return { mask, bounds };
+  });
 }
 
 /** 小图同步；大图把 readPixels 刚生成的完整缓冲区转移给 Worker。 */
 export function runFloodFill(
   input: FloodFillSnapshot,
   signal: AbortSignal,
-): Uint8Array | Promise<Uint8Array> {
+): FloodResult | Promise<FloodResult> {
   const count = input.width * input.height;
-  if (!shouldOffloadFloodFill(count) || !inBrowserCanvas()) return floodFillMask(input);
+  const passes = 1 + (input.expand ?? 0) + Number(!!input.antiAlias) + Number(!!input.selection);
+  if (!shouldOffloadFloodFill(count * passes) || !inBrowserCanvas()) return floodFillRegion(input);
   return floodFillOnWorker(input, signal);
 }
 

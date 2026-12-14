@@ -1,5 +1,5 @@
 import { colorAdjust } from './colorAdjust';
-import { floodFillMask } from './floodFill';
+import { floodFillRegion } from './floodFill';
 import { gaussianBlur } from './gaussianBlur';
 import type { FilterRequest, FilterResponse } from './protocol';
 import { unsharpMask } from './unsharpMask';
@@ -25,19 +25,14 @@ export function handleFilterRequest(
     if (request.type === 'floodFill') {
       const pixels = asPixels(request);
       if (!(pixels instanceof Uint8ClampedArray)) return pixels;
-      const mask = floodFillMask(
+      const { mask, bounds } = floodFillRegion(
         {
           data: pixels,
-          width: request.width,
-          height: request.height,
-          x: request.x,
-          y: request.y,
-          tolerance: request.tolerance,
-          contiguous: request.contiguous,
+          ...request,
         },
         onProgress,
       );
-      return { type: 'done', jobId: request.jobId, mask: bufferOf(mask) };
+      return { type: 'done', jobId: request.jobId, mask: mask.buffer as ArrayBuffer, bounds };
     }
     const pixels = asPixels(request);
     if (!(pixels instanceof Uint8ClampedArray)) return pixels;

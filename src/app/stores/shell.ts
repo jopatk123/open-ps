@@ -4,7 +4,12 @@
 import { defineStore } from 'pinia';
 import { S } from '../strings';
 import type { ToolId } from '../toolDefs';
-import { defaultTextToolOptions, type MarqueeShape, type TextToolOptions } from '../../tools/Tool';
+import {
+  defaultTextToolOptions,
+  type MarqueeShape,
+  type ToolOptionsSnapshot,
+  type TextToolOptions,
+} from '../../tools/Tool';
 
 export type SelectionMode = 'new' | 'add' | 'subtract' | 'intersect';
 export type TextAlign = 'left' | 'center' | 'right';
@@ -16,7 +21,7 @@ export interface ToolOptions {
   brush: { size: number; hardness: number; opacity: number; maskMode: 'hide' | 'reveal' };
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
   clone: { size: number; hardness: number; opacity: number; aligned: boolean };
-  fill: { tolerance: number; contiguous: boolean; opacity: number };
+  fill: ToolOptionsSnapshot['fill'];
   text: TextToolOptions;
 }
 
@@ -31,7 +36,14 @@ function defaultToolOptions(): ToolOptions {
     brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
     eyedropper: { sampleSize: 'point', sample: 'all' },
     clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
-    fill: { tolerance: 32, contiguous: true, opacity: 100 },
+    fill: {
+      tolerance: 32,
+      contiguous: true,
+      antiAlias: true,
+      expand: 0,
+      allLayers: false,
+      opacity: 100,
+    },
     text: defaultTextToolOptions(S.fonts[0]!.value),
   };
 }

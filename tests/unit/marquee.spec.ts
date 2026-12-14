@@ -37,7 +37,14 @@ function ctxOf(d: Document, space = false): ToolContext {
       brush: { size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
       eyedropper: { sampleSize: 'point', sample: 'all' },
       clone: { size: 20, hardness: 100, opacity: 100, aligned: true },
-      fill: { tolerance: 32, contiguous: true, opacity: 100 },
+      fill: {
+        tolerance: 32,
+        contiguous: true,
+        antiAlias: true,
+        expand: 0,
+        allLayers: false,
+        opacity: 100,
+      },
       text: defaultTextToolOptions('sans-serif', { fontSize: 16 }),
     },
     foreground: { r: 0, g: 0, b: 0, a: 255 },
@@ -65,6 +72,9 @@ function ctxOf(d: Document, space = false): ToolContext {
       return null;
     },
     adjustBrush() {},
+    composite() {
+      throw new Error('未提供合成画面');
+    },
     reportFloodFillError() {},
     reportLayerSurfaceTooLarge() {},
     historyLabel(kind) {

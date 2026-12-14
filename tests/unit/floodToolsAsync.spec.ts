@@ -10,9 +10,12 @@ import { pointer, toolContext } from './toolContext';
 
 vi.mock('../../src/filters/client');
 
+function fullMask() {
+  return { mask: new Uint8Array(4).fill(255), bounds: { x: 0, y: 0, width: 2, height: 2 } };
+}
 function pendingMask() {
-  let resolve!: (mask: Uint8Array) => void;
-  const promise = new Promise<Uint8Array>((done) => {
+  let resolve!: (mask: ReturnType<typeof fullMask>) => void;
+  const promise = new Promise<ReturnType<typeof fullMask>>((done) => {
     resolve = done;
   });
   return { promise, resolve };
@@ -44,7 +47,7 @@ describe.each([
     doc.activeLayer!.locked = true;
     tool.pointerDown(pointer(0, 0), ctx);
     expect(tool.busy()).toBe(tool.id === 'magicWand');
-    pending.resolve(new Uint8Array(4).fill(255));
+    pending.resolve(fullMask());
     await pending.promise;
     expect(tool.busy()).toBe(false);
     expect(doc.selection?.contains(0, 0) ?? false).toBe(tool.id === 'magicWand');
@@ -77,7 +80,7 @@ describe.each([
     change({ doc, tool, ctx });
     const revision = doc.history.revision;
     expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
-    pending.resolve(new Uint8Array(4).fill(255));
+    pending.resolve(fullMask());
     await pending.promise;
     expect(doc.history.revision).toBe(revision);
     expect(tool.busy()).toBe(false);
@@ -86,12 +89,12 @@ describe.each([
   it('切换工具后取消 Worker，并允许重新发起任务', async () => {
     const pending = pendingMask();
     vi.mocked(runFloodFill).mockReturnValueOnce(pending.promise);
-    vi.mocked(runFloodFill).mockReturnValueOnce(new Uint8Array(4).fill(255));
+    vi.mocked(runFloodFill).mockReturnValueOnce(fullMask());
     const { doc, tool, ctx } = setup();
     tool.pointerDown(pointer(0, 0), ctx);
     tool.deactivate();
     expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(true);
-    pending.resolve(new Uint8Array(4).fill(255));
+    pending.resolve(fullMask());
     await pending.promise;
     expect(doc.history.canUndo).toBe(false);
 
@@ -121,7 +124,7 @@ describe.each([
     expect(manager.pointerDown(1, pointer(0, 0), ctx)).toBe(true);
     manager.pointerCancel(1, ctx);
     expect(vi.mocked(runFloodFill).mock.calls[0]?.[1].aborted).toBe(false);
-    pending.resolve(new Uint8Array(4).fill(255));
+    pending.resolve(fullMask());
     await pending.promise;
     expect(ctx.doc.history.undoCount).toBe(1);
   });
@@ -142,7 +145,7 @@ describe.each([
     manager.pointerUp(1, pointer(3, 4), ctx);
     expect(panBy).toHaveBeenCalledWith(3, 4);
 
-    pending.resolve(new Uint8Array(4).fill(255));
+    pending.resolve(fullMask());
     await pending.promise;
     expect(ctx.doc.history.undoCount).toBe(1);
   });

@@ -452,7 +452,7 @@ interface ToolContext {
 | 吸管 I | 从合成缓存（所有图层）或当前图层读 1×1 / 3×3 → 写入拾色器。不入历史。拾色弹窗的 PickerSampler 通过 Dialog 背景插槽接收指针，用视口换算坐标后复用 workspace.sampleColor，只更新弹窗草稿。 |
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
-| 填充 G | 与魔棒共用洪水填充 → mask ∩ 选区 → 用拾色器颜色 + 不透明度画入 → `PixelPatchCommand`。 |
+| 填充 G | 当前层或可见合成画面取样 → 在选区内洪水填充并记录范围 → 消除锯齿、四邻扩展、应用羽化权重 → 仅在当前层混合前景色 → `PixelPatchCommand`。 |
 | 文字 T | 点击处放置一个绝对定位的 `<textarea>`（由 `ui/canvas` 根据 viewport 定位缩放，CSS 映射字符面板属性）。提交时 `renderText` 按行排版：非零字距按字素簇测量和绘制，按所有字素的水平范围确定行宽（兼容 Safari 16.4+）。行距控制相邻行顶边间距，画布高度额外容纳末行文字和装饰线。支持水平/垂直缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
 | 自由变换 | `transform/` 维护变换框，参数栏、快捷操作和拖动共用一个预览会话。overlay 共用绘制与命中坐标，小尺寸时隐藏边点并向外移动角点。首次需要吸附时复用移动工具的内容边界缓存，收集画布及其他有效可见层的对齐坐标，会话内复用。移动用未取整的外框，缩放按手柄允许的运动方向修正。参考线只绘制在覆盖层。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
@@ -465,7 +465,7 @@ interface ToolContext {
 - `filters.worker.ts` 复用实例并以 `jobId` 关联请求；`caf.worker.ts` 每次任务独立创建，完成或取消后释放。
 - 像素和选区缓冲区通过 `ArrayBuffer` **transfer** 传递。进度统一用 `0..1` 表示，由各自的 UI 展示。
 - 取消：主线程直接 `worker.terminate()` 并在下次需要时重建。算法不需要支持协作式取消。
-- 局部滤镜只发送需要的区域，即选区包围盒（加边距）与图层表面的交集。洪水填充需读取整个目标图层，因为连通路径可能经过选区外。
+- 局部滤镜只发送需要的区域，即选区包围盒（加边距）与图层表面的交集。魔棒读取整个目标层。油漆桶按选区包围盒裁切取样范围，非矩形选区另传局部权重，零权重阻断连通与扩展。按取样像素数乘以扫描轮数估算开销，超过 400 万时交给 Worker，返回局部 mask 与写回范围。
 - Worker 内只用纯函数，不触 DOM；`filters/*.ts` 的同一份函数在单元测试中直接调用。
 - 打包：使用 Vite 的 `new Worker(new URL('./x.worker.ts', import.meta.url), { type: 'module' })`。若 Toy 环境不允许 module Worker 或跨源加载 Worker，改用 `?worker&inline`（Blob URL）作为构建开关，业务代码不变。
 
@@ -477,11 +477,11 @@ type FilterRequest =
   | { type: 'unsharpMask'; jobId: number; width: number; height: number; pixels: ArrayBuffer; amount: number; radius: number }
   | { type: 'colorAdjust'; jobId: number; width: number; height: number; pixels: ArrayBuffer; op: ColorAdjustOp }
   | { type: 'morphology'; jobId: number; width: number; height: number; mask: ArrayBuffer; op: 'expand' | 'contract'; px: number }
-  | { type: 'floodFill'; jobId: number; width: number; height: number; pixels: ArrayBuffer; x: number; y: number; tolerance: number; contiguous: boolean };
+  | { type: 'floodFill'; jobId: number; width: number; height: number; pixels: ArrayBuffer; x: number; y: number; tolerance: number; contiguous: boolean; selection?: Uint8Array; antiAlias?: boolean; expand?: number };
 
 type FilterResponse =
   | { type: 'progress'; jobId: number; value: number }
-  | { type: 'done'; jobId: number; pixels?: ArrayBuffer; mask?: ArrayBuffer }
+  | { type: 'done'; jobId: number; pixels?: ArrayBuffer; mask?: ArrayBuffer; bounds?: Rect | null }
   | { type: 'error'; jobId: number; message: string };
 ```
 
