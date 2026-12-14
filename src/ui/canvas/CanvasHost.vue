@@ -67,7 +67,13 @@ function scheduleOverlay() {
   if (!raf) raf = requestAnimationFrame(paint);
 }
 
-function toScreen(e: PointerEvent) {
+function onDoubleClick(e: MouseEvent) {
+  if (!workspace.transformSession || e.button !== 0) return;
+  const screen = toScreen(e);
+  if (screen) workspace.commitTransformAt(screen);
+}
+
+function toScreen(e: MouseEvent) {
   const el = host.value;
   if (!el) return null;
   const rect = el.getBoundingClientRect();
@@ -324,6 +330,7 @@ watch(editorEl, (el) => {
     :style="{ cursor: dropReady ? 'copy' : cursor }"
     :aria-label="S.canvas.region"
     @contextmenu.prevent
+    @dblclick="onDoubleClick"
     @dragstart.prevent
     @dragover.prevent
     @drop.prevent

@@ -21,7 +21,7 @@ function open(e: MouseEvent) {
   if (
     e.altKey ||
     ui.isModalOpen ||
-    workspace.toolSession ||
+    (workspace.toolSession && !workspace.transformSession) ||
     e.target instanceof HTMLTextAreaElement
   )
     return;
@@ -29,9 +29,12 @@ function open(e: MouseEvent) {
   const host = e.target instanceof Element ? e.target.closest('.canvas-host') : null;
   const rect = host?.getBoundingClientRect();
   brush.value =
-    !!host && !ctx.value.hasSelection && ['brush', 'clone', 'eraser'].includes(shell.activeToolId);
+    !workspace.transformSession &&
+    !!host &&
+    !ctx.value.hasSelection &&
+    ['brush', 'clone', 'eraser'].includes(shell.activeToolId);
   hits.value =
-    rect && shell.activeToolId === 'move' && !ctx.value.hasSelection
+    !workspace.transformSession && rect && shell.activeToolId === 'move' && !ctx.value.hasSelection
       ? layersAtScreen(workspace, { x: e.clientX - rect.left, y: e.clientY - rect.top })
       : [];
   at.value = { x: e.clientX, y: e.clientY };
@@ -41,8 +44,25 @@ function close() {
   at.value = null;
   ui.canvasMenuOpen = false;
 }
+const transformActions = [
+  'right90',
+  'left90',
+  'halfTurn',
+  'flipX',
+  'flipY',
+  'reset',
+  'commit',
+  'cancel',
+] as const;
 function activate(id: string) {
   close();
+  if (workspace.transformSession) {
+    const action = transformActions.find((a) => a === id);
+    if (action === 'commit') workspace.commitToolSession();
+    else if (action === 'cancel') workspace.cancelToolSession();
+    else if (action) workspace.editTransform(action);
+    return;
+  }
   if (id.startsWith('pick:')) {
     workspace.selectLayer(id.slice(5));
     return;
@@ -51,6 +71,13 @@ function activate(id: string) {
   if (cmd) runCommand(cmd);
 }
 const items = computed(() => {
+  if (workspace.transformSession)
+    return transformActions.map((id) => ({
+      id,
+      label: S.transform[id],
+      disabled: false,
+      separatorBefore: id === 'flipX' || id === 'reset' || id === 'commit',
+    }));
   const ids: CommandId[] = !ctx.value.hasDocument
     ? ['file.open', 'file.new', 'file.newFromClipboard']
     : ctx.value.hasSelection

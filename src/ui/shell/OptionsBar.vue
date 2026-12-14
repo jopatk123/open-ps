@@ -5,6 +5,7 @@ import { useUiStore } from '../../app/stores/ui';
 import { LAYER_ORIGIN_MAX, LAYER_ORIGIN_MIN, useWorkspaceStore } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
+import TransformOptions from './TransformOptions.vue';
 import FillOptions from './FillOptions.vue';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
@@ -70,7 +71,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
 
     <!-- 自由变换（菜单模式，覆盖当前工具选项） -->
     <template v-if="workspace.transformSession">
-      <span class="hint">{{ S.options.freeTransformHint }}</span>
+      <TransformOptions />
       <span class="spacer" />
       <button
         type="button"

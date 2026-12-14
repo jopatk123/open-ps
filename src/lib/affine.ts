@@ -100,8 +100,25 @@ export function snapRotation(radians: number): number {
   return Math.round(radians / SNAP) * SNAP;
 }
 
-export function applyMove(box: TransformBox, origin: Point, current: Point): TransformBox {
-  return { ...box, cx: box.cx + current.x - origin.x, cy: box.cy + current.y - origin.y };
+export function applyMove(
+  box: TransformBox,
+  origin: Point,
+  current: Point,
+  constrain = false,
+): TransformBox {
+  let dx = current.x - origin.x,
+    dy = current.y - origin.y;
+  if (constrain) {
+    const threshold = Math.tan(Math.PI / 8);
+    if (Math.abs(dy) < Math.abs(dx) * threshold) dy = 0;
+    else if (Math.abs(dx) < Math.abs(dy) * threshold) dx = 0;
+    else {
+      const distance = Math.round((Math.abs(dx) + Math.abs(dy)) / 2);
+      dx = Math.sign(dx) * distance;
+      dy = Math.sign(dy) * distance;
+    }
+  }
+  return { ...box, cx: box.cx + Math.round(dx), cy: box.cy + Math.round(dy) };
 }
 
 export function applyRotate(

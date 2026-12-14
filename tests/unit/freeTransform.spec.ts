@@ -307,3 +307,84 @@ describe('自由变换模式', () => {
     compositor.dispose();
   });
 });
+
+describe('自由变换交互', () => {
+  function start(width = 100, height = 50) {
+    const doc = solidDoc(width, height);
+    const ctx = toolContext(doc);
+    ctx.viewport.setZoomPercent(100);
+    const manager = new ToolManager();
+    manager.beginTransform(ctx);
+    const mode = manager.transformMode!;
+    function drag(x: number, y: number, toX: number, toY: number, shift = false, alt = false) {
+      const at = (x: number, y: number) =>
+        pointer(x, y, { screen: ctx.viewport.toScreen({ x, y }), shift, alt });
+      expect(manager.pointerDown(1, at(x, y), ctx)).toBe(true);
+      manager.pointerUp(1, at(toX, toY), ctx);
+    }
+    return { doc, ctx, manager, mode, drag };
+  }
+  it('角点默认锁定当前比例，Shift 反转，边点单轴，Alt 保持中心', () => {
+    const { mode, ctx, drag } = start();
+    drag(100, 50, 150, 50);
+    expect(mode.box).toMatchObject({ width: 140, height: 70 });
+    drag(140, 70, 140, 100, true);
+    expect(mode.box).toMatchObject({ width: 140, height: 100 });
+    drag(140, 100, 210, 100);
+    expect(mode.box.width / mode.box.height).toBeCloseTo(1.4);
+    mode.edit('reset', ctx);
+    drag(100, 25, 120, 25, false, true);
+    expect(mode.box).toMatchObject({ cx: 50, cy: 25, width: 140, height: 50 });
+    ctx.options.transformLinked = false;
+    mode.edit('reset', ctx);
+    drag(100, 50, 150, 50);
+    expect(mode.box).toMatchObject({ width: 150, height: 50 });
+    drag(150, 50, 180, 50, true);
+    expect(mode.box.width / mode.box.height).toBeCloseTo(3);
+  });
+  it('Shift 移动约束到水平和对角，方向键整像素微移，撤销保留文字与原表面', () => {
+    const { drag, mode, manager, doc, ctx } = start();
+    const layer = doc.activeLayer!;
+    layer.text = {
+      content: 'A',
+      fontFamily: 'sans-serif',
+      fontSizePx: 20,
+      color: RGBA_WHITE,
+      align: 'left',
+    };
+    const surface = layer.surface;
+    drag(50, 25, 61.6, 26, true);
+    expect(mode.box).toMatchObject({ cx: 62, cy: 25 });
+    drag(62, 25, 70, 31, true);
+    expect(mode.box).toMatchObject({ cx: 69, cy: 32 });
+    manager.keyDown({ code: 'ArrowLeft' } as KeyboardEvent, ctx);
+    manager.keyDown({ code: 'ArrowUp', shiftKey: true } as KeyboardEvent, ctx);
+    manager.commitMode(ctx);
+    expect(layer).toMatchObject({ x: 18, y: -3, isText: true });
+    expect(layer.surface).toBe(surface);
+    doc.undo();
+    expect(layer).toMatchObject({ x: 0, y: 0, isText: true });
+  });
+  it('输入宽度保留翻转，整圈旋转和重置都不产生空历史', () => {
+    const { mode, manager, ctx, doc } = start();
+    mode.edit('flipX', ctx);
+    mode.edit({ field: 'width', value: 60 }, ctx);
+    expect(mode.box).toMatchObject({ width: -60, height: 30 });
+    mode.edit('flipY', ctx);
+    expect(mode.box.height).toBe(-30);
+    mode.edit('reset', ctx);
+    mode.edit('left90', ctx);
+    mode.edit('halfTurn', ctx);
+    mode.edit('right90', ctx);
+    mode.edit('halfTurn', ctx);
+    expect(mode.box.rotation).toBe(0);
+    manager.commitMode(ctx);
+    expect(doc.history.undoCount).toBe(0);
+  });
+  it('微小图层中心可移动，外移的角点可缩放', () => {
+    const { manager, ctx, drag, mode } = start(8, 8);
+    expect(manager.cursor({ ...ctx, hover: { x: 4, y: 4 } })).toBe('move');
+    drag(14, 14, 20, 20);
+    expect(mode.box).toMatchObject({ width: 14, height: 14 });
+  });
+});

@@ -123,6 +123,22 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
       <path d="M7 9.2V6.6a3 3 0 0 1 5.7-1.3" />
       <path d="M5.5 9.2h9v7.3h-9z" />
     </template>
+    <g
+      v-else-if="name === 'flipX' || name === 'flipY'"
+      :transform="name === 'flipY' ? 'rotate(90 10 10)' : undefined"
+    >
+      <path d="M10 1v18" stroke-dasharray="2 2" />
+      <path d="M7 4v12H2z" fill="currentColor" />
+      <path d="M13 4v12h5z" />
+    </g>
+    <g
+      v-else-if="name === 'left90' || name === 'right90'"
+      :transform="name === 'left90' ? 'translate(20 0) scale(-1 1)' : undefined"
+    >
+      <path d="M3 8a7 7 0 0 1 14 0m-3-3 3 3 2.5-3" stroke-width="1.5" />
+      <path d="M3 11h7v6H3z" fill="currentColor" />
+      <path d="M13 11h4v7h-4z" />
+    </g>
     <template v-else-if="name === 'link'">
       <path d="M8.6 11.4l2.8-2.8" />
       <path d="M9.4 6.2l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3" />

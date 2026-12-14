@@ -6,25 +6,20 @@ import type { Layer } from '../../document/Layer';
 import type { Selection } from '../../document/Selection';
 import { readPixels, type PixelBlock } from '../../document/surface';
 import {
-  aabbOf,
   applyMove,
   applyRotate,
   applyScale,
-  containsLocal,
-  corners,
   handlePoint,
   integerTranslation,
-  SCALE_HANDLES,
   boxFromRect,
   type ScaleHandle,
   type TransformBox,
-  type TransformHit,
 } from '../../lib/affine';
 import type { Point, Rect } from '../../lib/geometry';
 import type { ToolContext, ToolPointerEvent } from '../Tool';
 
-const HANDLE = 5;
-const HIT = 8;
+import { drawTransform, handleCursor, hitTest, rotateCursor } from './overlay';
+import { editBox, normalizeAngle, type TransformEdit } from './parameters';
 
 type Drag =
   | { kind: 'move'; start: TransformBox; origin: Point }
@@ -38,7 +33,7 @@ export class FreeTransformMode {
   readonly #source: PixelBlock | null;
   readonly #sourceRect: Rect;
   readonly #selection: Selection | null;
-  readonly #aspect: number;
+  #pointer: Point | null = null;
   #box: TransformBox;
   #drag: Drag | null = null;
   #closed = false;
@@ -57,7 +52,6 @@ export class FreeTransformMode {
     this.#sourceRect = sourceRect;
     this.#selection = selection;
     this.#box = boxFromRect(sourceRect);
-    this.#aspect = sourceRect.width / sourceRect.height;
   }
 
   static start(ctx: ToolContext): FreeTransformMode | null {
@@ -71,6 +65,23 @@ export class FreeTransformMode {
       ? (extractSelectionSprite(layer, selection, sourceRect)?.pixels ?? null)
       : readPixels(layer.surface, { ...sourceRect, x: 0, y: 0 });
     return new FreeTransformMode(ctx.doc, layer, source, sourceRect, selection);
+  }
+
+  get box(): Readonly<TransformBox> {
+    return this.#box;
+  }
+  get sourceRect(): Readonly<Rect> {
+    return this.#sourceRect;
+  }
+
+  edit(edit: TransformEdit, ctx: ToolContext) {
+    if (this.busy() || !this.isCurrent(ctx.doc)) return;
+    this.#box = editBox(this.#box, this.#sourceRect, edit, ctx.options.transformLinked ?? true);
+    this.#preview(ctx);
+  }
+
+  canDoubleClick(screen: Point, ctx: ToolContext) {
+    return !ctx.spaceDown && !this.busy() && hitTest(this.#box, screen, ctx.viewport) === 'move';
   }
 
   get closed(): boolean {
@@ -93,20 +104,21 @@ export class FreeTransformMode {
 
   cursor(ctx: ToolContext): string {
     if (this.#drag?.kind === 'move') return 'move';
-    if (this.#drag?.kind === 'rotate') return 'grabbing';
-    if (this.#drag?.kind === 'scale') return handleCursor(this.#drag.handle, this.#box.rotation);
+    if (this.#drag?.kind === 'rotate') return rotateCursor;
+    if (this.#drag?.kind === 'scale') return handleCursor(this.#drag.handle, this.#box);
     if (!ctx.hover) return 'default';
-    const hit = hitTest(this.#box, ctx.viewport.toScreen(ctx.hover), ctx);
+    const hit = hitTest(this.#box, ctx.viewport.toScreen(ctx.hover), ctx.viewport);
     if (!hit) return 'default';
     if (hit === 'move') return 'move';
-    if (hit === 'rotate') return 'grab';
-    return handleCursor(hit, this.#box.rotation);
+    if (hit === 'rotate') return rotateCursor;
+    return handleCursor(hit, this.#box);
   }
 
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     if (!this.isCurrent(ctx.doc)) return;
-    const hit = hitTest(this.#box, e.screen, ctx);
+    const hit = hitTest(this.#box, e.screen, ctx.viewport);
     if (!hit) return;
+    this.#pointer = null;
     if (hit === 'move') this.#drag = { kind: 'move', start: this.#box, origin: { ...e.doc } };
     else if (hit === 'rotate')
       this.#drag = { kind: 'rotate', start: this.#box, origin: { ...e.doc } };
@@ -124,7 +136,8 @@ export class FreeTransformMode {
 
   pointerMove(e: ToolPointerEvent, ctx: ToolContext): void {
     if (!this.#drag || !this.isCurrent(ctx.doc)) return;
-    this.#box = nextBox(this.#drag, e, this.#aspect);
+    this.#pointer = e.screen;
+    this.#box = nextBox(this.#drag, e, ctx.options.transformLinked ?? true);
     this.#preview(ctx);
   }
 
@@ -132,7 +145,7 @@ export class FreeTransformMode {
     const drag = this.#drag;
     this.#drag = null;
     if (!drag || !this.isCurrent(ctx.doc)) return;
-    this.#box = nextBox(drag, e, this.#aspect);
+    this.#box = nextBox(drag, e, ctx.options.transformLinked ?? true);
     this.#preview(ctx);
   }
 
@@ -142,6 +155,20 @@ export class FreeTransformMode {
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
+    if (!this.busy() && !ctx.spaceDown && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.code === 'ArrowLeft' ? -step : e.code === 'ArrowRight' ? step : 0;
+      const dy = e.code === 'ArrowUp' ? -step : e.code === 'ArrowDown' ? step : 0;
+      if (dx || dy) {
+        this.edit(
+          dx
+            ? { field: 'cx', value: this.#box.cx + dx }
+            : { field: 'cy', value: this.#box.cy + dy },
+          ctx,
+        );
+        return true;
+      }
+    }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       this.commit(ctx);
       return true;
@@ -185,35 +212,11 @@ export class FreeTransformMode {
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
-    const vp = ctx.viewport;
-    const pts = corners(this.#box).map((p) => vp.toScreen(p));
-    const center = vp.toScreen({ x: this.#box.cx, y: this.#box.cy });
-    g.save();
-    g.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
-    g.beginPath();
-    g.moveTo(pts[0]!.x, pts[0]!.y);
-    for (let i = 1; i < 4; i++) g.lineTo(pts[i]!.x, pts[i]!.y);
-    g.closePath();
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 1;
-    g.setLineDash([4, 4]);
-    g.stroke();
-    g.setLineDash([]);
-    g.strokeStyle = '#000000';
-    g.beginPath();
-    g.moveTo(center.x - 4, center.y);
-    g.lineTo(center.x + 4, center.y);
-    g.moveTo(center.x, center.y - 4);
-    g.lineTo(center.x, center.y + 4);
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.strokeStyle = '#000000';
-    for (const handle of SCALE_HANDLES) {
-      const p = vp.toScreen(handlePoint(this.#box, handle));
-      g.fillRect(p.x - HANDLE / 2, p.y - HANDLE / 2, HANDLE, HANDLE);
-      g.strokeRect(p.x - HANDLE / 2 + 0.5, p.y - HANDLE / 2 + 0.5, HANDLE - 1, HANDLE - 1);
-    }
-    g.restore();
+    const tip =
+      this.#drag && this.#pointer
+        ? { at: this.#pointer, text: dragLabel(this.#drag, this.#box) }
+        : null;
+    drawTransform(g, ctx.viewport, this.#box, tip);
   }
 
   #preview(ctx: ToolContext): void {
@@ -244,63 +247,29 @@ export class FreeTransformMode {
   }
 }
 
-function nextBox(drag: Drag, e: ToolPointerEvent, aspect: number): TransformBox {
-  if (drag.kind === 'move') return applyMove(drag.start, drag.origin, e.doc);
-  if (drag.kind === 'rotate') return applyRotate(drag.start, drag.origin, e.doc, e.shift);
+function nextBox(drag: Drag, e: ToolPointerEvent, linked: boolean): TransformBox {
+  if (drag.kind === 'move') return applyMove(drag.start, drag.origin, e.doc, e.shift);
+  if (drag.kind === 'rotate') {
+    const box = applyRotate(drag.start, drag.origin, e.doc, e.shift);
+    return { ...box, rotation: normalizeAngle(box.rotation) };
+  }
   const point = { x: e.doc.x + drag.offset.x, y: e.doc.y + drag.offset.y };
-  return applyScale(drag.start, drag.handle, point, { alt: e.alt, shift: e.shift, aspect });
+  const lock = drag.handle.length === 2 ? linked !== e.shift : e.shift;
+  return applyScale(drag.start, drag.handle, point, {
+    alt: e.alt,
+    shift: lock,
+    aspect: Math.abs(drag.start.width / drag.start.height),
+  });
 }
 
-function hitTest(box: TransformBox, screen: Point, ctx: ToolContext): TransformHit | null {
-  const vp = ctx.viewport;
-  let best: ScaleHandle | null = null;
-  const radius = Math.min(HIT, (Math.min(Math.abs(box.width), Math.abs(box.height)) * vp.zoom) / 4);
-  let bestDist = radius * radius;
-  for (const handle of SCALE_HANDLES) {
-    const p = vp.toScreen(handlePoint(box, handle));
-    const dx = screen.x - p.x;
-    const dy = screen.y - p.y;
-    const dist = dx * dx + dy * dy;
-    if (dist <= bestDist) {
-      bestDist = dist;
-      best = handle;
-    }
+function dragLabel(drag: Drag, box: TransformBox) {
+  const fmt = (n: number) => Math.round(n * 100) / 100;
+  switch (drag.kind) {
+    case 'move':
+      return `ΔX ${fmt(box.cx - drag.start.cx)}  ΔY ${fmt(box.cy - drag.start.cy)} px`;
+    case 'rotate':
+      return `${fmt((box.rotation * 180) / Math.PI)}°`;
+    case 'scale':
+      return `W ${fmt(Math.abs(box.width))}  H ${fmt(Math.abs(box.height))} px`;
   }
-  if (best) return best;
-  const doc = vp.toDoc(screen);
-  if (containsLocal(box, doc)) return 'move';
-  const pad = HIT / Math.max(vp.zoom, 0.01);
-  const expanded = {
-    ...box,
-    width: Math.abs(box.width) + pad * 2,
-    height: Math.abs(box.height) + pad * 2,
-  };
-  if (containsLocal(expanded, doc)) return 'rotate';
-  const aabb = aabbOf(box);
-  const grow = 48 / Math.max(vp.zoom, 0.01);
-  if (
-    doc.x >= aabb.x - grow &&
-    doc.y >= aabb.y - grow &&
-    doc.x <= aabb.x + aabb.width + grow &&
-    doc.y <= aabb.y + aabb.height + grow
-  ) {
-    return 'rotate';
-  }
-  return null;
-}
-
-function handleCursor(handle: ScaleHandle, rotation: number): string {
-  const base: Record<ScaleHandle, number> = {
-    e: 0,
-    se: Math.PI / 4,
-    s: Math.PI / 2,
-    sw: (3 * Math.PI) / 4,
-    w: Math.PI,
-    nw: (5 * Math.PI) / 4,
-    n: (3 * Math.PI) / 2,
-    ne: (7 * Math.PI) / 4,
-  };
-  const names = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'] as const;
-  const idx = Math.round((rotation + base[handle]) / (Math.PI / 4)) & 3;
-  return names[idx]!;
 }

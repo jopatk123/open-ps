@@ -11,7 +11,7 @@ import { createSurface, drawOnto, readPixels, writePixels, type PixelBlock } fro
 import { stampAffine, warpSelection } from './affineSample';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 import { cloneBlock, fadeBySelection, layerRect, stampSprite } from './floatPixels';
-import { cloneMask, remappedMask, warpedMask } from './layerMask';
+import { remappedMask, warpedMask } from './layerMask';
 
 export function liveTransformRect(sourceRect: Rect, box: TransformBox): Rect {
   return unionRect(sourceRect, aabbOf(box));
@@ -47,20 +47,6 @@ export function freeTransformCommand(opts: {
 }
 
 function translateLayer(layer: Layer, offset: { x: number; y: number }, label: string): Command {
-  if (layer.isText) {
-    return new ReplaceSurfaceCommand({
-      layerId: layer.id,
-      before: snapshotSurface(layer),
-      after: {
-        surface: layer.surface,
-        x: layer.x + offset.x,
-        y: layer.y + offset.y,
-        mask: cloneMask(layer.mask),
-        text: layer.text,
-      },
-      label,
-    });
-  }
   const before = snapshotLayerProps(layer);
   return new SetLayerPropsCommand({
     layerId: layer.id,

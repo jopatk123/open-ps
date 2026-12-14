@@ -235,6 +235,13 @@ test('文字自由变换可取消，提交后一步撤销可恢复文字图层',
   await page.keyboard.press('Enter');
   await expect(options).toHaveAttribute('data-transform-session', '0');
   await layerMenu.click();
+  await expect(rasterize).toHaveAttribute('aria-disabled', 'false');
+  await page.keyboard.press('Escape');
+
+  await beginTransform();
+  await options.getByRole('button', { name: '顺时针旋转 90°', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await layerMenu.click();
   await expect(rasterize).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
   await edit.click();

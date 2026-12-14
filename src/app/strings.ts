@@ -16,7 +16,7 @@ export const S = {
     eyedropper: '点击画布取色',
     fill: '点击填充相近颜色',
     text: '点击新建或编辑文字',
-    transform: 'Enter 确认变换，Esc 取消',
+    transform: 'Shift 拖角切换比例，Alt 从中心缩放，Enter 应用，Esc 取消',
     selection: (w: number, h: number) => `选区 ${w} × ${h} px`,
   },
   workbench: {
@@ -223,9 +223,29 @@ export const S = {
     alignRight: '右对齐文本',
     textColor: '设置文本颜色',
     toggleCharacterPanel: '切换字符面板',
-    freeTransformHint: '拖动边框缩放，框外旋转；Shift 等比/15°，Alt 以中心；Enter 应用，Esc 取消',
+    freeTransformHint:
+      '拖角时 Shift 临时切换比例锁定，Alt 从中心缩放，Shift 旋转每 15°，双击框内或 Enter 应用，Esc 取消',
     maskHide: '隐藏',
     maskReveal: '恢复',
+  },
+
+  transform: {
+    cx: '中心 X（像素）',
+    cy: '中心 Y（像素）',
+    width: '变换宽度',
+    height: '变换高度',
+    rotation: '旋转角度',
+    link: '锁定宽高比',
+    units: '切换宽高单位（% / px）',
+    flipX: '水平翻转',
+    flipY: '垂直翻转',
+    left90: '逆时针旋转 90°',
+    right90: '顺时针旋转 90°',
+    halfTurn: '旋转 180°',
+    resetShort: '重置',
+    reset: '重置变换',
+    commit: '应用变换',
+    cancel: '取消变换',
   },
 
   character: {

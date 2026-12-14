@@ -14,6 +14,7 @@ import { hexToRgba } from '../../lib/color';
 import type { Point } from '../../lib/geometry';
 import type { DocumentId, GroupId, LayerId } from '../../lib/id';
 import type { TextEditorSession, TextToolOptions } from '../../tools/Tool';
+import type { TransformEdit } from '../../tools/transform/parameters';
 import { ToolManager } from '../../tools/ToolManager';
 import {
   actualPixels as runActualPixels,
@@ -172,6 +173,12 @@ export const useWorkspaceStore = defineStore('workspace', {
   }),
 
   getters: {
+    transformParameters(state) {
+      if (!state.transformSession) return null;
+      void state.viewEpoch;
+      const mode = state.toolManager.transformMode;
+      return mode && { box: mode.box, source: mode.sourceRect };
+    },
     activeSummary(state): DocumentSummary | undefined {
       return state.summaries.find((t) => t.id === state.activeDocumentId);
     },
@@ -580,6 +587,15 @@ export const useWorkspaceStore = defineStore('workspace', {
       runCommitTextStyleGesture(this);
     },
 
+    commitTransformAt(screen: Point) {
+      const ctx = this.makeToolContext();
+      if (ctx && this.toolManager.transformMode?.canDoubleClick(screen, ctx))
+        this.commitToolSession();
+    },
+    editTransform(edit: TransformEdit) {
+      const ctx = this.makeToolContext();
+      if (ctx) this.toolManager.transformMode?.edit(edit, ctx);
+    },
     beginFreeTransform() {
       runBeginFreeTransform(this);
     },

@@ -59,6 +59,10 @@ export class ToolManager {
     return this.#active.id;
   }
 
+  get transformMode() {
+    return this.#transform;
+  }
+
   get transforming(): boolean {
     return this.#transform !== null;
   }
