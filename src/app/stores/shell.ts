@@ -17,6 +17,7 @@ export type TextAlign = 'left' | 'center' | 'right';
 export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
   marquee: ToolOptionsSnapshot['marquee'];
+  lasso: ToolOptionsSnapshot['lasso'];
   magicWand: ToolOptionsSnapshot['magicWand'];
   brush: ToolOptionsSnapshot['brush'];
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
@@ -39,6 +40,7 @@ function defaultToolOptions(): ToolOptions {
       ratio: { x: 1, y: 1 },
       size: { x: 100, y: 100 },
     },
+    lasso: { mode: 'new', polygon: false, feather: 0 },
     magicWand: {
       mode: 'new',
       tolerance: 32,

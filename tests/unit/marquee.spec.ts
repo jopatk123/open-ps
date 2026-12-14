@@ -41,6 +41,7 @@ function ctxOf(d: Document, space = false): ToolContext {
         ratio: { x: 1, y: 1 },
         size: { x: 100, y: 100 },
       },
+      lasso: { mode: 'new', polygon: false, feather: 0 },
       magicWand: {
         mode: 'new',
         tolerance: 32,

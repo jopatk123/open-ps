@@ -3,6 +3,7 @@ import { CloneTool } from './clone/CloneTool';
 import { CropTool } from './crop/CropTool';
 import { EyedropperTool } from './eyedropper/EyedropperTool';
 import { FillTool } from './fill/FillTool';
+import { LassoTool } from './lasso/LassoTool';
 import { MagicWandTool } from './magicWand/MagicWandTool';
 import { MarqueeTool } from './marquee/MarqueeTool';
 import { MoveTool, type MoveDrag } from './move/MoveTool';
@@ -15,6 +16,7 @@ import { IdleTool } from './Tool';
 const TOOL_IDS: readonly ToolId[] = [
   'move',
   'marquee',
+  'lasso',
   'magicWand',
   'crop',
   'brush',
@@ -43,6 +45,7 @@ export class ToolManager {
         if (id === 'move') return [id, new MoveTool()];
         if (id === 'brush' || id === 'eraser') return [id, new BrushTool(id)];
         if (id === 'eyedropper') return [id, this.#eyedropper];
+        if (id === 'lasso') return [id, new LassoTool()];
         if (id === 'magicWand') return [id, new MagicWandTool()];
         if (id === 'fill') return [id, new FillTool()];
         if (id === 'crop') return [id, new CropTool()];

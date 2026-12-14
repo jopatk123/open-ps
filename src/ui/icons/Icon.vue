@@ -34,6 +34,9 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 });
     <template v-else-if="name === 'marquee'">
       <rect x="3.5" y="4.5" width="13" height="11" stroke-dasharray="2 1.6" stroke-linecap="butt" />
     </template>
+    <template v-else-if="name === 'lasso'">
+      <path d="M6 13C-2 9 5 2 12 3s8 9-1 11c-6 2-8-4-5-4s5 7-2 8" />
+    </template>
     <template v-else-if="name === 'magicWand'">
       <path d="M3 17.5l8.5-8.5" stroke-width="2.4" />
       <path d="M11.5 9l1.3-1.3" stroke-width="2.4" stroke="currentColor" opacity="0.55" />

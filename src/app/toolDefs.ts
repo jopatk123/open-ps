@@ -22,6 +22,7 @@ const def = (id: ToolId, key: string): ToolDef => ({
 export const TOOLS: readonly ToolDef[] = [
   def('move', 'V'),
   def('marquee', 'M'),
+  def('lasso', 'L'),
   def('magicWand', 'W'),
   def('crop', 'C'),
   def('brush', 'B'),

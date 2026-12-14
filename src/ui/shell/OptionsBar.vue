@@ -22,6 +22,13 @@ const workspace = useWorkspaceStore();
 const o = computed(() => shell.toolOptions);
 const tool = computed(() => TOOLS.find((t) => t.id === shell.activeToolId) ?? TOOLS[0]!);
 
+const featherOptions = computed(() =>
+  tool.value.id === 'lasso' ? o.value.lasso : o.value.marquee,
+);
+function setSelectionMode(mode: SelectionMode) {
+  const id = tool.value.id;
+  if (id === 'lasso' || id === 'marquee' || id === 'magicWand') o.value[id].mode = mode;
+}
 const dimensions = computed(() =>
   o.value.marquee.style === 'ratio' ? o.value.marquee.ratio : o.value.marquee.size,
 );
@@ -140,8 +147,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       />
     </template>
 
-    <!-- 选择工具 M -->
-    <template v-else-if="tool.id === 'marquee'">
+    <template v-else-if="tool.id === 'marquee' || tool.id === 'lasso' || tool.id === 'magicWand'">
       <span class="group" role="radiogroup">
         <button
           v-for="m in selectionModes"
@@ -150,104 +156,120 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           class="ps-icon-btn"
           :title="m.label"
           :aria-label="m.label"
-          :aria-pressed="o.marquee.mode === m.id"
-          @click="o.marquee.mode = m.id"
+          :aria-pressed="o[tool.id].mode === m.id"
+          @click="setSelectionMode(m.id)"
         >
           <Icon :name="m.icon" :size="18" />
         </button>
       </span>
       <span class="ps-sep-v" />
-      <span class="group" role="radiogroup" :aria-label="S.options.marqueeRect">
-        <button
-          type="button"
-          class="ps-icon-btn"
-          data-marquee-shape="rect"
-          :title="S.options.marqueeRect"
-          :aria-label="S.options.marqueeRect"
-          :aria-pressed="o.marquee.shape === 'rect'"
-          @click="o.marquee.shape = 'rect'"
-        >
-          <Icon name="selRect" :size="18" />
-        </button>
-        <button
-          type="button"
-          class="ps-icon-btn"
-          data-marquee-shape="ellipse"
-          :title="S.options.marqueeEllipse"
-          :aria-label="S.options.marqueeEllipse"
-          :aria-pressed="o.marquee.shape === 'ellipse'"
-          @click="o.marquee.shape = 'ellipse'"
-        >
-          <Icon name="selEllipse" :size="18" />
-        </button>
-      </span>
-      <select v-model="o.marquee.style" class="ps-select" aria-label="选框样式">
-        <option value="normal">正常</option>
-        <option value="ratio">固定比例</option>
-        <option value="fixed">固定尺寸</option>
-      </select>
-      <template v-if="o.marquee.style !== 'normal'">
-        <NumberField v-model="dimensions.x" label="宽" :min="1" :max="32768" :width="58" />
-        <button class="ps-btn" title="交换宽高" aria-label="交换宽高" @click="swapDimensions">
-          ⇄
-        </button>
-        <NumberField v-model="dimensions.y" label="高" :min="1" :max="32768" :width="58" />
+      <template v-if="tool.id === 'marquee'">
+        <span class="group" role="radiogroup" :aria-label="S.options.marqueeRect">
+          <button
+            type="button"
+            class="ps-icon-btn"
+            data-marquee-shape="rect"
+            :title="S.options.marqueeRect"
+            :aria-label="S.options.marqueeRect"
+            :aria-pressed="o.marquee.shape === 'rect'"
+            @click="o.marquee.shape = 'rect'"
+          >
+            <Icon name="selRect" :size="18" />
+          </button>
+          <button
+            type="button"
+            class="ps-icon-btn"
+            data-marquee-shape="ellipse"
+            :title="S.options.marqueeEllipse"
+            :aria-label="S.options.marqueeEllipse"
+            :aria-pressed="o.marquee.shape === 'ellipse'"
+            @click="o.marquee.shape = 'ellipse'"
+          >
+            <Icon name="selEllipse" :size="18" />
+          </button>
+        </span>
+        <select v-model="o.marquee.style" class="ps-select" :aria-label="S.options.marqueeStyle">
+          <option value="normal">{{ S.options.normalStyle }}</option>
+          <option value="ratio">{{ S.options.fixedRatio }}</option>
+          <option value="fixed">{{ S.options.fixedSize }}</option>
+        </select>
+        <template v-if="o.marquee.style !== 'normal'">
+          <NumberField
+            v-model="dimensions.x"
+            :label="S.options.marqueeWidth"
+            :min="1"
+            :max="32768"
+            :width="58"
+          />
+          <button
+            class="ps-btn"
+            :title="S.options.swapDimensions"
+            :aria-label="S.options.swapDimensions"
+            @click="swapDimensions"
+          >
+            ⇄
+          </button>
+          <NumberField
+            v-model="dimensions.y"
+            :label="S.options.marqueeHeight"
+            :min="1"
+            :max="32768"
+            :width="58"
+          />
+        </template>
       </template>
-      <NumberField
-        v-model="o.marquee.feather"
-        :label="S.options.feather"
-        :min="0"
-        :max="250"
-        suffix=" px"
-        :width="58"
-      />
-    </template>
+      <select
+        v-if="tool.id === 'lasso'"
+        v-model="o.lasso.polygon"
+        class="ps-select"
+        :aria-label="S.options.lassoType"
+        @change="workspace.cancelToolSession()"
+      >
+        <option :value="false">{{ S.options.freeLasso }}</option>
+        <option :value="true">{{ S.options.polygonLasso }}</option>
+      </select>
+      <template v-if="tool.id !== 'magicWand'">
+        <NumberField
+          v-model="featherOptions.feather"
+          :label="S.options.feather"
+          :min="0"
+          :max="250"
+          suffix=" px"
+          :width="58"
+        />
+      </template>
 
-    <!-- 魔棒工具 W -->
-    <template v-else-if="tool.id === 'magicWand'">
-      <span class="group" role="radiogroup">
-        <button
-          v-for="m in selectionModes"
-          :key="m.id"
-          type="button"
-          class="ps-icon-btn"
-          :title="m.label"
-          :aria-label="m.label"
-          :aria-pressed="o.magicWand.mode === m.id"
-          @click="o.magicWand.mode = m.id"
+      <template v-else>
+        <NumberField
+          v-model="o.magicWand.tolerance"
+          :label="S.options.tolerance"
+          :min="0"
+          :max="255"
+          :width="40"
+        />
+        <label class="ps-check"
+          ><input v-model="o.magicWand.contiguous" type="checkbox" />{{
+            S.options.contiguous
+          }}</label
         >
-          <Icon :name="m.icon" :size="18" />
-        </button>
-      </span>
-      <span class="ps-sep-v" />
-      <NumberField
-        v-model="o.magicWand.tolerance"
-        :label="S.options.tolerance"
-        :min="0"
-        :max="255"
-        :width="40"
-      />
-      <label class="ps-check"
-        ><input v-model="o.magicWand.contiguous" type="checkbox" />{{ S.options.contiguous }}</label
-      >
-      <label class="ps-check"
-        ><input v-model="o.magicWand.antiAlias" type="checkbox" />{{ S.options.antiAlias }}</label
-      >
-      <label class="ps-check"
-        ><input v-model="o.magicWand.allLayers" type="checkbox" />{{
-          S.options.sampleAllLayers
-        }}</label
-      >
-      <NumberField
-        v-model="o.magicWand.expand"
-        :label="S.options.fillExpand"
-        :min="0"
-        :max="10"
-        suffix=" px"
-        slider
-      />
+        <label class="ps-check"
+          ><input v-model="o.magicWand.antiAlias" type="checkbox" />{{ S.options.antiAlias }}</label
+        >
+        <label class="ps-check"
+          ><input v-model="o.magicWand.allLayers" type="checkbox" />{{
+            S.options.sampleAllLayers
+          }}</label
+        >
+        <NumberField
+          v-model="o.magicWand.expand"
+          :label="S.options.fillExpand"
+          :min="0"
+          :max="10"
+          suffix=" px"
+          slider
+        />
+      </template>
     </template>
-
     <!-- 裁剪工具 C：提交/取消只在裁剪进行中可用 -->
     <template v-else-if="tool.id === 'crop'">
       <select

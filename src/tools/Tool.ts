@@ -14,6 +14,7 @@ import type { Point } from '../lib/geometry';
 export type ToolId =
   | 'move'
   | 'marquee'
+  | 'lasso'
   | 'magicWand'
   | 'crop'
   | 'brush'
@@ -42,6 +43,7 @@ export interface ToolOptionsSnapshot {
     ratio: Point;
     size: Point;
   };
+  lasso: { mode: MarqueeMode; polygon: boolean; feather: number };
   magicWand: {
     mode: MarqueeMode;
     tolerance: number;

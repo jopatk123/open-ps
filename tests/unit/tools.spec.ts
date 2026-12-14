@@ -4,9 +4,9 @@ import { TOOLS, toolByCode, toolTooltip } from '../../src/app/toolDefs';
 import { productTools } from './productDoc';
 
 describe('工具栏与 PRODUCT §6.2 一致', () => {
-  it('11 个工具的顺序、名称与字母键一致', () => {
+  it('12 个工具的顺序、名称与字母键一致', () => {
     const doc = productTools();
-    expect(doc).toHaveLength(11);
+    expect(doc).toHaveLength(12);
     expect(TOOLS.map((t) => ({ label: t.label, key: t.key }))).toEqual(doc);
   });
 
