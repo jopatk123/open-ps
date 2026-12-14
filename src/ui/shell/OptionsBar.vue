@@ -22,6 +22,14 @@ const workspace = useWorkspaceStore();
 const o = computed(() => shell.toolOptions);
 const tool = computed(() => TOOLS.find((t) => t.id === shell.activeToolId) ?? TOOLS[0]!);
 
+const dimensions = computed(() =>
+  o.value.marquee.style === 'ratio' ? o.value.marquee.ratio : o.value.marquee.size,
+);
+function swapDimensions() {
+  const d = dimensions.value;
+  [d.x, d.y] = [d.y, d.x];
+}
+
 const selectionModes: Array<{ id: SelectionMode; icon: IconName; label: string }> = [
   { id: 'new', icon: 'selNew', label: S.options.selectionModes.new },
   { id: 'add', icon: 'selAdd', label: S.options.selectionModes.add },
@@ -169,6 +177,18 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           <Icon name="selEllipse" :size="18" />
         </button>
       </span>
+      <select v-model="o.marquee.style" class="ps-select" aria-label="选框样式">
+        <option value="normal">正常</option>
+        <option value="ratio">固定比例</option>
+        <option value="fixed">固定尺寸</option>
+      </select>
+      <template v-if="o.marquee.style !== 'normal'">
+        <NumberField v-model="dimensions.x" label="宽" :min="1" :max="32768" :width="58" />
+        <button class="ps-btn" title="交换宽高" aria-label="交换宽高" @click="swapDimensions">
+          ⇄
+        </button>
+        <NumberField v-model="dimensions.y" label="高" :min="1" :max="32768" :width="58" />
+      </template>
       <NumberField
         v-model="o.marquee.feather"
         :label="S.options.feather"

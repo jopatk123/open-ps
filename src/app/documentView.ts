@@ -1,3 +1,4 @@
+import type { SelectionPreview } from '../tools/Tool';
 import { layerRect } from '../document/Layer';
 import { Compositor } from '../canvas/Compositor';
 import type { LivePaint } from '../document/ops/compositeLayers';
@@ -84,6 +85,7 @@ export class DocumentView {
     extra?: OverlayPainter,
     overlayOnly = false,
     dropPreview?: LayerDropPreview,
+    preview?: SelectionPreview,
   ): void {
     const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
     let livePatch;
@@ -107,9 +109,10 @@ export class DocumentView {
         const offset =
           live?.type === 'movePixels'
             ? { x: live.to.x - live.from.x, y: live.to.y - live.from.y }
-            : undefined;
-        if (this.doc.selection && live?.type !== 'transform') {
-          drawMarchingAnts(g, this.doc.selection, viewport, this.antsOffset, offset);
+            : preview?.offset;
+        const selection = preview ? preview.selection : this.doc.selection;
+        if (selection && live?.type !== 'transform') {
+          drawMarchingAnts(g, selection, viewport, this.antsOffset, offset);
         }
         extra?.(g, viewport);
       },

@@ -17,7 +17,14 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
     viewport,
     options: {
       move: { autoSelect: false, snap: true },
-      marquee: { mode: 'new', shape: 'rect', feather: 0 },
+      marquee: {
+        mode: 'new',
+        shape: 'rect',
+        feather: 0,
+        style: 'normal',
+        ratio: { x: 1, y: 1 },
+        size: { x: 100, y: 100 },
+      },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { ...defaultBrush(), size: 1, hardness: 100, opacity: 100, maskMode: 'hide' },
       eyedropper: { sampleSize: 'point', sample: 'current' },

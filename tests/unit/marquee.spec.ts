@@ -33,7 +33,14 @@ function ctxOf(d: Document, space = false): ToolContext {
     viewport,
     options: {
       move: { autoSelect: false, snap: true },
-      marquee: { mode: 'new', shape: 'rect', feather: 0 },
+      marquee: {
+        mode: 'new',
+        shape: 'rect',
+        feather: 0,
+        style: 'normal',
+        ratio: { x: 1, y: 1 },
+        size: { x: 100, y: 100 },
+      },
       magicWand: { mode: 'new', tolerance: 32, contiguous: true },
       brush: { ...defaultBrush(), size: 20, hardness: 100, opacity: 100, maskMode: 'hide' },
       eyedropper: { sampleSize: 'point', sample: 'all' },
@@ -176,18 +183,19 @@ describe('选择工具', () => {
     expect(d.selection!.isRectangular).toBe(false);
   });
 
-  it('指针中断时按最后位置提交选区，而不是丢弃', () => {
+  it('指针中断时放弃未完成选框', () => {
     const d = doc();
     const tool = new MarqueeTool();
     const ctx = ctxOf(d);
     tool.pointerDown(ev(2, 2), ctx);
     tool.pointerMove(ev(8, 6), ctx);
     tool.pointerCancel(ctx);
-    expect(d.selection?.bounds).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+    expect(d.selection).toBeNull();
+    expect(d.history.undoCount).toBe(0);
     expect(tool.busy()).toBe(false);
   });
 
-  it('移动选区时指针中断仍提交平移', () => {
+  it('移动选区时指针中断保留原位置', () => {
     const d = doc();
     const tool = new MarqueeTool();
     const ctx = ctxOf(d);
@@ -197,7 +205,7 @@ describe('选择工具', () => {
     tool.pointerDown(ev(2, 2), ctx);
     tool.pointerMove(ev(4, 3), ctx);
     tool.pointerCancel(ctx);
-    expect(d.selection?.bounds).toEqual({ x: 3, y: 2, width: 4, height: 4 });
+    expect(d.selection?.bounds).toEqual({ x: 1, y: 1, width: 4, height: 4 });
   });
 
   it('以松手位置提交，拖动中按 Shift 约束选框为正方形', () => {
@@ -210,4 +218,36 @@ describe('选择工具', () => {
     tool.pointerUp(ev(5, 2, { shift: true }), ctx);
     expect(d.selection?.bounds).toEqual({ x: 1, y: 1, width: 4, height: 4 });
   });
+});
+
+it('固定尺寸点击按整数定位，固定比例支持反向拖出', () => {
+  const ctx = ctxOf(doc()),
+    tool = new MarqueeTool();
+  const m = ctx.options.marquee;
+  m.style = 'fixed';
+  m.size = { x: 7, y: 3 };
+  tool.pointerDown(ev(1.5, 2.7), ctx);
+  tool.pointerUp(ev(1.5, 2.7), ctx);
+  expect(ctx.doc.selection?.bounds).toEqual({ x: 1, y: 2, width: 7, height: 3 });
+  m.style = 'ratio';
+  m.ratio = { x: 2, y: 1 };
+  tool.pointerDown(ev(18, 18), ctx);
+  tool.pointerUp(ev(10, 17), ctx);
+  expect(ctx.doc.selection?.bounds).toEqual({ x: 10, y: 14, width: 8, height: 4 });
+});
+it('移动椭圆复用轮廓，中断不提交，方向键只移动选区', () => {
+  const ctx = ctxOf(doc()),
+    tool = new MarqueeTool();
+  ctx.options.marquee.shape = 'ellipse';
+  tool.pointerDown(ev(1, 1), ctx);
+  tool.pointerUp(ev(7, 7), ctx);
+  const before = ctx.doc.selection;
+  tool.pointerDown(ev(4, 4), ctx);
+  tool.pointerMove(ev(8, 5, { shift: true }), ctx);
+  expect(tool.selectionPreview()).toEqual({ selection: before, offset: { x: 4, y: 0 } });
+  tool.pointerCancel(ctx);
+  expect(ctx.doc.selection).toBe(before);
+  expect(ctx.doc.history.undoCount).toBe(1);
+  tool.keyDown({ code: 'ArrowRight', shiftKey: true } as KeyboardEvent, ctx);
+  expect(ctx.doc.selection?.bounds.x).toBe(11);
 });

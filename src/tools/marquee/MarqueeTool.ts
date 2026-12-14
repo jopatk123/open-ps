@@ -1,6 +1,6 @@
-import { Selection, type SelectionMode } from '../../document/Selection';
+import { normalizeRect, Selection, type SelectionMode } from '../../document/Selection';
 import { featherSelection } from '../../filters/feather';
-import { intersectRect, type Point, type Rect } from '../../lib/geometry';
+import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import { combineSelection, optionMode, pointerSelectionMode } from '../selectionMode';
 import type { MarqueeShape, Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
@@ -18,14 +18,20 @@ type Drag =
     }
   | { kind: 'move'; start: Selection; grabbed: Point; last: Point };
 
-function createRect(origin: Point, current: Point, square: boolean): Rect {
+function createRect(drag: Extract<Drag, { kind: 'create' }>, ctx: ToolContext): Rect {
+  const { origin, current, square } = drag;
+  const { style, size, ratio } = ctx.options.marquee;
+  if (style === 'fixed') {
+    return { x: Math.floor(current.x), y: Math.floor(current.y), width: size.x, height: size.y };
+  }
   let dx = current.x - origin.x;
   let dy = current.y - origin.y;
-  if (square) {
-    const side = Math.max(Math.abs(dx), Math.abs(dy));
+  if (square || style === 'ratio') {
+    const aspect = style === 'ratio' ? ratio.x / ratio.y : 1;
+    const side = Math.max(Math.abs(dx) / aspect, Math.abs(dy));
     const sx = dx < 0 ? -1 : 1;
     const sy = dy < 0 ? -1 : 1;
-    dx = sx * side;
+    dx = sx * side * aspect;
     dy = sy * side;
   }
   return { x: origin.x, y: origin.y, width: dx, height: dy };
@@ -35,7 +41,17 @@ export class MarqueeTool implements Tool {
   readonly id = 'marquee' as const;
   #drag: Drag | null = null;
 
-  cursor(): string {
+  cursor(ctx: ToolContext): string {
+    const p = ctx.hover;
+    if (
+      this.#drag?.kind === 'move' ||
+      (!this.#drag &&
+        p &&
+        !ctx.altDown &&
+        ctx.options.marquee.mode === 'new' &&
+        ctx.doc.selection?.outlineAt(p.x, p.y))
+    )
+      return 'move';
     return 'crosshair';
   }
 
@@ -53,7 +69,7 @@ export class MarqueeTool implements Tool {
     const existing = ctx.doc.selection;
     const fallback = optionMode(ctx.options.marquee.mode);
     const keyed = e.shift || e.alt;
-    if (existing && !keyed && fallback === 'replace' && existing.contains(e.doc.x, e.doc.y)) {
+    if (existing && !keyed && fallback === 'replace' && existing.outlineAt(e.doc.x, e.doc.y)) {
       this.#drag = { kind: 'move', start: existing, grabbed: { ...e.doc }, last: { ...e.doc } };
       ctx.requestOverlay();
       return;
@@ -74,7 +90,7 @@ export class MarqueeTool implements Tool {
     const drag = this.#drag;
     if (!drag) return;
     if (drag.kind === 'move') {
-      drag.last = { ...e.doc };
+      drag.last = movePoint(drag.grabbed, e);
       ctx.requestOverlay();
       return;
     }
@@ -88,7 +104,7 @@ export class MarqueeTool implements Tool {
     if (!drag) return;
     ctx.requestOverlay();
     if (drag.kind === 'move') {
-      this.#commitMove(drag, e.doc, ctx);
+      this.#commitMove(drag, movePoint(drag.grabbed, e), ctx);
       return;
     }
     updateCreateDrag(drag, e, ctx.spaceDown);
@@ -96,32 +112,50 @@ export class MarqueeTool implements Tool {
   }
 
   pointerCancel(ctx: ToolContext): void {
-    const drag = this.#drag;
-    this.#drag = null;
-    if (!drag) return;
-    ctx.requestOverlay();
-    if (drag.kind === 'move') {
-      this.#commitMove(drag, drag.last, ctx);
-      return;
+    this.deactivate(ctx);
+  }
+
+  keyDown(e: KeyboardEvent, ctx: ToolContext) {
+    if (this.#drag) {
+      if (e.code !== 'Escape') return false;
+      this.deactivate(ctx);
+      return true;
     }
-    this.#commitCreate(drag, ctx);
+    const selection = ctx.doc.selection;
+    if (!selection) return false;
+    const step = e.shiftKey ? 10 : 1;
+    const dx = e.code === 'ArrowLeft' ? -step : e.code === 'ArrowRight' ? step : 0;
+    const dy = e.code === 'ArrowUp' ? -step : e.code === 'ArrowDown' ? step : 0;
+    if (!dx && !dy) return false;
+    ctx.commitSelection(selection.translate(dx, dy), 'move');
+    return true;
+  }
+
+  selectionPreview() {
+    const drag = this.#drag;
+    if (drag?.kind !== 'move') return;
+    return {
+      selection: drag.start,
+      offset: {
+        x: Math.round(drag.last.x - drag.grabbed.x),
+        y: Math.round(drag.last.y - drag.grabbed.y),
+      },
+    };
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
     const drag = this.#drag;
     if (!drag) return;
     if (drag.kind === 'move') {
-      const dx = Math.round(drag.last.x - drag.grabbed.x);
-      const dy = Math.round(drag.last.y - drag.grabbed.y);
-      const bounds = drag.start.bounds;
-      const preview = intersectRect(
-        { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
-        { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height },
-      );
-      if (preview) drawDocShape(g, ctx, preview, 'rect');
+      const offset = this.selectionPreview()!.offset;
+      const p = ctx.viewport.toScreen(drag.last);
+      g.save();
+      g.setTransform(ctx.viewport.dpr, 0, 0, ctx.viewport.dpr, 0, 0);
+      drawLabel(g, ctx, p.x, p.y, `ΔX ${offset.x}  ΔY ${offset.y} px`);
+      g.restore();
       return;
     }
-    const rect = createRect(drag.origin, drag.current, drag.square);
+    const rect = createRect(drag, ctx);
     if (Math.abs(rect.width) < MIN_DRAG && Math.abs(rect.height) < MIN_DRAG) return;
     drawDocShape(g, ctx, rect, ctx.options.marquee.shape);
   }
@@ -134,7 +168,7 @@ export class MarqueeTool implements Tool {
   }
 
   #commitCreate(drag: Extract<Drag, { kind: 'create' }>, ctx: ToolContext): void {
-    const rect = createRect(drag.origin, drag.current, drag.square);
+    const rect = createRect(drag, ctx);
     if (Math.abs(rect.width) < MIN_DRAG && Math.abs(rect.height) < MIN_DRAG) {
       if (drag.mode === 'replace') ctx.commitSelection(null, 'deselect');
       return;
@@ -198,14 +232,43 @@ function drawDocShape(
   };
   stroke('#ffffff', 0);
   stroke('#000000', 4);
-  const label = `X ${Math.round(Math.min(rect.x, rect.x + rect.width))}  Y ${Math.round(Math.min(rect.y, rect.y + rect.height))}   ${Math.round(Math.abs(rect.width))} × ${Math.round(Math.abs(rect.height))} px`;
+  const bounds = intersectRect(roundOutRect(normalizeRect(rect)), {
+    x: 0,
+    y: 0,
+    width: ctx.doc.width,
+    height: ctx.doc.height,
+  });
+  if (bounds)
+    drawLabel(
+      g,
+      ctx,
+      x + w,
+      y + h,
+      `X ${bounds.x}  Y ${bounds.y}   ${bounds.width} × ${bounds.height} px`,
+    );
+  g.restore();
+}
+
+function movePoint(start: Point, e: ToolPointerEvent) {
+  if (!e.shift) return e.doc;
+  return Math.abs(e.doc.x - start.x) >= Math.abs(e.doc.y - start.y)
+    ? { x: e.doc.x, y: start.y }
+    : { x: start.x, y: e.doc.y };
+}
+
+function drawLabel(
+  g: CanvasRenderingContext2D,
+  ctx: ToolContext,
+  x: number,
+  y: number,
+  label: string,
+) {
   g.font = '12px sans-serif';
   const boxWidth = g.measureText(label).width + 14;
-  const left = Math.max(0, Math.min(x + w + 8, ctx.viewport.cssWidth - boxWidth));
-  const top = Math.max(0, Math.min(y + h + 8, ctx.viewport.cssHeight - 22));
+  const left = Math.max(0, Math.min(x + 8, ctx.viewport.cssWidth - boxWidth));
+  const top = Math.max(0, Math.min(y + 8, ctx.viewport.cssHeight - 22));
   g.fillStyle = '#222d';
   g.fillRect(left, top, boxWidth, 22);
   g.fillStyle = '#fff';
   g.fillText(label, left + 7, top + 15);
-  g.restore();
 }

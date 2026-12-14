@@ -116,6 +116,7 @@ export function paintActiveView(
       ctx ? (g) => store.toolManager.drawOverlay(g, ctx) : undefined,
       overlayOnly,
       dropPreview,
+      store.toolManager.selectionPreview(),
     );
 }
 

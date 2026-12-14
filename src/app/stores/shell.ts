@@ -7,7 +7,6 @@ import { S } from '../strings';
 import type { ToolId } from '../toolDefs';
 import {
   defaultTextToolOptions,
-  type MarqueeShape,
   type ToolOptionsSnapshot,
   type TextToolOptions,
 } from '../../tools/Tool';
@@ -17,7 +16,7 @@ export type TextAlign = 'left' | 'center' | 'right';
 
 export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
-  marquee: { mode: SelectionMode; shape: MarqueeShape; feather: number };
+  marquee: ToolOptionsSnapshot['marquee'];
   magicWand: { mode: SelectionMode; tolerance: number; contiguous: boolean };
   brush: ToolOptionsSnapshot['brush'];
   eyedropper: { sampleSize: 'point' | 'average3'; sample: 'all' | 'current' };
@@ -32,7 +31,14 @@ export const DEFAULT_FOREGROUND = '#ffffff';
 function defaultToolOptions(): ToolOptions {
   return {
     move: { autoSelect: true, snap: true },
-    marquee: { mode: 'new', shape: 'rect', feather: 0 },
+    marquee: {
+      mode: 'new',
+      shape: 'rect',
+      feather: 0,
+      style: 'normal',
+      ratio: { x: 1, y: 1 },
+      size: { x: 100, y: 100 },
+    },
     magicWand: { mode: 'new', tolerance: 32, contiguous: true },
     brush: defaultBrush(),
     eyedropper: { sampleSize: 'point', sample: 'all' },

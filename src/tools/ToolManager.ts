@@ -212,7 +212,7 @@ export class ToolManager {
       return handled;
     }
     const handled = this.#active.keyDown?.(e, ctx) ?? false;
-    if (handled && this.#active instanceof CropTool) this.#dropPointer();
+    if (handled && (this.#active instanceof CropTool || e.code === 'Escape')) this.#dropPointer();
     return handled;
   }
 
@@ -267,6 +267,10 @@ export class ToolManager {
     this.#pan = null;
     if (this.#eye) this.#eyedropper.deactivate();
     this.#eye = false;
+  }
+
+  selectionPreview() {
+    return this.#active.selectionPreview?.();
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {

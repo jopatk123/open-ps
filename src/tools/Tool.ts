@@ -34,7 +34,14 @@ export interface ToolOptionsSnapshot {
   transformSnap?: boolean;
   cropRatio?: number;
   move: { autoSelect: boolean; snap: boolean };
-  marquee: { mode: MarqueeMode; shape: MarqueeShape; feather: number };
+  marquee: {
+    mode: MarqueeMode;
+    shape: MarqueeShape;
+    feather: number;
+    style: 'normal' | 'ratio' | 'fixed';
+    ratio: Point;
+    size: Point;
+  };
   magicWand: { mode: MarqueeMode; tolerance: number; contiguous: boolean };
   brush: BrushOptions;
   eyedropper: { sampleSize: SampleSize; sample: SampleSource };
@@ -162,7 +169,13 @@ export interface TextEditorSession {
   anchor: Point;
 }
 
+export interface SelectionPreview {
+  selection: Selection | null;
+  offset?: Point;
+}
+
 export interface Tool {
+  selectionPreview?(): SelectionPreview | undefined;
   readonly id: ToolId;
   cursor(ctx: ToolContext): string;
   busy(): boolean;
