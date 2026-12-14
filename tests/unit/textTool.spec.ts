@@ -71,6 +71,43 @@ describe('文字工具', () => {
     expect(layer.mask?.[0]).toBe(128);
   });
 
+  it('改字跟随自动图层名，保留手动命名，清空后可撤销', () => {
+    const d = doc(),
+      ctx = toolContext(d),
+      tool = new TextTool();
+    for (const content of ['旧标题', '新标题']) {
+      tool.pointerDown(pointer(8, 6), ctx);
+      tool.setContent(content, ctx);
+      tool.commit(ctx);
+      expect(d.activeLayer?.name).toBe(content);
+    }
+    d.undo();
+    expect(d.activeLayer?.name).toBe('旧标题');
+    d.redo();
+    d.activeLayer!.name = '手动';
+    for (const content of ['正文', '  ']) {
+      tool.pointerDown(pointer(8, 6), ctx);
+      tool.setContent(content, ctx);
+      tool.commit(ctx);
+    }
+    expect(d.layers).toHaveLength(1);
+    d.undo();
+    expect(d.activeLayer?.name).toBe('手动');
+    expect(d.activeLayer?.text?.content).toBe('正文');
+  });
+
+  it('Shift 单击文字可在原位置另建一层', () => {
+    const d = doc(),
+      ctx = toolContext(d),
+      tool = new TextTool();
+    for (const content of ['A', 'B']) {
+      tool.pointerDown({ ...pointer(8, 6), shift: true }, ctx);
+      tool.setContent(content, ctx);
+      tool.commit(ctx);
+    }
+    expect(d.layers).toHaveLength(3);
+  });
+
   it('栅格化丢掉文字信息且可撤销', () => {
     const d = doc();
     const ctx = toolContext(d);

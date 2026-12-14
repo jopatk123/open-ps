@@ -4,6 +4,7 @@ import { autoLeadingPx } from '../../app/textStyleSession';
 import { useShellStore } from '../../app/stores/shell';
 import { useUiStore } from '../../app/stores/ui';
 import { useWorkspaceStore } from '../../app/stores/workspace';
+import { fontLabel } from '../controls/fontLabel';
 import { S } from '../../app/strings';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
@@ -76,7 +77,14 @@ const toggles = [
           :value="t.fontFamily"
           @change="patch('fontFamily', ($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="f in S.fonts" :key="f.value" :value="f.value">{{ f.label }}</option>
+          <option
+            v-for="f in S.fonts"
+            :key="f.value"
+            :value="f.value"
+            :style="{ fontFamily: f.value }"
+          >
+            {{ fontLabel(f) }}
+          </option>
         </select>
       </label>
 

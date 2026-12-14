@@ -702,6 +702,7 @@ onBeforeUnmount(() => {
               :title="S.layers.editLayer"
               :aria-label="S.layers.editLayer"
               :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
+              @dblclick.stop="workspace.editTextLayer(row.id)"
               @click.stop="$event.detail === 0 && workspace.selectLayer(row.id)"
             >
               <LayerThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />

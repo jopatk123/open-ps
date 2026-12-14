@@ -106,12 +106,13 @@ export function canvasFont(style: ResolvedTextStyle): string {
   return `${italic}${weight}${style.fontSizePx}px ${style.fontFamily}`;
 }
 
+const segmenter =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
 function splitGraphemes(text: string): string[] {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-    return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(
-      (part) => part.segment,
-    );
-  }
+  if (segmenter) return Array.from(segmenter.segment(text), (part) => part.segment);
   return Array.from(text);
 }
 
@@ -240,14 +241,74 @@ function drawDecorations(ctx: Surface2D, line: TextLineLayout, style: ResolvedTe
   if (style.strikethrough) ctx.fillRect(line.x, line.y + size * 0.48, width, thickness);
 }
 
-export function renderText(source: TextSource): { surface: Surface; layout: TextLayout } {
+export function measureTextLayout(source: TextSource): TextLayout {
+  const ctx = get2d(createSurface(1, 1));
+  applyTextFont(ctx, source);
+  const widths = new Map<string, number>();
+  return layoutText(source, (text) => {
+    let width = widths.get(text);
+    if (width === undefined) {
+      width = ctx.measureText(text).width;
+      widths.set(text, width);
+    }
+    return width;
+  });
+}
+
+// textarea 使用 UTF-16 偏移。按原文字素分界，避免光标落进 emoji 或组合字符中。
+export function textCaretAt(source: TextSource, layout: TextLayout, point: Point): number {
+  const index = clamp(
+    Math.floor((point.y - layout.padY) / layout.lineHeight),
+    0,
+    layout.lines.length - 1,
+  );
+  const line = layout.lines[index]!;
+  const lines = source.content.split('\n');
+  const start = lines.slice(0, index).reduce((sum, v) => sum + v.length + 1, 0);
+  const ctx = get2d(createSurface(1, 1));
+  applyTextFont(ctx, source);
   const style = resolveTextStyle(source);
-  const probe = createSurface(1, 1);
-  const measureCtx = get2d(probe);
-  applyTextFont(measureCtx, source);
-  const measure = (text: string) => measureCtx.measureText(text).width;
-  const layout = layoutText(source, measure);
+  const x = ((point.x - line.x) * 100) / style.scaleX;
+  const raw = lines[index]!;
+  const offsets = [0];
+  for (const part of splitGraphemes(raw)) offsets.push(offsets[offsets.length - 1]! + part.length);
+  if (line.glyphs) {
+    let best = 0,
+      distance = Infinity,
+      glyphIndex = 0;
+    for (let i = 0; i < offsets.length; i++) {
+      const pos = line.glyphs[glyphIndex]?.x ?? (line.width * 100) / style.scaleX;
+      if (Math.abs(pos - x) < distance) {
+        best = offsets[i]!;
+        distance = Math.abs(pos - x);
+      }
+      glyphIndex += splitGraphemes(
+        displayTextContent(raw.slice(offsets[i], offsets[i + 1]), style.allCaps),
+      ).length;
+    }
+    return start + best;
+  }
+  const width = (i: number) =>
+    ctx.measureText(displayTextContent(raw.slice(0, offsets[i]), style.allCaps)).width;
+  let lo = 0,
+    hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (x < (width(mid) + width(mid + 1)) / 2) hi = mid;
+    else lo = mid + 1;
+  }
+  return start + offsets[lo]!;
+}
+
+export function renderText(source: TextSource): { surface: Surface; layout: TextLayout } {
+  const layout = measureTextLayout(source);
   const surface = createSurface(layout.width, layout.height);
+  paintText(surface, source, layout);
+  return { surface, layout };
+}
+
+export function paintText(surface: Surface, source: TextSource, layout: TextLayout) {
+  const style = resolveTextStyle(source);
   const ctx = get2d(surface);
   applyTextFont(ctx, source);
   ctx.fillStyle = rgbaToCss(source.color);
@@ -256,5 +317,4 @@ export function renderText(source: TextSource): { surface: Surface; layout: Text
     drawLineText(ctx, line, style);
     drawDecorations(ctx, line, style);
   }
-  return { surface, layout };
 }

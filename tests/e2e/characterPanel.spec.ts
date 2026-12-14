@@ -93,3 +93,33 @@ test('工具栏拾色与文字改色分别生效，文字改色可撤销', async
     'true',
   );
 });
+
+test('首次点击文字即可拖选，双击缩略图可以重新编辑', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 400, height: 240 });
+  await setZoom(page, 100);
+  await page.keyboard.press('t');
+  const host = await page.getByRole('region', { name: '画布' }).boundingBox();
+  const x = host!.x + 100,
+    y = host!.y + 100;
+  await page.mouse.click(x, y);
+  const editor = page.getByLabel('文字编辑');
+  await editor.fill('Hello World');
+  await editor.press('ControlOrMeta+Enter');
+  await page.mouse.move(x + 1, y + 10);
+  await page.mouse.down();
+  await expect(editor).toBeFocused();
+  await page.mouse.move(x + 44, y + 10, { steps: 4 });
+  await page.mouse.up();
+  const selection = await editor.evaluate((el: HTMLTextAreaElement) => [
+    el.selectionStart,
+    el.selectionEnd,
+  ]);
+  expect(selection[0]).toBe(0);
+  expect(selection[1]).toBeGreaterThan(0);
+  await editor.press('Escape');
+  await page.keyboard.press('v');
+  await page.locator('.text-thumb').dblclick();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Hello World');
+});

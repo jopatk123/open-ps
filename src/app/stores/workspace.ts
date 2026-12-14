@@ -567,6 +567,16 @@ export const useWorkspaceStore = defineStore('workspace', {
       run();
     },
 
+    editTextLayer(id: LayerId) {
+      const layer = this.activeDocument()?.layerById(id);
+      if (!layer?.text || layer.locked || this.toolSession) return;
+      useShellStore().setTool('text');
+      this.syncTool();
+      this.selectLayer(id);
+      const ctx = this.makeToolContext();
+      if (ctx && this.toolManager.activeId === 'text')
+        this.toolManager.textTool()?.beginEdit(layer, ctx);
+    },
     updateTextDraft(content: string) {
       const ctx = this.makeToolContext();
       if (ctx) this.toolManager.textTool()?.setContent(content, ctx);

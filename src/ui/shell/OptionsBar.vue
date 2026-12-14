@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useShellStore, type SelectionMode, type TextAlign } from '../../app/stores/shell';
 import { useUiStore } from '../../app/stores/ui';
 import { LAYER_ORIGIN_MAX, LAYER_ORIGIN_MIN, useWorkspaceStore } from '../../app/stores/workspace';
+import { fontLabel } from '../controls/fontLabel';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
 import TransformOptions from './TransformOptions.vue';
@@ -428,7 +429,14 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           workspace.patchTextStyle({ fontFamily: ($event.target as HTMLSelectElement).value })
         "
       >
-        <option v-for="f in S.fonts" :key="f.value" :value="f.value">{{ f.label }}</option>
+        <option
+          v-for="f in S.fonts"
+          :key="f.value"
+          :value="f.value"
+          :style="{ fontFamily: f.value }"
+        >
+          {{ fontLabel(f) }}
+        </option>
       </select>
       <NumberField
         :model-value="o.text.fontSize"

@@ -6,6 +6,7 @@ import { cloneSurface, surfaceByteSize, type Surface } from '../../surface';
 import type { Command, CommandAffects } from '../Command';
 
 export interface SurfaceSnapshot {
+  name?: string;
   surface: Surface;
   x: number;
   y: number;
@@ -53,6 +54,7 @@ export class ReplaceSurfaceCommand implements Command {
   #write(doc: Document, snap: SurfaceSnapshot): void {
     const layer = doc.layerById(this.#layerId);
     if (!layer) return;
+    if (snap.name !== undefined) layer.name = snap.name;
     layer.surface = snap.surface;
     layer.x = snap.x;
     layer.y = snap.y;
@@ -81,6 +83,7 @@ export function snapshotSurface(layer: {
 
 function cloneSnapshot(snap: SurfaceSnapshot): SurfaceSnapshot {
   return {
+    name: snap.name,
     surface: cloneSurface(snap.surface),
     x: snap.x,
     y: snap.y,

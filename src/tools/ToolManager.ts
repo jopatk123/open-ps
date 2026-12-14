@@ -73,6 +73,10 @@ export class ToolManager {
       this.commitMode(ctx);
       if (this.#transform) return;
     }
+    if (ctx && this.#active instanceof TextTool && this.#active.editing()) {
+      this.#active.commit(ctx);
+      if (this.#active.editing()) return;
+    }
     this.#dropPointer();
     if (ctx) this.#active.deactivate?.(ctx);
     this.#active = this.#tools.get(id) ?? this.#active;

@@ -17,6 +17,7 @@ import {
   textSurfaceOrigin,
 } from '../document/ops/renderText';
 import { unionRect, type Point } from '../lib/geometry';
+import { hexToRgba } from '../lib/color';
 import type { RGBA } from '../lib/color';
 import type { DocumentId, LayerId } from '../lib/id';
 import type { TextEditorSession, TextToolOptions } from '../tools/Tool';
@@ -158,6 +159,7 @@ export function commitTextStyleHistory(
 }
 
 export interface TextEditorCss {
+  source: TextSource;
   content: string;
   left: number;
   top: number;
@@ -191,6 +193,7 @@ export function buildTextEditorCss(
     .filter(Boolean)
     .join(' ');
   return {
+    source: textSourceFromOptions(session.content, options, hexToRgba(color)),
     content: session.content,
     left: screen.x,
     top: screen.y,

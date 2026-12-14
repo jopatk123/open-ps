@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import TextEditor from './TextEditor.vue';
 import { startBrushAdjustment } from './brushAdjustment';
 import { isEditableTarget } from '../../app/keyboard';
 import { useWorkspaceStore } from '../../app/stores/workspace';
@@ -27,13 +28,7 @@ const { dropReady } = crossDrag;
 
 const cursor = computed(() => workspace.canvasCursor);
 const editor = computed(() => workspace.textEditorCss);
-const editorEl = ref<HTMLTextAreaElement | null>(null);
-const editorOffset = { left: '0%', center: '-50%', right: '-100%' };
-
-function onEditorInput(e: Event) {
-  const target = e.target;
-  if (target instanceof HTMLTextAreaElement) workspace.updateTextDraft(target.value);
-}
+const textInput = ref<InstanceType<typeof TextEditor> | null>(null);
 
 function measure() {
   const el = host.value;
@@ -120,10 +115,6 @@ function onWheel(e: WheelEvent) {
   });
 }
 
-function focusTextEditor() {
-  editorEl.value?.focus({ preventScroll: true });
-}
-
 function onPointerDown(e: PointerEvent) {
   const el = host.value;
   if (
@@ -148,7 +139,7 @@ function onPointerDown(e: PointerEvent) {
     // 文字工具不 busy，不会走指针捕获。必须 preventDefault，否则随后的 click
     // 会把焦点送回 tabindex=-1 的画布，按键被当成工具快捷键，中文输入法也无法上屏。
     e.preventDefault();
-    void nextTick(focusTextEditor);
+    void nextTick(() => textInput.value?.focus(e));
     return;
   }
   if (!capturedPointer) return;
@@ -340,9 +331,6 @@ watch(
   (on) => (on ? startAnts() : stopAnts()),
   { immediate: true },
 );
-watch(editorEl, (el) => {
-  el?.focus({ preventScroll: true });
-});
 </script>
 
 <template>
@@ -365,39 +353,7 @@ watch(editorEl, (el) => {
   >
     <canvas v-show="workspace.activeSummary" ref="screen" class="layer screen" />
     <canvas v-show="workspace.activeSummary" ref="overlay" class="layer overlay" />
-    <div
-      v-if="editor"
-      class="text-editor-box"
-      :style="{
-        left: `${editor.left}px`,
-        top: `${editor.top}px`,
-        transform: `translateX(${editorOffset[editor.align]}) scale(${editor.zoom * editor.scaleX}, ${editor.zoom * editor.scaleY})`,
-        transformOrigin: `${editor.align} top`,
-        fontFamily: editor.fontFamily,
-        fontSize: `${editor.fontSize}px`,
-        lineHeight: `${editor.lineHeight}px`,
-        '--text-line-inset': `${editor.lineInset}px`,
-        letterSpacing: `${editor.letterSpacing}px`,
-        fontWeight: editor.fontWeight,
-        fontStyle: editor.fontStyle,
-        textTransform: editor.textTransform,
-        textDecoration: editor.textDecoration,
-        color: editor.color,
-        textAlign: editor.align,
-      }"
-      @pointerdown.stop
-    >
-      <span class="text-editor-measure" aria-hidden="true">{{ `${editor.content} ` }}</span>
-      <textarea
-        ref="editorEl"
-        class="text-editor"
-        :value="editor.content"
-        :aria-label="S.canvas.textEditor"
-        wrap="off"
-        spellcheck="false"
-        @input="onEditorInput"
-      />
-    </div>
+    <TextEditor v-if="editor" ref="textInput" :editor="editor" @input="workspace.updateTextDraft" />
   </section>
 </template>
 
@@ -429,44 +385,5 @@ watch(editorEl, (el) => {
 
 .overlay {
   pointer-events: none;
-}
-
-.text-editor-box {
-  position: absolute;
-  z-index: 2;
-  min-width: 1em;
-  width: max-content;
-  outline: 1px dashed #000;
-  white-space: pre;
-  overflow: visible;
-}
-
-.text-editor-measure {
-  display: block;
-  padding-block: var(--text-line-inset);
-  visibility: hidden;
-}
-
-.text-editor {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: var(--text-line-inset) 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-decoration: inherit;
-  text-transform: inherit;
-  text-align: inherit;
-  caret-color: currentColor;
-  white-space: pre;
-  overflow: visible;
-  resize: none;
 }
 </style>
