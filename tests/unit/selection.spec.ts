@@ -231,3 +231,23 @@ describe('形态学与像素修补', () => {
     }
   });
 });
+
+it('局部合并与裁切平移保留灰度面积和精确边界', () => {
+  const mask = new Uint8Array(100);
+  mask.set([64, 128, 255], 54);
+  const a = Selection.fromMask(10, 10, mask);
+  const b = rectSel(10, 10, 5, 5, 3, 1);
+  for (const s of [
+    a.combine(b, 'add'),
+    a.combine(b, 'intersect'),
+    a.combine(b, 'subtract'),
+    a.translate(4, 0),
+    a.translate(-5, -5),
+    a.translate(1, 1),
+  ]) {
+    expect(s).toEqual(Selection.fromMask(10, 10, s.mask));
+  }
+  expect(a.translate(-5, -5).selectedPixels).toBeCloseTo(1 + 128 / 255);
+  expect(a.combine(b, 'subtract').selectedPixels).toBeCloseTo(64 / 255);
+  expect(a.combine(b, 'intersect').bounds).toEqual({ x: 5, y: 5, width: 2, height: 1 });
+});

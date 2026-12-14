@@ -228,6 +228,7 @@ export class Selection {
   readonly height: number;
   readonly mask: Uint8Array;  // 0 = 未选，255 = 完全选中，中间值为羽化权重
   readonly bounds: Rect;      // 非零像素的包围盒，用于加速
+  readonly selectedPixels: number; // 按灰度加权的选中像素数，供魔棒显示选中比例
 
   static fromRect(docW, docH, rect): Selection;
   static fromEllipse(docW, docH, rect): Selection;     // 4×4 超采样抗锯齿
@@ -240,6 +241,7 @@ export class Selection {
 ```
 
 - **不可变值对象**：每次修改产生新的 `Selection`，因此历史记录只需保存前后两个引用。
+- 添加、减去、交叉仅扫描两个包围盒的并集外框、原包围盒或交集。平移逐行复制，未裁切时直接复用面积和形状信息。
 - 灰度运算：`add` 为 `min(255, a+b)`，`subtract` 为 `max(0, a-b)`，`intersect` 为 `round(a*b/255)`，`invert` 为 `255-v`。`isRectangular` 仅当包围盒内全为 255。
 - 文档尺寸的 `Uint8Array`（4000×3000 约 12MB）计入历史预算。`filters/morphology.ts` 当前在主线程使用曼哈顿距离变换（选中阈值为 ≥128），缩小时将画布外视为未选中区域。没有达到该阈值的像素时，扩展和缩小均保留原蒙版。`filters/feather.ts` 在包围盒加边距内做单通道高斯/盒式模糊。峰值低于半个灰度级时，将达到峰值一半的像素保留为最低非零权重 `1`。
 - 绘画、填充、清除、滤镜、移动选区像素、拷贝与智能填充按 `mask/255` 加权，而不是硬切 0/255。

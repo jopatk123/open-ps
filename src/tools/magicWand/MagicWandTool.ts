@@ -147,15 +147,19 @@ export class MagicWandTool implements Tool {
     const drag = this.#gesture;
     if (!drag) return;
     const { dpr, cssWidth, cssHeight } = ctx.viewport;
-    const x = Math.max(0, Math.min(cssWidth - 102, drag.current.x + 12));
+    const selected = drag.preview?.selection?.selectedPixels ?? 0;
+    const percent = (100 * selected) / (ctx.doc.width * ctx.doc.height);
+    const label = `容差 ${drag.tolerance}   ${this.#job.busy ? '计算中…' : `选中 ${percent.toFixed(1)}%`}`;
+    const width = 162;
+    const x = Math.max(0, Math.min(cssWidth - width, drag.current.x + 12));
     const y = Math.max(0, Math.min(cssHeight - 22, drag.current.y + 14));
     g.save();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#222d';
-    g.fillRect(x, y, 102, 22);
+    g.fillRect(x, y, width, 22);
     g.fillStyle = '#fff';
     g.font = '12px sans-serif';
-    g.fillText(`容差 ${drag.tolerance}${this.#job.busy ? ' …' : ''}`, x + 7, y + 15);
+    g.fillText(label, x + 7, y + 15);
     g.restore();
   }
 }

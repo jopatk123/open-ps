@@ -1,4 +1,4 @@
-import { rectIsEmpty, type Point, type Rect } from '../lib/geometry';
+import { intersectRect, unionRect, rectIsEmpty, type Point, type Rect } from '../lib/geometry';
 
 export type SelectionMode = 'replace' | 'add' | 'subtract' | 'intersect';
 
@@ -23,6 +23,7 @@ export class Selection {
     mask: Uint8Array,
     bounds: Rect,
     isRectangular: boolean,
+    readonly selectedPixels = bounds.width * bounds.height,
   ) {
     this.width = width;
     this.height = height;
@@ -65,8 +66,13 @@ export class Selection {
     if (mask.length !== docW * docH) {
       throw new Error('选区 mask 尺寸必须等于文档宽高');
     }
-    const { bounds, isRectangular } = measureMask(mask, docW, docH);
-    return new Selection(docW, docH, mask, bounds, isRectangular);
+    return Selection.#measure(docW, docH, mask, { x: 0, y: 0, width: docW, height: docH });
+  }
+
+  // 仅供已知区域外全为零的内部操作使用。
+  static #measure(docW: number, docH: number, mask: Uint8Array, region: Rect) {
+    const { bounds, isRectangular, selectedPixels } = measureMask(mask, docW, region);
+    return new Selection(docW, docH, mask, bounds, isRectangular, selectedPixels);
   }
 
   isEmpty(): boolean {
@@ -108,18 +114,29 @@ export class Selection {
       throw new Error('只能合并同一文档尺寸的选区');
     }
     if (mode === 'replace') return other;
-    const n = this.mask.length;
-    const out = new Uint8Array(n);
-    const a = this.mask;
-    const b = other.mask;
-    for (let i = 0; i < n; i++) {
-      const av = a[i]!;
-      const bv = b[i]!;
-      if (mode === 'add') out[i] = Math.min(255, av + bv);
-      else if (mode === 'subtract') out[i] = Math.max(0, av - bv);
-      else out[i] = Math.round((av * bv) / 255);
+    if (other.isEmpty()) return mode === 'intersect' ? other : this;
+    if (this.isEmpty()) return mode === 'add' ? other : this;
+    const overlap = intersectRect(this.bounds, other.bounds);
+    if (!overlap && mode === 'subtract') return this;
+    const region =
+      mode === 'add'
+        ? unionRect(this.bounds, other.bounds)
+        : mode === 'subtract'
+          ? this.bounds
+          : overlap;
+    if (!region) return Selection.empty(this.width, this.height);
+    const out = new Uint8Array(this.mask.length);
+    for (let y = region.y; y < region.y + region.height; y++) {
+      const start = y * this.width + region.x;
+      for (let i = start; i < start + region.width; i++) {
+        const av = this.mask[i]!,
+          bv = other.mask[i]!;
+        if (mode === 'add') out[i] = Math.min(255, av + bv);
+        else if (mode === 'subtract') out[i] = Math.max(0, av - bv);
+        else out[i] = Math.round((av * bv) / 255);
+      }
     }
-    return Selection.fromMask(this.width, this.height, out);
+    return Selection.#measure(this.width, this.height, out, region);
   }
 
   invert(): Selection {
@@ -171,20 +188,17 @@ export class Selection {
     if (ox === 0 && oy === 0) return this;
     if (this.isEmpty()) return this;
     const { width: w, height: h } = this;
+    const target = { ...this.bounds, x: this.bounds.x + ox, y: this.bounds.y + oy };
+    const region = intersectRect(target, { x: 0, y: 0, width: w, height: h });
+    if (!region) return Selection.empty(w, h);
     const out = new Uint8Array(this.mask.length);
-    const { x: x0, y: y0, width: bw, height: bh } = this.bounds;
-    for (let y = y0; y < y0 + bh; y++) {
-      const ny = y + oy;
-      if (ny < 0 || ny >= h) continue;
-      const row = y * w;
-      const nrow = ny * w;
-      for (let x = x0; x < x0 + bw; x++) {
-        const nx = x + ox;
-        if (nx < 0 || nx >= w) continue;
-        out[nrow + nx] = this.mask[row + x]!;
-      }
+    for (let y = region.y; y < region.y + region.height; y++) {
+      const start = (y - oy) * w + region.x - ox;
+      out.set(this.mask.subarray(start, start + region.width), y * w + region.x);
     }
-    return Selection.fromMask(w, h, out);
+    if (region.width === target.width && region.height === target.height)
+      return new Selection(w, h, out, target, this.isRectangular, this.selectedPixels);
+    return Selection.#measure(w, h, out, region);
   }
 
   equals(other: Selection | null): boolean {
@@ -277,23 +291,19 @@ function fillPolygonMask(docW: number, docH: number, points: readonly Point[]): 
   return mask;
 }
 
-function measureMask(
-  mask: Uint8Array,
-  w: number,
-  h: number,
-): { bounds: Rect; isRectangular: boolean } {
+function measureMask(mask: Uint8Array, w: number, region: Rect) {
   let minX = w;
-  let minY = h;
+  let minY = region.y + region.height;
   let maxX = -1;
   let maxY = -1;
-  let count = 0;
+  let weight = 0;
   let solid = 0;
-  for (let y = 0; y < h; y++) {
+  for (let y = region.y; y < region.y + region.height; y++) {
     const row = y * w;
-    for (let x = 0; x < w; x++) {
+    for (let x = region.x; x < region.x + region.width; x++) {
       const v = mask[row + x] ?? 0;
       if (!v) continue;
-      count++;
+      weight += v;
       if (v === 255) solid++;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
@@ -301,7 +311,11 @@ function measureMask(
       if (y > maxY) maxY = y;
     }
   }
-  if (count === 0) return { bounds: EMPTY, isRectangular: false };
+  if (weight === 0) return { bounds: EMPTY, isRectangular: false, selectedPixels: 0 };
   const bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
-  return { bounds, isRectangular: solid === bounds.width * bounds.height };
+  return {
+    bounds,
+    selectedPixels: weight / 255,
+    isRectangular: solid === bounds.width * bounds.height,
+  };
 }
