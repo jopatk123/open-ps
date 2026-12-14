@@ -98,6 +98,36 @@ test('连续刷新可恢复同一草稿，放弃后删除', async ({ page, relea
   await expect.poll(() => draftNames(page)).toEqual([]);
 });
 
+test('Esc 与关闭按钮保留草稿，显式丢弃才删除', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 24, height: 16 });
+  await page.getByRole('button', { name: '创建新图层' }).click();
+  await expect(page.getByRole('tab')).toHaveText(/\*$/);
+  await flushDrafts(page);
+  await expect.poll(() => draftNames(page)).toEqual(['未命名-1']);
+
+  const confirm = page.getByRole('dialog', { name: '恢复草稿' });
+  for (const dismiss of [
+    () => page.keyboard.press('Escape'),
+    () => confirm.getByRole('button', { name: '关闭', exact: true }).click(),
+    () => confirm.getByRole('button', { name: '取消', exact: true }).click(),
+  ]) {
+    await page.reload();
+    await expect(confirm).toBeVisible();
+    await dismiss();
+    await expect(confirm).toBeHidden();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect.poll(() => draftNames(page)).toEqual(['未命名-1']);
+  }
+
+  await page.reload();
+  await confirm.getByRole('button', { name: '丢弃草稿' }).click();
+  await expect(confirm).toBeHidden();
+  await expect.poll(() => draftNames(page)).toEqual([]);
+  await page.reload();
+  await expect(confirm).toBeHidden();
+});
+
 test('IndexedDB 只保留最近三份草稿', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   for (let i = 1; i <= 4; i++) {
