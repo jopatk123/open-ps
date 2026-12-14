@@ -41,6 +41,7 @@ export class BrushTool implements Tool {
   constructor(id: 'brush' | 'eraser' = 'brush') {
     this.id = id;
   }
+  #precise = false;
   #stroke: Stroke | null = null;
   #spray?: ReturnType<typeof setInterval>;
   #anchors = new WeakMap<Layer, { point: Point; mask: boolean; revision: number }>();
@@ -153,6 +154,17 @@ export class BrushTool implements Tool {
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
+    if (e.altKey || e.ctrlKey || e.metaKey) return false;
+    if (e.code === 'CapsLock') {
+      if (!e.repeat) this.#precise = !this.#precise;
+      ctx.requestOverlay();
+      return true;
+    }
+    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+    if (digit && ctx.setBrushPercent) {
+      ctx.setBrushPercent(e.shiftKey ? 'flow' : 'opacity', (Number(digit[1]) || 10) * 10);
+      return true;
+    }
     if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return false;
     const dir = e.code === 'BracketRight' ? 1 : -1;
     if (e.shiftKey) ctx.adjustBrush(0, dir * 5);
@@ -163,13 +175,48 @@ export class BrushTool implements Tool {
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext): void {
     if (!ctx.hover) return;
-    const radius = brushRadius(this.#stroke?.options.size ?? ctx.options.brush.size);
+    const b = this.#stroke?.options ?? ctx.options.brush;
+    const radius = brushRadius(
+      this.#stroke ? pressureOptions(b, this.#stroke.pressure).size : b.size,
+    );
     const c = ctx.viewport.toScreen(ctx.hover);
     const r = radius * ctx.viewport.zoom;
     g.save();
     g.setTransform(ctx.viewport.dpr, 0, 0, ctx.viewport.dpr, 0, 0);
     g.beginPath();
-    g.arc(c.x, c.y, Math.max(0.5, r), 0, Math.PI * 2);
+    if (this.#precise && !ctx.adjustingBrush) {
+      g.moveTo(c.x - 8, c.y);
+      g.lineTo(c.x + 8, c.y);
+      g.moveTo(c.x, c.y - 8);
+      g.lineTo(c.x, c.y + 8);
+    } else if (radius === 0.5 && ctx.viewport.zoom >= 4) {
+      const p = ctx.viewport.toScreen({ x: Math.floor(ctx.hover.x), y: Math.floor(ctx.hover.y) });
+      g.rect(p.x, p.y, 2 * r, 2 * r);
+    } else {
+      g.ellipse(
+        c.x,
+        c.y,
+        Math.max(0.5, r),
+        Math.max(0.5, (r * b.roundness) / 100),
+        (b.angle * Math.PI) / 180,
+        0,
+        Math.PI * 2,
+      );
+    }
+    if (ctx.adjustingBrush) {
+      const gradient = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, Math.max(0.5, r));
+      gradient.addColorStop(b.hardness / 100, '#ec363678');
+      gradient.addColorStop(1, '#ec363600');
+      g.fillStyle = gradient;
+      g.fill();
+      const x = Math.min(ctx.viewport.cssWidth - 144, c.x + 14),
+        y = Math.max(2, c.y - 32);
+      g.fillStyle = '#202020dc';
+      g.fillRect(x, y, 140, 24);
+      g.fillStyle = '#fff';
+      g.font = '12px sans-serif';
+      g.fillText(b.size + ' px   硬度 ' + b.hardness + '%', x + 8, y + 16);
+    }
     g.strokeStyle = '#000000';
     g.lineWidth = 1;
     g.stroke();

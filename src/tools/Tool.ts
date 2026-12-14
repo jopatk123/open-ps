@@ -129,6 +129,8 @@ export interface ToolContext {
   setLivePaint(paint: LivePaint | null): void;
   composite(): Surface;
   sampleColor(docX: number, docY: number): RGBA | null;
+  adjustingBrush?: boolean;
+  setBrushPercent?(key: 'opacity' | 'flow', value: number): void;
   adjustBrush(sizeDelta: number, hardnessDelta: number): void;
   reportFloodFillError(): void;
   reportLayerSurfaceTooLarge(width: number, height: number): void;

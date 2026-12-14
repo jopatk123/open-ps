@@ -267,8 +267,8 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           class="ps-icon-btn"
           :title="S.options.maskHide"
           :aria-label="S.options.maskHide"
-          :aria-pressed="o.brush.maskMode === 'hide'"
-          @click="o.brush.maskMode = 'hide'"
+          :aria-pressed="shell.activeBrush.maskMode === 'hide'"
+          @click="shell.activeBrush.maskMode = 'hide'"
         >
           {{ S.options.maskHide }}
         </button>
@@ -277,14 +277,14 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           class="ps-icon-btn"
           :title="S.options.maskReveal"
           :aria-label="S.options.maskReveal"
-          :aria-pressed="o.brush.maskMode === 'reveal'"
-          @click="o.brush.maskMode = 'reveal'"
+          :aria-pressed="shell.activeBrush.maskMode === 'reveal'"
+          @click="shell.activeBrush.maskMode = 'reveal'"
         >
           {{ S.options.maskReveal }}
         </button>
       </span>
       <NumberField
-        v-model="o.brush.size"
+        v-model="shell.activeBrush.size"
         :label="S.options.size"
         :min="1"
         :max="1000"
@@ -292,7 +292,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
         :width="58"
       />
       <NumberField
-        v-model="o.brush.hardness"
+        v-model="shell.activeBrush.hardness"
         :label="S.options.hardness"
         :min="0"
         :max="100"
@@ -300,9 +300,25 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
         slider
       />
       <NumberField
-        v-model="o.brush.opacity"
+        v-model="shell.activeBrush.opacity"
         :label="S.options.opacity"
         :min="1"
+        :max="100"
+        suffix="%"
+        slider
+      />
+      <NumberField
+        v-model="shell.activeBrush.flow"
+        :label="S.brushPanel.flow"
+        :min="1"
+        :max="100"
+        suffix="%"
+        slider
+      />
+      <NumberField
+        v-model="shell.activeBrush.smoothing"
+        :label="S.brushPanel.smoothing"
+        :min="0"
         :max="100"
         suffix="%"
         slider

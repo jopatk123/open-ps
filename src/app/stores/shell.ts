@@ -63,8 +63,16 @@ export const useShellStore = defineStore('shell', {
     spaceDown: false,
     altDown: false,
     adjustingBrush: false,
+    separateEraser: false,
+    eraserBrush: defaultBrush(),
   }),
 
+  getters: {
+    activeBrush: (state) =>
+      state.activeToolId === 'eraser' && state.separateEraser
+        ? state.eraserBrush
+        : state.toolOptions.brush,
+  },
   actions: {
     setTool(id: ToolId) {
       this.activeToolId = id;
@@ -94,7 +102,7 @@ export const useShellStore = defineStore('shell', {
       this.altDown = down;
     },
     adjustBrush(sizeDelta: number, hardnessDelta: number) {
-      const b = this.activeToolId === 'clone' ? this.toolOptions.clone : this.toolOptions.brush;
+      const b = this.activeToolId === 'clone' ? this.toolOptions.clone : this.activeBrush;
       b.size = Math.max(1, Math.min(1000, b.size + sizeDelta));
       b.hardness = Math.max(0, Math.min(100, b.hardness + hardnessDelta));
     },

@@ -4,7 +4,7 @@ export function startBrushAdjustment(e: PointerEvent, refresh: () => void) {
   if (!e.altKey || e.button !== 2 || !['brush', 'eraser', 'clone'].includes(shell.activeToolId))
     return false;
   const target = e.currentTarget as HTMLElement;
-  const brush = shell.activeToolId === 'clone' ? shell.toolOptions.clone : shell.toolOptions.brush;
+  const brush = shell.activeToolId === 'clone' ? shell.toolOptions.clone : shell.activeBrush;
   const { size, hardness } = brush;
   const cleanup = new AbortController();
   const options = { signal: cleanup.signal };

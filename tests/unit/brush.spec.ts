@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { TilePreview } from '../../src/document/ops/compositeLayers';
 import { describe, expect, it } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
 import { Selection } from '../../src/document/Selection';
@@ -129,7 +130,7 @@ it('长斜线按块预览、一次撤销，重绘和历史不扩展为整幅图'
   });
   const compositor = new Compositor(doc);
   compositor.composite();
-  let preview: import('../../src/document/ops/compositeLayers').TilePreview | undefined;
+  let preview: TilePreview | undefined;
   const ctx = toolContext(doc, {
     setLivePaint(p) {
       preview = p?.tiles;

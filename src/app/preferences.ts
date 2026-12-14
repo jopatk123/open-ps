@@ -1,3 +1,4 @@
+import { serializeBrush, restoreBrush } from './brushPreferences';
 import { restoreTextPreset } from './textPresets';
 import { watch } from 'vue';
 import { normalizeHex } from '../lib/color';
@@ -26,6 +27,9 @@ export function usePreferences() {
     recentColors: shell.recentColors,
     favoriteColors: shell.favoriteColors,
     savedTextStyle: shell.savedTextStyle,
+    brushSettings: serializeBrush(brush),
+    eraserSettings: serializeBrush(shell.eraserBrush),
+    separateEraser: shell.separateEraser,
     brushSize: brush.size,
     brushHardness: brush.hardness,
     brushOpacity: brush.opacity,
@@ -59,6 +63,9 @@ export function usePreferences() {
       brush.size = restore('brushSize', brush.size, 1, 1000);
       brush.hardness = restore('brushHardness', brush.hardness, 0, 100);
       brush.opacity = restore('brushOpacity', brush.opacity, 1, 100);
+      restoreBrush(brush, saved.brushSettings);
+      restoreBrush(shell.eraserBrush, saved.eraserSettings);
+      shell.separateEraser = saved.separateEraser === true;
       clone.size = restore('cloneSize', clone.size, 1, 1000);
       clone.hardness = restore('cloneHardness', clone.hardness, 0, 100);
       clone.opacity = restore('cloneOpacity', clone.opacity, 1, 100);

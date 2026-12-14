@@ -156,7 +156,7 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
       move: { ...shell.toolOptions.move },
       marquee: { ...shell.toolOptions.marquee },
       magicWand: { ...shell.toolOptions.magicWand },
-      brush: { ...shell.toolOptions.brush },
+      brush: { ...shell.activeBrush },
       eyedropper: { ...shell.toolOptions.eyedropper },
       clone: { ...shell.toolOptions.clone },
       fill: { ...shell.toolOptions.fill },
@@ -179,6 +179,10 @@ export function makeToolContext(store: WorkspaceHost): ToolContext | null {
     },
     composite: () => view.compositor.composite(),
     sampleColor: (x, y) => store.sampleColor(x, y),
+    adjustingBrush: shell.adjustingBrush,
+    setBrushPercent: (key, value) => {
+      shell.activeBrush[key] = value;
+    },
     adjustBrush: (sizeDelta, hardnessDelta) => shell.adjustBrush(sizeDelta, hardnessDelta),
     reportFloodFillError: () => useUiStore().showToast(S.errors.floodFillFailed),
     reportLayerSurfaceTooLarge: (width, height) =>
