@@ -1,3 +1,4 @@
+import { eyedropperCursor } from '../colorCursors';
 import { rgbToHex } from '../../lib/color';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
@@ -6,7 +7,7 @@ export class EyedropperTool implements Tool {
   #down = false;
 
   cursor(_ctx: ToolContext): string {
-    return 'crosshair';
+    return eyedropperCursor;
   }
 
   busy(): boolean {

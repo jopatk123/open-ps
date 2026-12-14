@@ -623,7 +623,7 @@ test('清除与填充只改变选区内的像素，并支持撤销', async ({ pa
   expect(pageErrors).toEqual([]);
 });
 
-test('魔棒建立选区，填充工具按颜色填拾色器并可撤销', async ({ page, releaseUrl }) => {
+test('魔棒建立选区，油漆桶支持临时吸色、填充和撤销', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
   await page.getByRole('menu', { name: '文件' }).getByRole('menuitem', { name: '新建…' }).click();
@@ -649,6 +649,25 @@ test('魔棒建立选区，填充工具按颜色填拾色器并可撤销', async
   await page.keyboard.press('Escape');
 
   await page.keyboard.press('g');
+  await expect(page.getByRole('button', { name: '油漆桶工具 (G)' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const bar = page.locator('.options-bar');
+  await expect(bar.getByRole('checkbox', { name: '消除锯齿' })).toBeChecked();
+  const all = bar.getByRole('checkbox', { name: '所有图层' });
+  await expect(all).not.toBeChecked();
+  await all.check();
+  const swatch = bar.getByRole('button', { name: '油漆桶颜色' });
+  await swatch.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await host.focus();
+  await page.keyboard.down('Alt');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.up('Alt');
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await setPickerColor(page, '000000');
   const screen = host.locator('canvas.screen');
   const center = () =>
     screen.evaluate((canvas: HTMLCanvasElement) =>

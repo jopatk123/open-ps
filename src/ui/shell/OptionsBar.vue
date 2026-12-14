@@ -371,8 +371,16 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       >
     </template>
 
-    <!-- 填充工具 G -->
+    <!-- 油漆桶工具 G -->
     <template v-else-if="tool.id === 'fill'">
+      <button
+        type="button"
+        class="color-swatch"
+        :title="S.options.fillColor"
+        :aria-label="S.options.fillColor"
+        :style="{ backgroundColor: shell.foregroundColor }"
+        @click="ui.openDialog('colorPicker')"
+      />
       <NumberField
         v-model="o.fill.opacity"
         :label="S.options.opacity"
@@ -383,13 +391,28 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       />
       <NumberField
         v-model="o.fill.tolerance"
+        slider
         :label="S.options.tolerance"
         :min="0"
         :max="255"
         :width="40"
       />
+      <NumberField
+        v-model="o.fill.expand"
+        :label="S.options.fillExpand"
+        :min="0"
+        :max="10"
+        suffix=" px"
+        slider
+      />
+      <label class="ps-check"
+        ><input v-model="o.fill.antiAlias" type="checkbox" />{{ S.options.antiAlias }}</label
+      >
       <label class="ps-check"
         ><input v-model="o.fill.contiguous" type="checkbox" />{{ S.options.contiguous }}</label
+      >
+      <label class="ps-check" :title="S.options.fillSampleHint"
+        ><input v-model="o.fill.allLayers" type="checkbox" />{{ S.options.sampleAllLayers }}</label
       >
     </template>
 
@@ -437,7 +460,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       <span class="ps-sep-v" />
       <button
         type="button"
-        class="text-color"
+        class="color-swatch"
         :title="S.options.textColor"
         :aria-label="S.options.textColor"
         :style="{ backgroundColor: shell.foregroundColor }"
@@ -544,7 +567,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
   color: var(--ps-text-muted);
 }
 
-.text-color {
+.color-swatch {
   width: 34px;
   height: 18px;
   padding: 0;

@@ -1,3 +1,4 @@
+import { bucketCursor } from '../colorCursors';
 import { createCoverageEdit } from '../../document/ops/pixelEdit';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 import { FloodFillJob, layerLocalPoint } from '../floodTarget';
@@ -7,7 +8,7 @@ export class FillTool implements Tool {
   readonly #job = new FloodFillJob();
 
   cursor(): string {
-    return 'crosshair';
+    return bucketCursor;
   }
 
   busy(): boolean {
