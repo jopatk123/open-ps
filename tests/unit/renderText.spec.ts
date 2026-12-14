@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { defaultEffects, resolveEffects } from '../../src/document/textEffects';
 import { LayerSurfaceSizeError } from '../../src/document/ops/canvasGeometry';
 import {
   layoutText,
@@ -125,6 +126,45 @@ describe('文字排版与栅格化', () => {
       const line = layout.lines[0]!;
       expect(origin.x + line.x + line.width / 2).toBe(anchor.x);
     }
+  });
+
+  it('旧工程效果默认关闭，调整效果不会移动文字锚点', () => {
+    expect(resolveTextStyle(base).effects).toEqual(defaultEffects);
+    const anchor = { x: 47, y: 39 };
+    const effects = resolveEffects({
+      stroke: true,
+      strokeWidth: 3,
+      shadow: true,
+      shadowAngle: 180,
+      shadowDistance: 12,
+      shadowBlur: 5,
+      background: true,
+      padding: 9,
+    });
+    for (const align of ['left', 'center', 'right'] as const) {
+      const text = { ...base, align, effects };
+      const layout = layoutText(text, () => 20);
+      const origin = textSurfaceOrigin(anchor, layout, align);
+      expect(layout.padX).toBeGreaterThanOrEqual(25);
+      expect(layout.padY).toBeGreaterThanOrEqual(13);
+      expect(textEditAnchor({ ...origin, surface: layout, text })).toEqual(anchor);
+    }
+  });
+
+  it('异常效果参数限制范围并拒绝非法颜色', () => {
+    expect(
+      resolveEffects({
+        strokeWidth: -1,
+        shadowBlur: Infinity,
+        backgroundColor: 'invalid',
+        shadowAngle: 999,
+      }),
+    ).toMatchObject({
+      strokeWidth: 1,
+      shadowBlur: 6,
+      backgroundColor: '#000000',
+      shadowAngle: 360,
+    });
   });
 
   it('把文字画进表面', () => {

@@ -1,3 +1,4 @@
+import type { TextEffects } from './textEffects';
 import type { RGBA } from '../lib/color';
 import type { Rect } from '../lib/geometry';
 import { createId, type LayerId } from '../lib/id';
@@ -5,6 +6,7 @@ import type { BlendMode } from './ops/blendModes';
 import { cloneSurface, createSurface, fillSurface, type Surface } from './surface';
 
 export interface TextSource {
+  effects?: TextEffects;
   content: string;
   fontFamily: string;
   fontSizePx: number;
@@ -26,7 +28,11 @@ export interface TextSource {
 }
 
 export function cloneTextSource(source: TextSource): TextSource {
-  return { ...source, color: { ...source.color } };
+  return {
+    ...source,
+    color: { ...source.color },
+    ...(source.effects ? { effects: { ...source.effects } } : {}),
+  };
 }
 
 export function layerRect(layer: Pick<Layer, 'x' | 'y' | 'surface'>): Rect {

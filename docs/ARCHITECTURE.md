@@ -181,6 +181,7 @@ export interface TextSource {
   allCaps?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
+  effects?: TextEffects;      // 描边、投影和背景，缺省关闭
 }
 
 export class Layer {
@@ -453,7 +454,7 @@ interface ToolContext {
 | 钢笔 P | v1 维护折线点列表，overlay 绘制；`Enter` / `Ctrl+Enter` /「建立选区」→ `Selection.fromPolygon`（偶数-奇数扫描线，按像素中心判定）→ `combine`。修饰键 `Shift`/`Alt` 选择添加/减去/交叉。贝塞尔推迟：数据结构预留每个锚点的 `in/out` 控制柄字段但 v1 恒为空。 |
 | 仿制 S | 与画笔共用盖印框架（`walkStroke` + `CoverageMap`）。`Alt+点击` 为当前文档设定取样像素，按下时从当前图层读取快照并按整数像素偏移取样。图层外源点视为透明，按覆盖度和笔触不透明度做预乘 alpha 插值。启用`对齐`时，完成的笔触会保留偏移供下一笔使用。 |
 | 油漆桶 G | 当前层或可见合成画面取样 → 在选区内洪水填充并记录范围 → 消除锯齿、四邻扩展、应用羽化权重 → 仅在当前层混合前景色 → `PixelPatchCommand`。 |
-| 文字 T | `TextEditor.vue` 使用原生 textarea 接收输入、选区和输入法，`app/textPreview.ts` 通过与提交共用的 `measureTextLayout` / `paintText` 预览。输入法组字或超限时回退到原生显示。首次拖选按字素定位，再编辑清空用分组感知的删除命令。文字按行排版：非零字距按字素簇测量和绘制，按所有字素的水平范围确定行宽（兼容 Safari 16.4+）。行距控制相邻行顶边间距，画布高度额外容纳末行文字和装饰线。支持水平/垂直缩放、仿粗斜体、全大写与自绘装饰线。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
+| 文字 T | `TextEditor.vue` 使用原生 textarea 接收输入、选区和输入法，`app/textPreview.ts` 通过与提交共用的 `measureTextLayout` / `paintText` 预览。输入法组字或超限时回退到原生显示。首次拖选按字素定位，再编辑清空用分组感知的删除命令。文字按行排版：非零字距按字素簇测量和绘制，按所有字素的水平范围确定行宽（兼容 Safari 16.4+）。行距控制相邻行顶边间距，画布高度额外容纳末行文字和装饰线。支持水平/垂直缩放、仿粗斜体、全大写与自绘装饰线。`TextSource.effects` 为可选参数，旧工程缺省关闭全部效果。排版按效果扩展对称留边并保持锚点，先画圆角背景，再描边、填字，启用投影时整组字形只投影一次。新建使用 `AddLayerCommand`，再编辑与非编辑态调参使用 `ReplaceSurfaceCommand`。 |
 | 自由变换 | `transform/` 维护变换框，参数栏、快捷操作和拖动共用一个预览会话。overlay 共用绘制与命中坐标，小尺寸时隐藏边点并向外移动角点。首次需要吸附时复用移动工具的内容边界缓存，收集画布及其他有效可见层的对齐坐标，会话内复用。移动用未取整的外框，缩放按手柄允许的运动方向修正。参考线只绘制在覆盖层。预览与提交使用同一仿射采样。整层整数平移可只更新图层坐标，选区整数平移可使用像素补丁，超出原图层时扩展表面。选区蒙版按同一变换更新，与像素改动一起撤销。 |
 
 大图颜色选取和填充使用点击时的图层像素与选区。计算期间切换工具或文档、修改图层结构或选区、修改目标图层的像素，都会取消待处理的任务。

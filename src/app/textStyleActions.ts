@@ -1,13 +1,13 @@
 import { markRaw } from 'vue';
 import type { Document } from '../document/Document';
 import { hexToRgba, rgbToHex } from '../lib/color';
+import { textSourceFromOptions } from '../tools/Tool';
 import type { TextEditorSession, TextToolOptions } from '../tools/Tool';
 import {
   beginTextStyleGesture,
   commitTextStyleHistory,
   resetTypography,
   restoreTextSnapshot,
-  textSourceFromOptions,
   textToolOptionsFromSource,
   tryApplyTextSource,
   type TextStyleGesture,
@@ -39,9 +39,11 @@ export function patchTextStyle(
   store: TextStyleStore,
   patch: Partial<TextToolOptions>,
   gesture = false,
+  color?: string,
 ): void {
+  if (color) store.commitTextStyleGesture();
   Object.assign(useShellStore().toolOptions.text, patch);
-  applyCurrentTextStyle(store, gesture);
+  if (applyCurrentTextStyle(store, gesture, color) && color) useShellStore().setForeground(color);
 }
 
 export function resetCharacterStyle(store: TextStyleStore): void {

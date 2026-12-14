@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultEffects } from '../../src/document/textEffects';
 import { describe, expect, it } from 'vitest';
 import { createDocument } from '../../src/document/createDocument';
 import { Layer } from '../../src/document/Layer';
@@ -62,6 +63,14 @@ describe('分层工程 .ops', () => {
         color: { r: 1, g: 2, b: 3, a: 255 },
         align: 'center',
         tracking: 40,
+        effects: {
+          ...defaultEffects,
+          shadow: true,
+          stroke: true,
+          background: true,
+          shadowAngle: 120,
+          strokeColor: '#ff0088',
+        },
       },
     });
     writePixels(
@@ -99,6 +108,7 @@ describe('分层工程 .ops', () => {
     expect(top.y).toBe(2);
     expect(top.text?.content).toBe('Hi');
     expect(top.text?.tracking).toBe(40);
+    expect(top.text?.effects).toEqual(overlay.text?.effects);
     expect([
       ...readPixels(opened.layers[0]!.surface, { x: 0, y: 0, width: 1, height: 1 }).data,
     ]).toEqual([12, 34, 56, 255]);

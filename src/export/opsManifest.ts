@@ -1,5 +1,6 @@
 import type { RGBA } from '../lib/color';
 import { isBlendMode, type BlendMode } from '../document/ops/blendModes';
+import { resolveEffects } from '../document/textEffects';
 import type { TextSource } from '../document/Layer';
 import { groupsAreContiguous } from '../document/ops/layerGroups';
 import { DEFAULT_RESOLUTION, isValidResolution } from '../lib/units';
@@ -199,6 +200,7 @@ function parseText(raw: unknown): TextSource | null {
     color,
     align,
   };
+  if (raw.effects) text.effects = resolveEffects(raw.effects);
   if ('leadingPx' in raw) {
     text.leadingPx = raw.leadingPx == null ? null : asNumber(raw.leadingPx);
   }

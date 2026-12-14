@@ -584,8 +584,8 @@ export const useWorkspaceStore = defineStore('workspace', {
     syncTextStyleFromActiveLayer() {
       runSyncTextStyleFromActiveLayer(this);
     },
-    patchTextStyle(patch: Partial<TextToolOptions>, gesture = false) {
-      runPatchTextStyle(this, patch, gesture);
+    patchTextStyle(patch: Partial<TextToolOptions>, gesture = false, color?: string) {
+      runPatchTextStyle(this, patch, gesture, color);
     },
     resetCharacterStyle() {
       runResetCharacterStyle(this);

@@ -19,6 +19,7 @@ import {
 } from '../../document/ops/renderText';
 import type { LayerId } from '../../lib/id';
 import type { Point } from '../../lib/geometry';
+import { textSourceFromOptions } from '../Tool';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 
 type Session =
@@ -102,7 +103,7 @@ export class TextTool implements Tool {
   commit(ctx: ToolContext): boolean {
     const session = this.#session;
     if (!session) return false;
-    const source = currentSource(session.content, ctx);
+    const source = textSourceFromOptions(session.content, ctx.options.text, ctx.foreground);
     const layer = session.kind === 'edit' ? ctx.doc.layerById(session.layerId) : undefined;
     if (session.kind === 'edit') {
       const before = session.before;
@@ -219,26 +220,6 @@ export class TextTool implements Tool {
     ctx.setLivePaint(null);
     this.#publish(ctx, false);
   }
-}
-
-function currentSource(content: string, ctx: ToolContext): TextSource {
-  const t = ctx.options.text;
-  return {
-    content,
-    fontFamily: t.fontFamily,
-    fontSizePx: t.fontSize,
-    align: t.align,
-    color: { ...ctx.foreground },
-    leadingPx: t.leadingPx,
-    tracking: t.tracking,
-    scaleX: t.scaleX,
-    scaleY: t.scaleY,
-    fauxBold: t.fauxBold,
-    fauxItalic: t.fauxItalic,
-    allCaps: t.allCaps,
-    underline: t.underline,
-    strikethrough: t.strikethrough,
-  };
 }
 
 function hitTextLayer(ctx: ToolContext, point: Point): Layer | undefined {

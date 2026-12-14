@@ -1,10 +1,12 @@
-import { rgbaToCss } from '../../lib/color';
+import { resolveEffects, shadowOffset, type TextEffects } from '../textEffects';
+import { rgbaToCss, hexToRgba } from '../../lib/color';
 import { clamp, type Point } from '../../lib/geometry';
 import type { TextSource } from '../Layer';
 import { createSurface, get2d, type Surface, type Surface2D } from '../surface';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 
 export interface ResolvedTextStyle {
+  effects: TextEffects;
   fontFamily: string;
   fontSizePx: number;
   color: TextSource['color'];
@@ -46,6 +48,9 @@ export function textSourcesEqual(a: TextSource, b: TextSource): boolean {
   const right = resolveTextStyle(b);
   return (
     a.content === b.content &&
+    (Object.keys(left.effects) as (keyof TextEffects)[]).every(
+      (key) => left.effects[key] === right.effects[key],
+    ) &&
     left.fontFamily === right.fontFamily &&
     left.fontSizePx === right.fontSizePx &&
     left.align === right.align &&
@@ -67,6 +72,7 @@ export function textSourcesEqual(a: TextSource, b: TextSource): boolean {
 
 export function resolveTextStyle(source: TextSource): ResolvedTextStyle {
   return {
+    effects: resolveEffects(source.effects),
     fontFamily: source.fontFamily,
     fontSizePx: clamp(Math.round(source.fontSizePx), 1, 1000),
     color: source.color,
@@ -89,7 +95,17 @@ export function computeTextPadding(style: ResolvedTextStyle): { padX: number; pa
   const padX = Math.max(2, Math.ceil(style.fontSizePx * sx * (style.fauxItalic ? 0.25 : 0.08)));
   const extraY = style.underline || style.strikethrough || sy > 1 || style.fauxBold ? 0.15 : 0.08;
   const padY = Math.max(2, Math.ceil(style.fontSizePx * sy * extraY));
-  return { padX, padY };
+  const e = style.effects;
+  const offset = shadowOffset(e);
+  const extra = (scale: number, distance: number) =>
+    Math.ceil(
+      Math.max(
+        e.background ? e.padding : 0,
+        (e.stroke ? e.strokeWidth * scale : 0) +
+          (e.shadow ? Math.abs(distance) + e.shadowBlur * 2 : 0),
+      ),
+    );
+  return { padX: padX + extra(sx, offset.x), padY: padY + extra(sy, offset.y) };
 }
 
 export function effectiveLeading(style: ResolvedTextStyle): number {
@@ -217,17 +233,24 @@ export function applyTextFont(
   ctx.textBaseline = 'top';
 }
 
-function drawLineText(ctx: Surface2D, line: TextLineLayout, style: ResolvedTextStyle): void {
+function drawLineText(
+  ctx: Surface2D,
+  line: TextLineLayout,
+  style: ResolvedTextStyle,
+  stroke = false,
+): void {
   const sx = style.scaleX / 100;
   const sy = style.scaleY / 100;
   ctx.save();
   ctx.translate(line.x, line.y);
   ctx.scale(sx, sy);
+  const draw = (text: string, x: number) => {
+    if (stroke && 'strokeText' in ctx) ctx.strokeText(text, x, 0);
+    else ctx.fillText(text, x, 0);
+  };
   if (line.glyphs) {
-    for (const glyph of line.glyphs) ctx.fillText(glyph.text, glyph.x, 0);
-  } else {
-    ctx.fillText(line.text, 0, 0);
-  }
+    for (const glyph of line.glyphs) draw(glyph.text, glyph.x);
+  } else draw(line.text, 0);
   ctx.restore();
 }
 
@@ -310,11 +333,46 @@ export function renderText(source: TextSource): { surface: Surface; layout: Text
 export function paintText(surface: Surface, source: TextSource, layout: TextLayout) {
   const style = resolveTextStyle(source);
   const ctx = get2d(surface);
-  applyTextFont(ctx, source);
-  ctx.fillStyle = rgbaToCss(source.color);
+  const e = style.effects;
+  const tint = (hex: string, opacity: number) =>
+    rgbaToCss(hexToRgba(hex, Math.round((255 * opacity) / 100)));
+  if (e.background && source.content) {
+    const x = layout.padX - e.padding,
+      y = layout.padY - e.padding;
+    const w = layout.width - x * 2,
+      h = layout.height - y * 2;
+    ctx.fillStyle = tint(e.backgroundColor, e.backgroundOpacity);
+    if ('roundRect' in ctx && e.radius) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, e.radius);
+      ctx.fill();
+    } else ctx.fillRect(x, y, w, h);
+  }
+  // 先画完整的字形层，再投影一次，避免描边和相邻字形重复叠加阴影。
+  const shadow = e.shadow && e.shadowOpacity > 0 && 'shadowColor' in ctx;
+  const ink = shadow ? createSurface(layout.width, layout.height) : surface;
+  const pen = ink === surface ? ctx : get2d(ink);
+  applyTextFont(pen, source);
+  if (e.stroke && 'strokeText' in pen) {
+    pen.strokeStyle = e.strokeColor;
+    pen.lineJoin = 'round';
+    pen.lineWidth = 2 * e.strokeWidth;
+    for (const line of layout.lines) if (line.text) drawLineText(pen, line, style, true);
+  }
+  pen.fillStyle = rgbaToCss(source.color);
   for (const line of layout.lines) {
-    if (line.text.length === 0) continue;
-    drawLineText(ctx, line, style);
-    drawDecorations(ctx, line, style);
+    if (!line.text) continue;
+    drawLineText(pen, line, style);
+    drawDecorations(pen, line, style);
+  }
+  if (shadow && 'shadowColor' in ctx) {
+    const offset = shadowOffset(e);
+    ctx.save();
+    ctx.shadowColor = tint(e.shadowColor, e.shadowOpacity);
+    ctx.shadowBlur = e.shadowBlur;
+    ctx.shadowOffsetX = offset.x;
+    ctx.shadowOffsetY = offset.y;
+    ctx.drawImage(ink as CanvasImageSource, 0, 0);
+    ctx.restore();
   }
 }

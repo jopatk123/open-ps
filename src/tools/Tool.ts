@@ -4,6 +4,7 @@ import type { Viewport } from '../canvas/Viewport';
 import type { Command } from '../document/history/Command';
 import type { Document } from '../document/Document';
 import type { LayerId } from '../lib/id';
+import { defaultEffects, type TextEffects } from '../document/textEffects';
 import type { TextSource } from '../document/Layer';
 import type { Selection } from '../document/Selection';
 import type { RGBA } from '../lib/color';
@@ -49,6 +50,7 @@ export interface ToolOptionsSnapshot {
 }
 
 export interface TextToolOptions {
+  effects: TextEffects;
   fontFamily: string;
   fontSize: number;
   align: TextSource['align'];
@@ -69,6 +71,7 @@ export function defaultTextToolOptions(
 ): TextToolOptions {
   return {
     fontFamily,
+    effects: { ...defaultEffects },
     fontSize: 24,
     align: 'left',
     leadingPx: null,
@@ -82,6 +85,15 @@ export function defaultTextToolOptions(
     strikethrough: false,
     ...extras,
   };
+}
+
+export function textSourceFromOptions(
+  content: string,
+  options: TextToolOptions,
+  color: RGBA,
+): TextSource {
+  const { fontSize, effects, ...style } = options;
+  return { ...style, content, fontSizePx: fontSize, color: { ...color }, effects: { ...effects } };
 }
 
 export interface ToolPointerEvent {

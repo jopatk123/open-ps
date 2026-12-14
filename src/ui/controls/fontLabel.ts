@@ -1,3 +1,4 @@
+import { S } from '../../app/strings';
 const labels = new Map<string, string>();
 
 // 本地字体缺失时，同一段文字会随兜底字体改变宽度。只提示，不禁止选择。
@@ -11,7 +12,8 @@ export function fontLabel(font: { value: string; label: string }) {
     ctx!.font = '36px ' + font.value + ', ' + fallback;
     return ctx!.measureText('WiM . 0123456789').width;
   }
-  const label = width('monospace') === width('serif') ? font.label : font.label + '（可能缺失）';
+  const label =
+    width('monospace') === width('serif') ? font.label : font.label + S.textEffects.missing;
   labels.set(font.value, label);
   return label;
 }

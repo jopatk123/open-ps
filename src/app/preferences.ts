@@ -1,3 +1,4 @@
+import { restoreTextPreset } from './textPresets';
 import { watch } from 'vue';
 import { normalizeHex } from '../lib/color';
 import { PALETTE_SIZE, useShellStore } from './stores/shell';
@@ -24,6 +25,7 @@ export function usePreferences() {
     transformSnap: shell.transformSnap,
     recentColors: shell.recentColors,
     favoriteColors: shell.favoriteColors,
+    savedTextStyle: shell.savedTextStyle,
     brushSize: brush.size,
     brushHardness: brush.hardness,
     brushOpacity: brush.opacity,
@@ -51,6 +53,7 @@ export function usePreferences() {
       }
       if (typeof saved.transformSnap === 'boolean') shell.transformSnap = saved.transformSnap;
       if (typeof saved.transformLinked === 'boolean') shell.transformLinked = saved.transformLinked;
+      shell.savedTextStyle = restoreTextPreset(saved.savedTextStyle);
       shell.recentColors = restorePalette(saved.recentColors);
       shell.favoriteColors = restorePalette(saved.favoriteColors);
       brush.size = restore('brushSize', brush.size, 1, 1000);

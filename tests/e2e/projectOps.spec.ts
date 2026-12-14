@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Page } from '@playwright/test';
-import { createDocument, embedFrame } from './helpers';
+import { expect } from '@playwright/test';
+import { createDocument, embedFrame, flushDrafts, draftNames } from './helpers';
 import { test } from './releaseServer';
 
 test('保存并打开分层工程，保留图层名称', async ({ page, releaseUrl }) => {
@@ -43,35 +43,6 @@ test('保存并打开分层工程，保留图层名称', async ({ page, releaseU
   const layers = page.getByRole('listbox', { name: '图层' });
   await expect(layers.getByRole('option')).toHaveText(['图层 1', '背景']);
 });
-
-async function flushDrafts(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => 'hidden',
-    });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-}
-
-function draftNames(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('open-ps-drafts');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<string[]>((resolve, reject) => {
-        const request = db.transaction('drafts').objectStore('drafts').getAll();
-        request.onsuccess = () => resolve(request.result.map((record) => record.name).sort());
-        request.onerror = () => reject(request.error);
-      });
-    } finally {
-      db.close();
-    }
-  });
-}
 
 test('连续刷新可恢复同一草稿，放弃后删除', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);

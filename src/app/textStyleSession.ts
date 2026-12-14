@@ -18,10 +18,10 @@ import {
 } from '../document/ops/renderText';
 import { unionRect, type Point } from '../lib/geometry';
 import { hexToRgba } from '../lib/color';
-import type { RGBA } from '../lib/color';
+
 import type { DocumentId, LayerId } from '../lib/id';
 import type { TextEditorSession, TextToolOptions } from '../tools/Tool';
-import { defaultTextToolOptions } from '../tools/Tool';
+import { defaultTextToolOptions, textSourceFromOptions } from '../tools/Tool';
 import type { Viewport } from '../canvas/Viewport';
 
 export { autoLeadingPx };
@@ -29,6 +29,7 @@ export { autoLeadingPx };
 export function textToolOptionsFromSource(source: TextSource): TextToolOptions {
   const style = resolveTextStyle(source);
   return {
+    effects: style.effects,
     fontFamily: style.fontFamily,
     fontSize: style.fontSizePx,
     align: style.align,
@@ -41,29 +42,6 @@ export function textToolOptionsFromSource(source: TextSource): TextToolOptions {
     allCaps: style.allCaps,
     underline: style.underline,
     strikethrough: style.strikethrough,
-  };
-}
-
-export function textSourceFromOptions(
-  content: string,
-  options: TextToolOptions,
-  color: RGBA,
-): TextSource {
-  return {
-    content,
-    fontFamily: options.fontFamily,
-    fontSizePx: options.fontSize,
-    align: options.align,
-    color: { ...color },
-    leadingPx: options.leadingPx,
-    tracking: options.tracking,
-    scaleX: options.scaleX,
-    scaleY: options.scaleY,
-    fauxBold: options.fauxBold,
-    fauxItalic: options.fauxItalic,
-    allCaps: options.allCaps,
-    underline: options.underline,
-    strikethrough: options.strikethrough,
   };
 }
 
@@ -185,7 +163,10 @@ export function buildTextEditorCss(
   options: TextToolOptions,
   color: string,
 ): TextEditorCss {
-  const screen = viewport.toScreen(session.anchor);
+  const screen = viewport.toScreen({
+    x: Math.round(session.anchor.x),
+    y: Math.round(session.anchor.y),
+  });
   const sy = options.scaleY / 100;
   const leading = options.leadingPx ?? autoLeadingPx(options.fontSize, options.scaleY);
   const lineHeight = leading / sy;

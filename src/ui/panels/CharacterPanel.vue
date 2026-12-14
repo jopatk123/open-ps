@@ -6,6 +6,7 @@ import { useUiStore } from '../../app/stores/ui';
 import { useWorkspaceStore } from '../../app/stores/workspace';
 import { fontLabel } from '../controls/fontLabel';
 import { S } from '../../app/strings';
+import TextEffectsPanel from './TextEffectsPanel.vue';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
 
@@ -188,13 +189,17 @@ const toggles = [
           <Icon :name="item.icon" :size="16" />
         </button>
       </div>
+      <TextEffectsPanel :locked="styleLocked" />
     </div>
   </section>
 </template>
 
 <style scoped>
 .character-panel {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 65vh;
+  overflow: auto;
   border-bottom: 1px solid var(--ps-border);
   background: var(--ps-panel-bg);
 }

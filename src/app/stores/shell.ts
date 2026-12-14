@@ -53,6 +53,7 @@ export const useShellStore = defineStore('shell', {
     transformLinked: true,
     transformSnap: true,
     cropRatio: 0,
+    savedTextStyle: null as { color: string; options: TextToolOptions } | null,
     activeToolId: 'move' as ToolId,
     toolOptions: defaultToolOptions(),
     foregroundColor: DEFAULT_FOREGROUND,

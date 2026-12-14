@@ -568,7 +568,7 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
 }
 
 .font {
-  width: 120px;
+  width: 148px;
 }
 
 .hint {
