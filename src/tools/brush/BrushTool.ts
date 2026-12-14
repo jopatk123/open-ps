@@ -237,7 +237,10 @@ function isCurrent(stroke: Stroke, ctx: ToolContext): boolean {
 }
 
 function advance(stroke: Stroke, point: Point, pressure: number, smooth: boolean) {
-  if (smooth && point.x === stroke.raw.x && point.y === stroke.raw.y) return;
+  if (smooth && point.x === stroke.raw.x && point.y === stroke.raw.y) {
+    if (stroke.pen) stroke.pressure = pressure;
+    return;
+  }
   stroke.raw = point;
   const from = stroke.last;
   const dx = point.x - from.x,
@@ -256,16 +259,11 @@ function advance(stroke: Stroke, point: Point, pressure: number, smooth: boolean
   stroke.pressure = next;
 }
 
-function stamp(
-  stroke: Stroke,
-  at: Point,
-  pressure = stroke.pressure,
-  coverage = stroke.coverage,
-): void {
+function stamp(stroke: Stroke, at: Point, pressure = stroke.pressure): void {
   const options = pressureOptions(stroke.options, pressure);
   const pos = scatterPoint(at, options.size, options.scatter, stroke.index);
-  if (coverage === stroke.coverage) stroke.index++;
-  coverage.stamp(pos, options, stroke.bounds, stroke.selection);
+  stroke.index++;
+  stroke.coverage.stamp(pos, options, stroke.bounds, stroke.selection);
 }
 
 function publish(stroke: Stroke, ctx: ToolContext): void {

@@ -5,6 +5,13 @@ import type { Point } from '../../lib/geometry';
 export type TipOptions = Pick<BrushOptions, 'size' | 'hardness'> & Partial<BrushOptions>;
 export const TIP_SIDE = 128;
 
+// 图片笔尖的方形边角在旋转后可能越过外接圆。
+export function tipExtent(o: TipOptions) {
+  if (o.size === 1) return 0.5;
+  if (o.tip && o.angle) return o.size * Math.SQRT1_2;
+  return o.size / 2 + (o.pencil ? 0 : 0.5);
+}
+
 export function sampleTip(o: TipOptions) {
   const r = o.size / 2,
     h = o.hardness / 100;

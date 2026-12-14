@@ -111,3 +111,45 @@ it('小软笔移动半像素时总覆盖量稳定，硬笔边缘有过渡', () =
   expect(sum(0.5)).toBeCloseTo(sum(0), 2);
   expect(pixelCoverage(1, 0, 1, 1)).toBeGreaterThan(0);
 });
+
+it('方形图片笔尖旋转后保留跨块的角', () => {
+  const { b, alpha, click } = setup();
+  b.size = 20;
+  b.angle = 45;
+  b.tip = new Uint8Array(128 * 128).fill(255);
+  click(116.5);
+  expect(alpha(129)).toBe(255);
+  expect(alpha(131)).toBe(0);
+});
+it('极低流量的亚灰阶盖印可以累积', () => {
+  const { b, alpha, tool, ctx } = setup();
+  b.flow = 1;
+  b.pressureFlow = true;
+  tool.pointerDown(pointer(10.1, 10, { pen: true, pressure: 0.15 }), ctx);
+  tool.pointerUp(pointer(10.6, 10, { pen: true, pressure: 0 }), ctx);
+  expect(alpha(10)).toBe(1);
+});
+it('正片叠底在预览、写入和撤销中一致', () => {
+  const { doc, b, tool, ctx, click, preview } = setup();
+  click(10);
+  b.mode = 'multiply';
+  ctx.foreground = { r: 0, g: 255, b: 0, a: 255 };
+  tool.pointerDown(pointer(10, 10), ctx);
+  const compositor = new Compositor(doc);
+  const patch = compositor.previewTiles(preview()!.tiles!, {
+    x: 0,
+    y: 0,
+    width: 320,
+    height: 32,
+  })[0]!;
+  const black = [0, 0, 0, 255];
+  expect([...readPixels(patch.surface, { x: 0, y: 0, width: 1, height: 1 }).data]).toEqual(black);
+  tool.pointerUp(pointer(10, 10), ctx);
+  const pixel = () => [
+    ...readPixels(doc.activeLayer!.surface, { x: 10, y: 10, width: 1, height: 1 }).data,
+  ];
+  expect(pixel()).toEqual(black);
+  doc.undo();
+  expect(pixel()).toEqual([255, 0, 0, 255]);
+  compositor.dispose();
+});
