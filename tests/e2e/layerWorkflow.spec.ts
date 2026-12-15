@@ -732,3 +732,30 @@ test('展开的图层组只提示有效拖放位置，组内重排和键盘范�
   await page.keyboard.press('Shift+ArrowDown');
   await expect(list.locator('[aria-selected="true"]')).toHaveText(['图层 3', '图层 2']);
 });
+
+test('连续显隐一步撤销，独显恢复原状态，缩略图载入选区保留活动层', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.locator('.layers-panel');
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  const eyes = panel.locator('.eye');
+  await eyes.first().dragTo(eyes.last());
+  await expect(panel.locator('.eye[aria-pressed=false]')).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(panel.locator('.eye[aria-pressed=true]')).toHaveCount(3);
+  await eyes.nth(1).click();
+  await eyes.first().click({ modifiers: ['Alt'] });
+  await expect(eyes.last()).toHaveAttribute('aria-pressed', 'false');
+  await eyes.first().click({ modifiers: ['Alt'] });
+  await expect(eyes.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(eyes.nth(1)).toHaveAttribute('aria-pressed', 'false');
+  await panel
+    .locator('.thumb-btn')
+    .last()
+    .click({ modifiers: ['ControlOrMeta'] });
+  await expect(panel.locator('.layer-row.active')).toHaveText('图层 2');
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(eyes.nth(1)).toHaveAttribute('aria-pressed', 'false');
+});

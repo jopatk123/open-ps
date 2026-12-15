@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { loadLayerAlpha } from '../../app/selectionActions';
+import { soloVisibility } from '../../app/layerVisibility';
+import { useEyeSweep } from './useEyeSweep';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   canDeleteActingLayers,
@@ -144,6 +147,26 @@ interface DragState {
 }
 
 const list = ref<HTMLElement | null>(null);
+const eyes = useEyeSweep(list);
+function onThumbDown(e: PointerEvent, id: LayerId) {
+  if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+  e.stopPropagation();
+  workspace.commitLayerOpacity();
+  const doc = workspace.activeDocument();
+  const layer = doc?.layerById(id);
+  if (doc && layer) loadLayerAlpha(doc, layer);
+}
+
+watch(
+  [() => tab.value?.id, () => focusedGroupId.value ?? active.value?.id],
+  ([, id]) => {
+    if (!id || drag.value || editingId.value) return;
+    list.value
+      ?.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
+      ?.scrollIntoView?.({ block: 'nearest' });
+  },
+  { flush: 'post' },
+);
 const newButton = ref<HTMLButtonElement | null>(null);
 const drag = ref<DragState | null>(null);
 let scrollDir = 0;
@@ -531,6 +554,7 @@ watch(
   () => workspace.activeDocumentId,
   () => {
     cancelDrag();
+    eyes.cancel();
     ui.closeLayerMenu();
     restoreFocus.value = null;
   },
@@ -662,20 +686,38 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="eye"
-          :title="row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility"
+          :title="
+            (row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility) +
+            ' · Alt 点击独显或恢复，拖动连续显隐'
+          "
           :aria-label="
             row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility
           "
           :aria-pressed="row.kind === 'group' ? row.visible : !!layerById.get(row.id)?.visible"
-          @pointerdown.stop
+          @pointerdown.stop="
+            eyes.begin(
+              $event,
+              i,
+              row.kind === 'group' ? row.visible : !!layerById.get(row.id)?.visible,
+            )
+          "
+          @pointermove="eyes.move"
+          @pointerup="eyes.finish"
+          @lostpointercapture="eyes.cancel"
+          @keydown.esc="eyes.cancel"
           @click="
-            row.kind === 'group'
-              ? workspace.toggleGroupVisibility(row.id)
-              : workspace.toggleVisibility(row.id)
+            $event.altKey
+              ? soloVisibility(workspace, row.id)
+              : row.kind === 'group'
+                ? workspace.toggleGroupVisibility(row.id)
+                : workspace.toggleVisibility(row.id)
           "
         >
           <Icon
-            v-if="row.kind === 'group' ? row.visible : layerById.get(row.id)?.visible"
+            v-if="
+              eyes.preview(i) ??
+              (row.kind === 'group' ? row.visible : layerById.get(row.id)?.visible)
+            "
             name="eye"
             :size="16"
           />
@@ -701,7 +743,8 @@ onBeforeUnmount(() => {
               type="button"
               class="thumb-btn"
               :class="{ target: row.id === active?.id && !tab.editingMaskLayerId }"
-              :title="S.layers.editLayer"
+              :title="S.layers.editLayer + ' · Ctrl/⌘ 点击载入选区'"
+              @pointerdown="onThumbDown($event, row.id)"
               :aria-label="S.layers.editLayer"
               :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
               @dblclick.stop="workspace.editTextLayer(row.id)"
@@ -954,6 +997,9 @@ onBeforeUnmount(() => {
   background: var(--ps-chrome-bg-light);
 }
 
+.eye {
+  touch-action: none;
+}
 .lock {
   width: 18px;
   height: 18px;

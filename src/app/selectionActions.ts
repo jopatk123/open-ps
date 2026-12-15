@@ -1,3 +1,5 @@
+import { readPixels } from '../document/surface';
+import type { Layer } from '../document/Layer';
 import { morphSelection } from '../filters/morphology';
 import { featherSelection } from '../filters/feather';
 import type { RGBA } from '../lib/color';
@@ -75,4 +77,21 @@ export function fillWithColor(doc: Document, color: RGBA): boolean {
   if (!cmd) return false;
   doc.execute(cmd);
   return true;
+}
+
+export function loadLayerAlpha(doc: Document, layer: Layer) {
+  const x = Math.round(layer.x),
+    y = Math.round(layer.y);
+  const left = Math.max(0, x),
+    top = Math.max(0, y);
+  const width = Math.min(doc.width, x + layer.surface.width) - left;
+  const height = Math.min(doc.height, y + layer.surface.height) - top;
+  if (width <= 0 || height <= 0) return deselect(doc);
+  const mask = new Uint8Array(doc.width * doc.height);
+  const { data } = readPixels(layer.surface, { x: left - x, y: top - y, width, height });
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++)
+      mask[(top + row) * doc.width + left + col] = data[(row * width + col) * 4 + 3]!;
+  }
+  return commitSelection(doc, Selection.fromMask(doc.width, doc.height, mask), S.history.select);
 }
