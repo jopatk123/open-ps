@@ -1,3 +1,5 @@
+import { SetGroupsCommand } from '../document/history/commands/SetGroupsCommand';
+import { snapshotGroups } from '../document/LayerGroup';
 import { markRaw } from 'vue';
 import { Document } from '../document/Document';
 import { CompositeCommand } from '../document/history/Command';
@@ -150,6 +152,12 @@ export function toggleVisibility(store: WorkspaceHost, layerId: LayerId): void {
   );
 }
 
+function editableTargets(doc: Document, id: LayerId) {
+  const ids = new Set(actingLayerIds(doc, id));
+  const layers = doc.layers.filter((layer) => ids.has(layer.id));
+  return layers.some((layer) => layerLocked(layer)) ? [] : layers;
+}
+
 export function setLayerBlendMode(
   store: WorkspaceHost,
   layerId: LayerId,
@@ -157,18 +165,20 @@ export function setLayerBlendMode(
 ): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
-  const layer = doc?.layerById(layerId);
-  if (!doc || !layer || layerLocked(layer) || layer.blendMode === blendMode) return;
-  const before = snapshotLayerProps(layer);
-  const after = { ...before, blendMode };
-  doc.execute(
-    new SetLayerPropsCommand({
-      layerId,
-      before,
-      after,
-      label: S.history.layerBlendMode,
-    }),
-  );
+  if (!doc) return;
+  const label = S.history.layerBlendMode;
+  const parts = editableTargets(doc, layerId)
+    .filter((layer) => layer.blendMode !== blendMode)
+    .map((layer) => {
+      const before = snapshotLayerProps(layer);
+      return new SetLayerPropsCommand({
+        layerId: layer.id,
+        before,
+        after: { ...before, blendMode },
+        label,
+      });
+    });
+  if (parts.length) doc.execute(new CompositeCommand(label, parts));
 }
 
 export function renameLayer(store: WorkspaceHost, layerId: LayerId, name: string): void {
@@ -191,16 +201,20 @@ export function renameLayer(store: WorkspaceHost, layerId: LayerId, name: string
 
 export function previewLayerOpacity(store: WorkspaceHost, layerId: LayerId, opacity: number): void {
   const doc = store.activeDocument();
-  const layer = doc?.layerById(layerId);
-  if (!doc || !layer || layerLocked(layer) || !Number.isFinite(opacity)) return;
-  const next = Math.max(0, Math.min(1, opacity / 100));
-  if (next === layer.opacity) return;
+  if (!doc || !Number.isFinite(opacity)) return;
+  const next = clamp(opacity / 100, 0, 1);
+  const layers = editableTargets(doc, layerId);
+  if (layers.every((layer) => layer.opacity === next)) return;
   const gesture = store.opacityGesture;
   if (gesture?.documentId !== doc.id || gesture.layerId !== layerId) {
     store.commitLayerOpacity();
-    store.opacityGesture = { documentId: doc.id, layerId, before: layer.opacity };
+    store.opacityGesture = {
+      documentId: doc.id,
+      layerId,
+      before: layers.map(({ id, opacity }) => ({ id, opacity })),
+    };
   }
-  layer.opacity = next;
+  for (const layer of layers) layer.opacity = next;
   doc.notifyStructure();
 }
 
@@ -210,19 +224,16 @@ export function commitLayerOpacity(store: WorkspaceHost): void {
   const gesture = store.opacityGesture;
   if (!gesture) return;
   store.opacityGesture = null;
-  const { documentId, layerId, before } = gesture;
-  const doc = store.documents.get(documentId);
-  const layer = doc?.layerById(layerId);
-  if (!doc || !layer || layer.opacity === before) return;
-  const after = snapshotLayerProps(layer);
-  doc.commit(
-    new SetLayerPropsCommand({
-      layerId,
-      before: { ...after, opacity: before },
-      after,
-      label: S.history.layerOpacity,
-    }),
-  );
+  const doc = store.documents.get(gesture.documentId);
+  if (!doc) return;
+  const label = S.history.layerOpacity;
+  const parts = gesture.before.flatMap(({ id, opacity }) => {
+    const layer = doc.layerById(id);
+    if (!layer || layer.opacity === opacity) return [];
+    const after = snapshotLayerProps(layer);
+    return [new SetLayerPropsCommand({ layerId: id, before: { ...after, opacity }, after, label })];
+  });
+  if (parts.length) doc.commit(new CompositeCommand(label, parts));
 }
 
 function canEditLayerOrigin(doc: Document): boolean {
@@ -344,17 +355,38 @@ export function createLayer(store: WorkspaceHost): void {
 export function duplicateLayer(store: WorkspaceHost, layerId: LayerId): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
-  const src = doc?.layerById(layerId);
-  if (!doc || !src) return;
-  const copy = src.clone(src.name + S.layers.copySuffix);
-  doc.execute(
-    insertLayerAboveCommand(doc, {
-      layer: copy,
-      aboveId: layerId,
-      numberDelta: 0,
-      label: S.history.duplicateLayer,
-    }),
-  );
+  if (!doc || !doc.layerById(layerId)) return;
+  const ids = new Set(actingLayerIds(doc, layerId));
+  const label = S.history.duplicateLayer;
+  const groups = snapshotGroups(doc.groups);
+  const copies: LayerId[] = [];
+  const parts = [];
+  let grouped = false;
+  // 从底向上逐个插入，非连续选择和跨组选择也各自紧贴原层。
+  for (const [index, source] of doc.layers.entries()) {
+    if (!ids.has(source.id)) continue;
+    const layer = source.clone(source.name + S.layers.copySuffix);
+    parts.push(
+      new AddLayerCommand({
+        layer,
+        index: index + 1 + copies.length,
+        prevActiveId: copies.at(-1) ?? doc.activeLayerId,
+        numberDelta: 0,
+        label,
+      }),
+    );
+    copies.push(layer.id);
+    const group = groups.find((g) => g.memberIds.includes(source.id));
+    if (group) {
+      group.memberIds.splice(group.memberIds.indexOf(source.id) + 1, 0, layer.id);
+      grouped = true;
+    }
+  }
+  if (grouped) parts.push(new SetGroupsCommand({ before: doc.groups, after: groups, label }));
+  doc.execute(new CompositeCommand(label, parts));
+  setGroupFocus(doc, null);
+  setLayerSelection(doc, copies, doc.activeLayerId);
+  store.replaceSummary(doc.id);
 }
 
 export function deleteLayer(store: WorkspaceHost, layerId: LayerId): void {

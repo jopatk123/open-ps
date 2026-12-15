@@ -76,7 +76,9 @@ const blendMode = computed({
   },
 });
 
-const activeLocked = computed(() => !!active.value?.locked);
+const activeLocked = computed(() =>
+  tab.value?.layers.some((layer) => selectedIds.value.has(layer.id) && layer.locked),
+);
 const canDeleteActive = computed(() => canDeleteActingLayers(tab.value, active.value?.id));
 
 const menuItems = computed(() =>
@@ -748,6 +750,9 @@ onBeforeUnmount(() => {
     </ul>
 
     <div class="panel-footer">
+      <span class="count" v-if="tab"
+        >{{ groupFocused ? '组' : '已选 ' + selectedIds.size }} / {{ tab.layers.length }} 层</span
+      >
       <button
         type="button"
         class="ps-icon-btn"
@@ -1001,6 +1006,12 @@ onBeforeUnmount(() => {
   color: var(--ps-text);
 }
 
+.count {
+  margin-right: auto;
+  align-self: center;
+  color: var(--ps-text-muted);
+  font-size: 11px;
+}
 .panel-footer {
   display: flex;
   justify-content: flex-end;

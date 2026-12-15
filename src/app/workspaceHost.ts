@@ -11,7 +11,11 @@ import type { TextStyleGesture } from './textStyleSession';
 import type { DocumentView } from './documentView';
 import type { DocumentSummary } from './stores/workspaceSummary';
 
-export type OpacityGesture = { documentId: DocumentId; layerId: LayerId; before: number };
+export type OpacityGesture = {
+  documentId: DocumentId;
+  layerId: LayerId;
+  before: { id: LayerId; opacity: number }[];
+};
 export type OriginGesture = {
   documentId: DocumentId;
   layerId: LayerId;

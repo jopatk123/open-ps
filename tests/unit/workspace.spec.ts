@@ -297,6 +297,36 @@ describe('workspace store', () => {
     expect(names(s)).toEqual(['背景', '图层 1']);
   });
 
+  it('批量调整逐层恢复原值，跨组复制保留归属并一步撤销', () => {
+    seed(s);
+    const d = s.activeDocument()!;
+    const base = d.activeLayerId;
+    s.createLayer();
+    const top = d.activeLayerId;
+    s.groupSelectedLayers();
+    s.selectLayer(top);
+    s.previewLayerOpacity(top, 60);
+    s.commitLayerOpacity();
+    s.selectLayer(base, 'toggle');
+    s.previewLayerOpacity(base, 40);
+    s.previewLayerOpacity(base, 30);
+    s.commitLayerOpacity();
+    expect(d.layers.map((l) => l.opacity)).toEqual([0.3, 0.3]);
+    s.undo();
+    expect(d.layers.map((l) => l.opacity)).toEqual([1, 0.6]);
+    s.setLayerBlendMode(base, 'multiply');
+    expect(d.layers.map((l) => l.blendMode)).toEqual(['multiply', 'multiply']);
+    s.undo();
+    expect(d.layers.map((l) => l.blendMode)).toEqual(['normal', 'normal']);
+    s.duplicateLayer(top);
+    expect(d.layers).toHaveLength(4);
+    expect(d.groups[0]?.memberIds).toEqual([top, d.layers[3]!.id]);
+    expect(s.activeSummary?.selectedLayerIds).toEqual([d.layers[1]!.id, d.layers[3]!.id]);
+    s.undo();
+    expect(d.layers.map((l) => l.id)).toEqual([base, top]);
+    expect(d.groups[0]?.memberIds).toEqual([top]);
+  });
+
   it('多选按文档隔离，批量显隐、删除和重排一步撤销', () => {
     seed(s);
     s.createLayer();
