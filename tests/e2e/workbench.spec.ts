@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from './releaseServer';
 import { createDocument, setPickerColor, setZoom } from './helpers';
 
-test('小窗口新图层填充、按住对比、重采样与保存工程后关闭', async ({ page, releaseUrl }) => {
+test('小窗口前景色填充与保存工程后关闭', async ({ page, releaseUrl }) => {
   await page.setViewportSize({ width: 1100, height: 680 });
   await page.goto(releaseUrl.href);
   await expect(page.getByRole('button', { name: '打开文件' })).toBeVisible();
@@ -28,18 +28,13 @@ test('小窗口新图层填充、按住对比、重采样与保存工程后关�
   await page.mouse.down();
   await page.mouse.move(x + 20, y + 20);
   await page.mouse.up();
+  await setPickerColor(page, 'ff0000');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button('填充到新图层').click();
-  await expect(button('重新生成')).toBeVisible();
+  await button('前景色填充').click();
   await expect.poll(pixel).toBe(255);
-  await button('按住看原图').hover();
-  await page.mouse.down();
-  await expect.poll(pixel).toBe(0);
-  await page.mouse.up();
-  await expect.poll(pixel).toBe(255);
-  await button('重新生成').click();
+  await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText(['背景']);
   await page.locator('.history-toggle').click();
-  await expect(page.locator('.history-list button').last()).toContainText('重新生成');
+  await expect(page.locator('.history-list button').last()).toContainText('填充');
   await page.getByRole('tab').getByRole('button').click();
   await button('保存工程').click();
   await expect(page.locator('#export-format')).toHaveValue('ops');

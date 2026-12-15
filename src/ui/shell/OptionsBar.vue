@@ -7,7 +7,6 @@ import { fontLabel } from '../controls/fontLabel';
 import { S } from '../../app/strings';
 import { TOOLS } from '../../app/toolDefs';
 import TransformOptions from './TransformOptions.vue';
-import FillOptions from './FillOptions.vue';
 import NumberField from '../controls/NumberField.vue';
 import Icon from '../icons/Icon.vue';
 import type { IconName } from '../icons/names';
@@ -16,6 +15,7 @@ import { useAppContext } from '../../app/commands/context';
 import { COMMANDS, isEnabled } from '../../app/commands/registry';
 const { ctx, runCommand } = useAppContext();
 const fill = COMMANDS.find((c) => c.id === 'edit.contentAwareFill')!;
+const fillForeground = COMMANDS.find((c) => c.id === 'edit.fillForeground')!;
 const shell = useShellStore();
 const ui = useUiStore();
 const workspace = useWorkspaceStore();
@@ -598,7 +598,13 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       <button class="ps-btn" :disabled="!isEnabled(fill, ctx)" @click="runCommand(fill)">
         {{ fill.label }}
       </button>
-      <FillOptions :disabled="!isEnabled(fill, ctx)" />
+      <button
+        class="ps-btn"
+        :disabled="!isEnabled(fillForeground, ctx)"
+        @click="runCommand(fillForeground)"
+      >
+        {{ fillForeground.label }}
+      </button>
       <button class="ps-btn" @click="workspace.deselect()">
         {{ S.commands['select.deselect'] }}
       </button>

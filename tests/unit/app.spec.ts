@@ -3,7 +3,9 @@ import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
 import App from '../../src/app/App.vue';
+import { useShellStore } from '../../src/app/stores/shell';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
+import { readPixels } from '../../src/document/surface';
 
 let wrapper: VueWrapper;
 
@@ -414,10 +416,22 @@ it('空白工作区双击打开，建档后退出引导', async () => {
   await createDocumentViaDialog();
   expect(wrapper.find('.welcome').exists()).toBe(false);
 });
-it('选区提供智能填充和画布右键操作', async () => {
+it('选区提供智能填充、前景色填充和画布右键操作', async () => {
   await createDocumentViaDialog();
   await key('KeyA', { ctrlKey: true });
-  expect(wrapper.get('.options-bar').text()).toContain('智能填充');
+  const options = wrapper.get('.options-bar').text();
+  expect(options).toContain('智能填充');
+  expect(options).toContain('前景色填充');
+  expect(options).not.toContain('填充到新图层');
+  useShellStore().setForeground('#ff0000');
+  const fillBtn = wrapper.findAll('.options-bar .ps-btn').find((b) => b.text() === '前景色填充');
+  expect(fillBtn).toBeDefined();
+  await fillBtn!.trigger('click');
+  const doc = useWorkspaceStore().activeDocument()!;
+  expect(doc.layers).toHaveLength(1);
+  expect([
+    ...readPixels(doc.activeLayer!.surface, { x: 0, y: 0, width: 1, height: 1 }).data,
+  ]).toEqual([255, 0, 0, 255]);
   await wrapper.get('.canvas-host').trigger('contextmenu');
   await wrapper.get('.popup [data-command="select.deselect"]').trigger('click');
   expect(useWorkspaceStore().activeSummary?.hasSelection).toBe(false);
