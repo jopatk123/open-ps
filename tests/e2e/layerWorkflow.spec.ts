@@ -789,3 +789,28 @@ test('拖到组标题加入组，拖出和 Alt 复制可以各自撤销', async 
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await expect(panel.locator('.layer-row.nested')).toHaveCount(1);
 });
+
+test('图层查找、连续改名、缩略图大小与蒙版入口', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.locator('.layers-panel');
+  await panel.getByRole('button', { name: '创建新图层' }).click();
+  await panel.getByRole('button', { name: '查找' }).click();
+  const search = panel.getByRole('searchbox');
+  await search.fill('背景');
+  await search.press('Enter');
+  await expect(panel.locator('.active.layer-row')).toHaveText('背景');
+  await search.press('Escape');
+  await panel.getByLabel('缩略图大小').selectOption('small');
+  await expect(panel.locator('.layer-row').first()).toHaveCSS('height', '27px');
+  await panel.locator('.name').first().click();
+  await page.keyboard.press('F2');
+  await panel.locator('.rename').fill('前景');
+  await page.keyboard.press('Tab');
+  await expect(panel.locator('.rename')).toHaveValue('背景');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('画布').focus();
+  await page.keyboard.press('ControlOrMeta+KeyA');
+  await panel.getByRole('button', { name: '从选区创建蒙版' }).click();
+  await expect(panel.locator('[data-mask-version]')).toHaveCount(1);
+});

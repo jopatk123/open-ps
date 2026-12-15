@@ -1,3 +1,5 @@
+import { loadLayerAlpha } from '../../src/app/selectionActions';
+import { soloVisibility } from '../../src/app/layerVisibility';
 import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -295,6 +297,44 @@ describe('workspace store', () => {
     expect(s.activeSummary?.dirty).toBe(false);
     s.redo();
     expect(names(s)).toEqual(['背景', '图层 1']);
+  });
+
+  it('独显可切换目标，恢复时保留组和成员的原显隐', () => {
+    seed(s);
+    const doc = s.activeDocument()!;
+    const base = doc.activeLayerId;
+    s.createLayer();
+    const top = doc.activeLayerId;
+    s.toggleVisibility(top);
+    s.groupSelectedLayers();
+    const group = doc.groups[0]!;
+    s.toggleGroupVisibility(group.id);
+    soloVisibility(s, base);
+    soloVisibility(s, top);
+    expect(doc.groupById(group.id)?.visible).toBe(true);
+    expect(doc.layers.map((l) => l.visible)).toEqual([false, true]);
+    soloVisibility(s, top);
+    expect(doc.groupById(group.id)?.visible).toBe(false);
+    expect(doc.layers.map((l) => l.visible)).toEqual([true, false]);
+  });
+
+  it('按图层自身透明度载入选区，裁掉画布外像素并保留半透明权重', () => {
+    seed(s, 'transparent');
+    const doc = s.activeDocument()!;
+    const layer = doc.activeLayer!;
+    layer.x = -1;
+    layer.y = 1;
+    writePixels(
+      layer.surface,
+      { width: 2, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 93]) },
+      0,
+      0,
+    );
+    loadLayerAlpha(doc, layer);
+    expect(doc.selection?.bounds).toEqual({ x: 0, y: 1, width: 1, height: 1 });
+    expect(doc.selection?.mask[doc.width]).toBe(93);
+    s.undo();
+    expect(doc.selection).toBeNull();
   });
 
   it('批量调整逐层恢复原值，跨组复制保留归属并一步撤销', () => {

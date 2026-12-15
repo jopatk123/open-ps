@@ -5,6 +5,7 @@ import type { IconName } from '../icons/names';
 
 const props = withDefaults(
   defineProps<{
+    mixed?: boolean;
     modelValue: number;
     min: number;
     max: number;
@@ -21,6 +22,7 @@ const props = withDefaults(
     disabled?: boolean;
   }>(),
   {
+    mixed: false,
     label: '',
     ariaLabel: '',
     live: false,
@@ -38,17 +40,15 @@ const emit = defineEmits<{
 }>();
 
 const format = (v: number) => `${v}${props.suffix}`;
-const text = ref(format(props.modelValue));
-watch(
-  () => props.modelValue,
-  (v) => (text.value = format(v)),
-);
+const display = () => (props.mixed ? '—' : format(props.modelValue));
+const text = ref(display());
+watch(display, (v) => (text.value = v));
 
 const clamp = (v: number) => Math.max(props.min, Math.min(props.max, Math.round(v)));
 
 function set(v: number) {
   const next = clamp(v);
-  if (next !== props.modelValue) emit('update:modelValue', next);
+  if (props.mixed || next !== props.modelValue) emit('update:modelValue', next);
   text.value = format(next);
 }
 
@@ -59,10 +59,10 @@ function preview(e: Event) {
 }
 
 function commit() {
-  if (text.value === format(props.modelValue)) return;
+  if (text.value === display()) return;
   const n = parseFloat(text.value);
   if (Number.isFinite(n)) set(n);
-  else text.value = format(props.modelValue);
+  else text.value = display();
 }
 
 function onBlur() {
@@ -80,7 +80,7 @@ function onKeydown(e: KeyboardEvent) {
   } else if (!props.live && e.key === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
-    text.value = format(props.modelValue);
+    text.value = display();
     input.blur();
   } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();

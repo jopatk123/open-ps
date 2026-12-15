@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { transferLayers } from '../../app/layerTransfer';
+import { panelRows } from '../../app/layerOrder';
+import { useLayerDrag } from './useLayerDrag';
 import { loadLayerAlpha } from '../../app/selectionActions';
 import { soloVisibility } from '../../app/layerVisibility';
 import { useEyeSweep } from './useEyeSweep';
@@ -19,22 +20,13 @@ import {
   type LayerSummary,
 } from '../../app/stores/workspace';
 import { S } from '../../app/strings';
-import {
-  canReorderLayerIds,
-  panelRows,
-  reorderByPanelDrop,
-  sameLayerOrder,
-} from '../../app/layerOrder';
 import type { GroupId, LayerId } from '../../lib/id';
 import NumberField from '../controls/NumberField.vue';
 import PopupMenu from '../controls/PopupMenu.vue';
 import Icon from '../icons/Icon.vue';
+import LayerFinder from './LayerFinder.vue';
 import LayerThumb from './LayerThumb.vue';
 import MaskThumb from './MaskThumb.vue';
-
-const DRAG_THRESHOLD = 4;
-const EDGE_SCROLL_PX = 24;
-const EDGE_SCROLL_SPEED = 12;
 
 const workspace = useWorkspaceStore();
 const ui = useUiStore();
@@ -52,17 +44,19 @@ const rows = computed(() =>
 const layerById = computed(
   () => new Map(tab.value?.layers.map((layer) => [layer.id, layer]) ?? []),
 );
-const selectedIds = computed(() => new Set(tab.value?.selectedLayerIds));
-const focusedGroupId = computed(() => tab.value?.focusedGroupId ?? null);
-const stack = computed(() => tab.value?.layers.map((layer) => layer.id) ?? []);
-const canReorderSelected = computed(() => {
-  const layers = tab.value?.layers ?? [];
-  if (focusedGroupId.value) {
-    const members = tab.value?.groups.find((group) => group.id === focusedGroupId.value)?.memberIds;
-    return canReorderLayerIds(layers, members ?? []);
-  }
-  return canReorderLayerIds(layers, tab.value?.selectedLayerIds ?? []);
-});
+const editingId = ref<LayerId | null>(null);
+const newButton = ref<HTMLButtonElement | null>(null);
+const list = ref<HTMLElement | null>(null);
+const {
+  drag,
+  dropIndex,
+  cancelDrag,
+  onRowPointerDown,
+  onGroupPointerDown,
+  onLostCapture,
+  selectedIds,
+  focusedGroupId,
+} = useLayerDrag(list, newButton, rows, editingId);
 const groupFocused = computed(() => !!focusedGroupId.value);
 const propsDisabled = computed(() => !active.value || activeLocked.value || groupFocused.value);
 
@@ -73,10 +67,21 @@ const opacity = computed({
   },
 });
 
+const finding = ref(false);
+const size = ref('medium');
+const selectedLayers = computed(
+  () => tab.value?.layers.filter((l) => selectedIds.value.has(l.id)) ?? [],
+);
+const mixedOpacity = computed(() =>
+  selectedLayers.value.some((l) => l.opacity !== active.value?.opacity),
+);
+const mixedBlend = computed(() =>
+  selectedLayers.value.some((l) => l.blendMode !== active.value?.blendMode),
+);
 const blendMode = computed({
-  get: () => active.value?.blendMode ?? 'normal',
-  set: (v: BlendMode) => {
-    if (active.value) workspace.setLayerBlendMode(active.value.id, v);
+  get: () => (mixedBlend.value ? '' : (active.value?.blendMode ?? 'normal')),
+  set: (v: BlendMode | '') => {
+    if (active.value && v) workspace.setLayerBlendMode(active.value.id, v);
   },
 });
 
@@ -92,7 +97,7 @@ const menuItems = computed(() =>
 );
 
 // ---------- 重命名 ----------
-const editingId = ref<LayerSummary['id'] | null>(null);
+
 const editText = ref('');
 const editInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 
@@ -128,28 +133,22 @@ function commitRename() {
 
 function onRenameKeydown(e: KeyboardEvent) {
   if (e.isComposing) return;
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const index = rows.value.findIndex((row) => row.id === editingId.value);
+    commitRename();
+    const next = rows.value[index + (e.shiftKey ? -1 : 1)];
+    if (next) {
+      if (next.kind === 'group') workspace.selectGroup(next.id);
+      else workspace.selectLayer(next.id);
+      void nextTick(() => renameRow(next.id));
+    }
+    return;
+  }
   if (e.key === 'Enter') commitRename();
   else if (e.key === 'Escape') editingId.value = null;
 }
 
-// ---------- 拖动排序 / 拖到"创建新图层"复制 ----------
-interface DragState {
-  pointerId: number;
-  row: HTMLElement;
-  layerId: LayerSummary['id'];
-  startY: number;
-  lastY: number;
-  active: boolean;
-  overList: boolean;
-  /** 插入位置（显示顺序，0..rows.length） */
-  insertAt: number;
-  overNew: boolean;
-  copy: boolean;
-  into: string | null;
-  collapseOnClick: boolean;
-}
-
-const list = ref<HTMLElement | null>(null);
 const eyes = useEyeSweep(list);
 function onThumbDown(e: PointerEvent, id: LayerId) {
   if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
@@ -164,245 +163,30 @@ watch(
   [() => tab.value?.id, () => focusedGroupId.value ?? active.value?.id],
   ([, id]) => {
     if (!id || drag.value || editingId.value) return;
-    list.value
-      ?.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
-      ?.scrollIntoView?.({ block: 'nearest' });
+    revealLayer(id);
   },
   { flush: 'post' },
 );
-const newButton = ref<HTMLButtonElement | null>(null);
-const drag = ref<DragState | null>(null);
-let scrollDir = 0;
-let scrollRaf = 0;
-
-function transfer(d: DragState, preview: boolean) {
-  return (
-    !focusedGroupId.value &&
-    transferLayers(workspace, rows.value, d.insertAt, d.into, d.copy, preview)
-  );
-}
-const dropPlan = computed(() => {
-  const d = drag.value;
-  const doc = tab.value;
-  if (!doc || !d?.active || !d.overList || !canReorderSelected.value) return null;
-  if (d.copy || d.into) return transfer(d, true) ? 'transfer' : null;
-  const next = reorderByPanelDrop({
-    stackIds: stack.value,
-    groups: doc.groups,
-    collapsed: new Set(doc.collapsedGroupIds),
-    moving: doc.focusedGroupId
-      ? { type: 'group', id: doc.focusedGroupId }
-      : { type: 'layers', ids: doc.selectedLayerIds },
-    displayInsertAt: d.insertAt,
+function revealLayer(id: string) {
+  void nextTick(() => {
+    list.value
+      ?.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
+      ?.scrollIntoView?.({ block: 'nearest' });
   });
-  if (!next && transfer(d, true)) return 'transfer';
-  return !next || sameLayerOrder(stack.value, next) ? null : 'reorder';
-});
-
-const dropIndex = computed(() => (dropPlan.value ? drag.value!.insertAt : -1));
-function pointerInsertAt(clientY: number): number {
-  const children = list.value?.children;
-  if (!children) return 0;
-  let first = 0;
-  let end = children.length;
-  while (first < end) {
-    const mid = Math.floor((first + end) / 2);
-    const row = children[mid]!.getBoundingClientRect();
-    if (clientY < row.top + row.height / 2) end = mid;
-    else first = mid + 1;
-  }
-  return first;
 }
-
-function stopEdgeScroll() {
-  if (scrollRaf) cancelAnimationFrame(scrollRaf);
-  scrollRaf = 0;
-  scrollDir = 0;
-}
-
-function startEdgeScroll() {
-  if (scrollRaf) return;
-  const step = () => {
-    const d = drag.value;
-    if (!d?.active || !scrollDir || !list.value) {
-      scrollRaf = 0;
-      return;
-    }
-    const previous = list.value.scrollTop;
-    list.value.scrollTop += scrollDir * EDGE_SCROLL_SPEED;
-    if (list.value.scrollTop === previous) {
-      scrollRaf = 0;
-      return;
-    }
-    updateSlot(d);
-    scrollRaf = requestAnimationFrame(step);
-  };
-  scrollRaf = requestAnimationFrame(step);
-}
-
-function beginRowDrag(e: PointerEvent, id: string, collapseOnClick: boolean) {
-  const row = e.currentTarget as HTMLElement;
-  row.focus({ preventScroll: true });
-  drag.value = {
-    pointerId: e.pointerId,
-    row,
-    layerId: id,
-    startY: e.clientY,
-    lastY: e.clientY,
-    active: false,
-    overList: false,
-    insertAt: -1,
-    overNew: false,
-    copy: false,
-    into: null,
-    collapseOnClick,
-  };
-  window.addEventListener('pointermove', onDragMove);
-  window.addEventListener('pointerup', onDragUp);
-  window.addEventListener('pointercancel', onDragCancel);
-  window.addEventListener('keydown', onDragKey, true);
-  window.addEventListener('blur', finishDrag);
-}
-
-function onGroupPointerDown(e: PointerEvent, groupId: GroupId) {
-  if (e.button !== 0 || drag.value || editingId.value === groupId) return;
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  const already = focusedGroupId.value === groupId;
-  if (!already) workspace.selectGroup(groupId);
-  beginRowDrag(e, groupId, already);
-}
-
-function onRowPointerDown(e: PointerEvent, l: LayerSummary) {
-  if (e.button !== 0 || drag.value || editingId.value === l.id) return;
-  // 数值输入框失焦时才提交，先把输入写回原图层。
-  if (l.id !== active.value?.id && document.activeElement instanceof HTMLElement) {
-    document.activeElement.blur();
-  }
-  const toggle = e.ctrlKey || e.metaKey;
-  const range = e.shiftKey && !toggle;
-  const already = selectedIds.value.has(l.id) && !focusedGroupId.value;
-  if (toggle) workspace.selectLayer(l.id, 'toggle');
-  else if (range) workspace.selectLayer(l.id, 'range');
-  else if (!already) workspace.selectLayer(l.id, 'exclusive');
-  if (toggle || range) {
-    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
-    return;
-  }
-  beginRowDrag(e, l.id, already);
-}
-
-function onDragKey(e: KeyboardEvent) {
-  if (e.code !== 'Escape' || !drag.value) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  cancelDrag();
-}
-
-function onDragMove(e: PointerEvent) {
-  const d = drag.value;
-  if (!d || d.pointerId !== e.pointerId) return;
-  if (!d.active) {
-    if (Math.abs(e.clientY - d.startY) < DRAG_THRESHOLD) return;
-    if (!d.row.isConnected) {
-      cancelDrag();
-      return;
-    }
-    d.row.setPointerCapture(d.pointerId);
-    d.active = true;
-  }
-  const direction = updateDropTarget(d, e);
-  if (!direction) {
-    stopEdgeScroll();
-    return;
-  }
-  scrollDir = direction;
-  startEdgeScroll();
-}
-
-function containsPointer(box: DOMRect | undefined, { clientX, clientY }: PointerEvent): boolean {
-  return (
-    !!box &&
-    clientX >= box.left &&
-    clientX < box.right &&
-    clientY >= box.top &&
-    clientY < box.bottom
-  );
-}
-
-function updateSlot(d: DragState) {
-  d.insertAt = pointerInsertAt(d.lastY);
-  d.into = null;
-  if (focusedGroupId.value) return;
-  for (const i of [d.insertAt - 1, d.insertAt]) {
-    const row = rows.value[i];
-    if (row?.kind !== 'group') continue;
-    const box = list.value?.children[i]?.getBoundingClientRect();
-    if (box && Math.abs(d.lastY - box.top - box.height / 2) < box.height * 0.3) d.into = row.id;
-  }
-}
-
-function updateDropTarget(d: DragState, e: PointerEvent): number {
-  d.lastY = e.clientY;
-  d.overNew = containsPointer(newButton.value?.getBoundingClientRect(), e);
-  const box = list.value?.getBoundingClientRect();
-  d.overList = containsPointer(box, e);
-  if (!box || !d.overList || !canReorderSelected.value) return 0;
-  d.copy = e.altKey && !focusedGroupId.value;
-  updateSlot(d);
-  if (e.clientY < box.top + EDGE_SCROLL_PX) return -1;
-  if (e.clientY > box.bottom - EDGE_SCROLL_PX) return 1;
-  return 0;
-}
-
-function cancelDrag() {
-  const d = drag.value;
-  drag.value = null;
-  stopEdgeScroll();
-  window.removeEventListener('pointermove', onDragMove);
-  window.removeEventListener('pointerup', onDragUp);
-  window.removeEventListener('pointercancel', onDragCancel);
-  window.removeEventListener('keydown', onDragKey, true);
-  window.removeEventListener('blur', finishDrag);
-  if (d?.active && d.row.hasPointerCapture(d.pointerId)) d.row.releasePointerCapture(d.pointerId);
-}
-
-function onDragCancel(e: PointerEvent) {
-  if (drag.value?.pointerId === e.pointerId) cancelDrag();
-}
-
-function onLostCapture(e: PointerEvent) {
-  if (drag.value?.pointerId === e.pointerId) finishDrag();
-}
-
-function onDragUp(e: PointerEvent) {
-  const d = drag.value;
-  if (!d || d.pointerId !== e.pointerId) return;
-  if (!d.active) {
-    cancelDrag();
-    if (d.collapseOnClick && selectedIds.value.has(d.layerId) && !focusedGroupId.value) {
-      workspace.selectLayer(d.layerId, 'exclusive');
-    }
-    return;
-  }
-  updateDropTarget(d, e);
-  finishDrag();
-}
-
-function finishDrag() {
-  const plan = dropPlan.value;
-  const d = drag.value;
-  cancelDrag();
-  const draggingGroup = focusedGroupId.value === d?.layerId;
-  if (!d?.active || (!draggingGroup && !selectedIds.value.has(d.layerId))) return;
-  if (d.overNew) {
-    if (!draggingGroup) workspace.duplicateLayer(d.layerId);
-    return;
-  }
-  if (plan === 'transfer') transfer(d, false);
-  else if (plan === 'reorder') workspace.dropSelectedLayers(d.insertAt);
+function renameRow(id: string) {
+  const layer = layerById.value.get(id);
+  const group = tab.value?.groups.find((g) => g.id === id);
+  if (layer) void startRename(layer);
+  else if (group) void startRenameGroup(id, group.name);
 }
 
 function onListKeydown(e: KeyboardEvent) {
+  if (!editingId.value && e.key === 'F2') {
+    e.preventDefault();
+    renameRow(focusedGroupId.value ?? active.value?.id ?? '');
+    return;
+  }
   if (editingId.value || (e.code !== 'ArrowUp' && e.code !== 'ArrowDown')) return;
   e.preventDefault();
   e.stopPropagation();
@@ -584,6 +368,7 @@ watch(
   () => {
     cancelDrag();
     eyes.cancel();
+    finding.value = false;
     ui.closeLayerMenu();
     restoreFocus.value = null;
   },
@@ -600,6 +385,26 @@ onBeforeUnmount(() => {
     <div class="panel-tabs">
       <span class="panel-tab active">{{ S.layers.panelTitle }}</span>
       <button
+        type="button"
+        class="find-toggle"
+        :aria-pressed="finding"
+        :disabled="!tab"
+        :title="S.layers.findTitle"
+        @click="finding = !finding"
+      >
+        {{ S.layers.find }}
+      </button>
+      <select
+        v-model="size"
+        class="ps-select size-select"
+        :aria-label="S.layers.thumbSize"
+        :title="S.layers.thumbSize"
+      >
+        <option value="small">{{ S.layers.smallThumb }}</option>
+        <option value="medium">{{ S.layers.mediumThumb }}</option>
+        <option value="large">{{ S.layers.largeThumb }}</option>
+      </select>
+      <button
         ref="panelMenuBtn"
         type="button"
         class="panel-menu"
@@ -613,6 +418,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
+    <LayerFinder v-if="finding" @close="finding = false" @reveal="revealLayer" />
     <div class="layer-props">
       <select
         v-model="blendMode"
@@ -621,6 +427,7 @@ onBeforeUnmount(() => {
         :disabled="propsDisabled"
         :aria-label="S.layers.blendMode"
       >
+        <option v-if="mixedBlend" value="" disabled>{{ S.layers.mixedBlend }}</option>
         <template v-for="(group, gi) in BLEND_MODE_GROUPS" :key="gi">
           <option v-if="gi > 0" disabled>────────</option>
           <option v-for="mode in group" :key="mode" :value="mode">
@@ -631,6 +438,7 @@ onBeforeUnmount(() => {
       <NumberField
         :key="active?.id"
         v-model="opacity"
+        :mixed="mixedOpacity"
         :label="S.layers.opacity"
         :min="0"
         :max="100"
@@ -645,7 +453,7 @@ onBeforeUnmount(() => {
     <ul
       ref="list"
       class="layer-list"
-      :class="{ copying: drag?.active && drag.copy }"
+      :class="[size, { copying: drag?.active && drag.copy }]"
       role="listbox"
       aria-multiselectable="true"
       :aria-label="S.layers.panelTitle"
@@ -719,7 +527,7 @@ onBeforeUnmount(() => {
           class="eye"
           :title="
             (row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility) +
-            ' · Alt 点击独显或恢复，拖动连续显隐'
+            S.layers.eyeHint
           "
           :aria-label="
             row.kind === 'group' ? S.layers.toggleGroupVisibility : S.layers.toggleVisibility
@@ -774,10 +582,10 @@ onBeforeUnmount(() => {
               type="button"
               class="thumb-btn"
               :class="{ target: row.id === active?.id && !tab.editingMaskLayerId }"
-              :title="S.layers.editLayer + ' · Ctrl/⌘ 点击载入选区'"
-              @pointerdown="onThumbDown($event, row.id)"
+              :title="S.layers.editLayer + S.layers.thumbHint"
               :aria-label="S.layers.editLayer"
               :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
+              @pointerdown="onThumbDown($event, row.id)"
               @dblclick.stop="workspace.editTextLayer(row.id)"
               @click.stop="$event.detail === 0 && workspace.selectLayer(row.id)"
             >
@@ -824,9 +632,25 @@ onBeforeUnmount(() => {
     </ul>
 
     <div class="panel-footer">
-      <span class="count" v-if="tab"
-        >{{ groupFocused ? '组' : '已选 ' + selectedIds.size }} / {{ tab.layers.length }} 层</span
+      <span v-if="tab" class="count">{{
+        S.layers.count(groupFocused, selectedIds.size, tab.layers.length)
+      }}</span>
+      <button
+        type="button"
+        class="ps-icon-btn"
+        :title="S.layers.menuCreateMask"
+        :aria-label="S.layers.menuCreateMask"
+        :disabled="!tab?.canCreateMask"
+        @click="workspace.createMaskFromSelection()"
       >
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path
+            fill="currentColor"
+            fill-rule="evenodd"
+            d="M1 3H17V15H1Z M5 9a4 4 0 1 0 8 0a4 4 0 1 0-8 0"
+          />
+        </svg>
+      </button>
       <button
         type="button"
         class="ps-icon-btn"
@@ -907,10 +731,46 @@ onBeforeUnmount(() => {
   font-weight: bold;
 }
 
+.find-toggle {
+  margin: 0 6px 1px auto;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ps-text);
+  font-size: 11px;
+  padding: 1px 4px;
+}
+.find-toggle:hover,
+.find-toggle[aria-pressed='true'] {
+  background: var(--ps-panel-bg);
+  border-color: var(--ps-border);
+}
+.size-select {
+  width: 54px;
+  margin-bottom: 1px;
+  font-size: 11px;
+  height: 19px;
+}
+.small {
+  --ps-layer-row-h: 27px;
+}
+.large {
+  --ps-layer-row-h: 52px;
+}
+.small .thumb-btn {
+  zoom: 0.67;
+}
+.large .thumb-btn {
+  zoom: 1.5;
+}
+@media (hover: hover) {
+  .layer-row:not(:hover, :focus-within) .lock:not(.on) {
+    opacity: 0;
+  }
+}
 .panel-menu {
   display: flex;
   align-items: center;
-  margin: 0 4px 1px auto;
+  margin: 0 4px 1px 6px;
   padding: 0;
   color: var(--ps-text-muted);
   border: none;
