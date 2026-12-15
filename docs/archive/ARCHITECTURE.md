@@ -1,8 +1,8 @@
 # open-ps 架构设计（ARCHITECTURE）
 
-> 实现基线为 Wave 1–5（Step 1–44），图层组与图层蒙版见 §16–§17。
-> 产品范围见 [PRODUCT.md](./PRODUCT.md)，后续候选见 [ROADMAP.md](./ROADMAP.md)。
-> 本文档中的 TypeScript 接口是**设计意图**，实现时可调整命名，但分层边界和数据流不应改变；若要改变，先改本文档。
+> **已归档（2026-12-15）。** 本文档冻结为 Step 1–44 完成时的架构快照，不再作为现行说明维护。
+> 现行技术选型、分层与模型见仓库根目录 [README.md](../../README.md)。同期产品快照见 [PRODUCT.md](./PRODUCT.md)，路线图快照见 [ROADMAP.md](./ROADMAP.md)。
+> 文中 TypeScript 接口是当时的设计意图；实现命名可能已有调整。
 
 ## 1. 技术选型
 
@@ -564,7 +564,7 @@ type FilterResponse =
 
 ## 16. Wave 3 图层工作流
 
-实施顺序和每步验收标准见 [Wave 3 归档](./archive/WAVE3_LAYER_WORKFLOW.md)，用户行为见 [产品规格](./PRODUCT.md#wave-3-图层工作流)。
+实施顺序和每步验收标准见 [Wave 3 归档](./WAVE3_LAYER_WORKFLOW.md)，用户行为见 [产品规格](./PRODUCT.md#wave-3-图层工作流)。
 
 ### 16.1 合并与盖印（Step 26，已落地）
 
@@ -591,7 +591,7 @@ type FilterResponse =
 
 ## 17. Wave 4 图层组与蒙版
 
-产品行为见 [图层组与蒙版](./PRODUCT.md#wave-4-图层组与蒙版)，交付与验收记录见 [Wave 4 归档](./archive/WAVE4_GROUPS_MASKS.md)。
+产品行为见 [图层组与蒙版](./PRODUCT.md#wave-4-图层组与蒙版)，交付与验收记录见 [Wave 4 归档](./WAVE4_GROUPS_MASKS.md)。
 
 ### 17.1 图层组（Step 32，已落地）
 

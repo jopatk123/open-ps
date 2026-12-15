@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOLS, toolByCode, toolTooltip } from '../../src/app/toolDefs';
 import { productTools } from './productDoc';
 
-describe('工具栏与 PRODUCT §6.2 一致', () => {
+describe('工具栏与 README 工具清单一致', () => {
   it('12 个工具的顺序、名称与字母键一致', () => {
     const doc = productTools();
     expect(doc).toHaveLength(12);

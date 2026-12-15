@@ -8,8 +8,8 @@ import { productMenus } from './productDoc';
 const menus = buildMenus(COMMANDS);
 const docMenus = productMenus();
 
-describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
-  it('能从 PRODUCT.md 解析出 6 个菜单', () => {
+describe('命令注册表与 README 菜单清单一致', () => {
+  it('能从 README.md 解析出 6 个菜单', () => {
     expect(docMenus.map((m) => m.title)).toEqual(['文件', '编辑', '图像', '图层', '选择', '特效']);
     expect(docMenus.every((m) => m.items.length > 0)).toBe(true);
   });
@@ -30,7 +30,7 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     });
   }
 
-  it('分隔线位置（PRODUCT 未列出，按 CS5 分组约定）', () => {
+  it('分隔线位置（README 未列出，按 CS5 分组约定）', () => {
     const separators = Object.fromEntries(
       menus.map((m) => [m.id, m.items.map((i) => i.separatorBefore)]),
     );
@@ -67,7 +67,7 @@ describe('命令注册表与 PRODUCT §6.1 菜单清单一致', () => {
     expect(new Set(menuKeys).size).toBe(menuKeys.length);
   });
 
-  it('不注册浏览器保留键（PRODUCT §8.3）', () => {
+  it('不注册浏览器保留键', () => {
     const reserved = new Set([
       'Ctrl+N',
       'Shift+Ctrl+N',

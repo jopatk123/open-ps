@@ -1,17 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** 从 docs/PRODUCT.md 读取菜单与工具清单，作为测试的唯一期望来源。 */
-const PRODUCT_MD = readFileSync(
-  fileURLToPath(new URL('../../docs/PRODUCT.md', import.meta.url)),
-  'utf8',
-);
+/** 从 README.md 读取菜单与工具清单，作为测试的唯一期望来源。 */
+const README_MD = readFileSync(fileURLToPath(new URL('../../README.md', import.meta.url)), 'utf8');
 
 function section(startHeading: string, endHeading: string): string {
-  const start = PRODUCT_MD.indexOf(startHeading);
-  const end = PRODUCT_MD.indexOf(endHeading, start + 1);
-  if (start < 0 || end < 0) throw new Error(`PRODUCT.md 中找不到 ${startHeading}`);
-  return PRODUCT_MD.slice(start, end);
+  const start = README_MD.indexOf(startHeading);
+  const end = README_MD.indexOf(endHeading, start + 1);
+  if (start < 0 || end < 0) throw new Error(`README.md 中找不到 ${startHeading}`);
+  return README_MD.slice(start, end);
 }
 
 function tableRows(text: string): string[][] {
@@ -39,7 +36,7 @@ export interface DocMenu {
 }
 
 export function productMenus(): DocMenu[] {
-  const text = section('### 6.1', '### 6.2');
+  const text = section('## 菜单', '## 工具栏');
   return text
     .split('\n#### ')
     .slice(1)
@@ -60,7 +57,7 @@ export interface DocTool {
 }
 
 export function productTools(): DocTool[] {
-  const text = section('### 6.2', '### 6.3');
+  const text = section('## 工具栏', '## 图层与工作区');
   return tableRows(text).map(([, label = '', key = '']) => ({
     label,
     key: key.replace(/`/g, ''),

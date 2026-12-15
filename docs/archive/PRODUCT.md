@@ -1,7 +1,7 @@
 # open-ps 产品说明（PRODUCT）
 
-> 当前实现为 Wave 1–5（Step 1–44），含图层组与图层蒙版。现有菜单、工具与快捷键以本文为准。
-> 后续候选见 [ROADMAP](./ROADMAP.md)，技术设计见 [ARCHITECTURE](./ARCHITECTURE.md)。
+> **已归档（2026-12-15）。** 本文档冻结为 Step 1–44 完成时的产品规格快照，不再作为现行说明维护。
+> 现行能力、菜单与工具清单见仓库根目录 [README.md](../../README.md)。同期技术快照见 [ARCHITECTURE.md](./ARCHITECTURE.md)，路线图快照见 [ROADMAP.md](./ROADMAP.md)。
 
 ## 1. 一句话定位
 

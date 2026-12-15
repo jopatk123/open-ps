@@ -7,4 +7,7 @@ playwright-report
 test-results
 package-lock.json
 docs/*.md
+docs/archive/PRODUCT.md
+docs/archive/ARCHITECTURE.md
+docs/archive/ROADMAP.md
 README.md
