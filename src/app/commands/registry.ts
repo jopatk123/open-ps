@@ -189,6 +189,7 @@ export const COMMANDS: readonly AppCommand[] = [
     (ctx) => ctx.newLayer(),
     hasDoc,
   ),
+  cmd('layer.adjustment', { menu: 'layer', order: 31 }, [], (ctx) => ctx.newAdjustment(), hasDoc),
   cmd(
     'layer.group',
     { menu: 'layer', order: 32 },

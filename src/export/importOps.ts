@@ -46,7 +46,7 @@ export async function importOpsBytes(
     let width = spec.width!,
       height = spec.height!;
     if (!spec.adjustment) {
-      const png = files.get(spec.file);
+      const png = files.get(spec.file!);
       if (!png) throw new ImportImageError('decode');
       let pixels;
       try {

@@ -15,7 +15,12 @@ export function adjustmentPass(layer: Layer, live?: LivePaint) {
   return (block: PixelBlock, rect: Rect) => {
     const { data, width } = block;
     const result = apply(data);
-    if (!layer.mask && layer.opacity === 1 && layer.blendMode === 'normal') {
+    if (
+      live?.type !== 'maskBrush' &&
+      !layer.mask &&
+      layer.opacity === 1 &&
+      layer.blendMode === 'normal'
+    ) {
       data.set(result);
       return;
     }

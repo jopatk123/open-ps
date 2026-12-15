@@ -106,7 +106,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       adjustment: l.adjustment,
       isText: l.isText,
       locked: l.locked,
-      hasMask: !!l.mask,
+      hasMask: !!l.mask || !!l.adjustment,
       thumbVersion: layerThumbVersion(doc.id, l.id),
     })),
     groups: doc.groups.map((group) => ({

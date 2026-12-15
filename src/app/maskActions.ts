@@ -14,7 +14,8 @@ import type { WorkspaceHost } from './workspaceHost';
 export function focusLayerMask(store: WorkspaceHost, layerId: LayerId): void {
   const doc = store.activeDocument();
   const layer = doc?.layerById(layerId);
-  if (!doc || !layer?.mask) return;
+  if (!doc || !layer) return;
+  if (!layer.mask && !layer.adjustment) return;
   store.commitLayerOpacity();
   setGroupFocus(doc, null);
   setLayerSelection(doc, [layerId], layerId);
@@ -45,10 +46,19 @@ export function invertActiveMask(store: WorkspaceHost): void {
   store.commitLayerOpacity();
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
-  if (!doc || !layer?.mask || layer.locked || isGroupFocused(doc)) return;
+  if (!doc || !layer || (!layer.mask && !layer.adjustment) || layer.locked || isGroupFocused(doc))
+    return;
   const acting = selectedLayerIds(doc);
   if (acting.length !== 1) return;
-  doc.execute(replaceLayerMaskCommand(layer, invertMaskBytes(layer.mask), S.history.invertMask));
+  doc.execute(
+    replaceLayerMaskCommand(
+      layer,
+      layer.mask
+        ? invertMaskBytes(layer.mask)
+        : new Uint8Array(layer.surface.width * layer.surface.height),
+      S.history.invertMask,
+    ),
+  );
   setMaskEditLayer(doc, layer.id);
   store.replaceSummary(doc.id);
 }

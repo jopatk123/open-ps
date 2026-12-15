@@ -36,6 +36,8 @@ export interface PdfImportRequest extends PdfInspect {
 /** 界面状态：打开的菜单、模态对话框、确认框、提示条。 */
 export const useUiStore = defineStore('ui', {
   state: () => ({
+    adjustmentMenu: null as { x: number; y: number } | null,
+    adjustmentCollapsed: false,
     canvasMenuOpen: false,
     openMenu: null as MenuId | null,
     layerMenu: null as LayerMenuState | null,
@@ -60,7 +62,10 @@ export const useUiStore = defineStore('ui', {
     isModalOpen: (state) =>
       state.dialog !== null || state.confirm !== null || state.pdfImport !== null,
     isMenuOpen: (state) =>
-      state.canvasMenuOpen || state.openMenu !== null || state.layerMenu !== null,
+      !!state.adjustmentMenu ||
+      state.canvasMenuOpen ||
+      state.openMenu !== null ||
+      state.layerMenu !== null,
   },
 
   actions: {

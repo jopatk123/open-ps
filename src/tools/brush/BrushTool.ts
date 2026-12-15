@@ -64,7 +64,7 @@ export class BrushTool implements Tool {
   pointerDown(e: ToolPointerEvent, ctx: ToolContext): void {
     const { activeLayer: layer, width, height, selection, history } = ctx.doc;
     if (!layer || layer.locked) return;
-    const editingMask = isEditingMask(ctx.doc) && !!layer.mask;
+    const editingMask = isEditingMask(ctx.doc) && (!!layer.mask || !!layer.adjustment);
     if (layer.adjustment && !editingMask) return;
     const hit = intersectRect(layerRect(layer), { x: 0, y: 0, width, height });
     const bounds = hit && selection ? intersectRect(hit, selection.bounds) : hit;
@@ -341,7 +341,7 @@ function maskStrokePatch(
   options: ToolOptionsSnapshot['brush'],
   ctx: ToolContext,
 ): MaskPatchCommand | null {
-  if (!layer.mask || !coverage.rect) return null;
+  if ((!layer.mask && !layer.adjustment) || !coverage.rect) return null;
   const before = readMaskRect(layer, rect);
   const after = new Uint8Array(before);
   blendMaskCoverage(
@@ -363,7 +363,8 @@ function maskStrokePatch(
 }
 
 function readMaskRect(layer: Layer, rect: Rect): Uint8Array {
-  const mask = layer.mask!;
+  if (!layer.mask) return new Uint8Array(rect.width * rect.height).fill(255);
+  const mask = layer.mask;
   const w = layer.surface.width;
   const out = new Uint8Array(rect.width * rect.height);
   const localX = rect.x - layer.x;

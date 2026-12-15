@@ -63,7 +63,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       locked: layer.locked,
       x: layer.x,
       y: layer.y,
-      file,
+      file: layer.adjustment ? undefined : file,
       ...(layer.adjustment
         ? {
             adjustment: structuredClone(layer.adjustment),

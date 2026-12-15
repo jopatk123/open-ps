@@ -31,7 +31,7 @@ export interface OpsLayerManifest {
   locked?: boolean;
   x: number;
   y: number;
-  file: string;
+  file?: string;
   adjustment?: Adjustment;
   width?: number;
   height?: number;
@@ -202,7 +202,7 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
     locked: raw.locked === true,
     x: asInt(raw.x, 0),
     y: asInt(raw.y, 0),
-    file,
+    file: adjustment ? undefined : file,
     adjustment,
     width,
     height,

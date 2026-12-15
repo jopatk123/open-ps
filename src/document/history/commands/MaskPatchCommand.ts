@@ -37,6 +37,8 @@ export class MaskPatchCommand implements Command {
 
   #write(doc: Document, patch: Uint8Array): void {
     const layer = doc.layerById(this.pixelDirty.layerId);
+    if (layer?.adjustment && !layer.mask)
+      layer.mask = new Uint8Array(layer.surface.width * layer.surface.height).fill(255);
     if (!layer?.mask) return;
     const { x, y, width, height } = this.pixelDirty.rect;
     const w = layer.surface.width;

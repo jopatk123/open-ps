@@ -249,12 +249,12 @@ export function canCreateLayerMask(
 }
 
 export function canInvertLayerMask(
-  layers: readonly Pick<Layer, 'id' | 'locked' | 'mask'>[],
+  layers: readonly Pick<Layer, 'id' | 'locked' | 'mask' | 'adjustment'>[],
   actingIds: readonly string[],
 ): boolean {
   if (actingIds.length !== 1) return false;
   const layer = layers.find((item) => item.id === actingIds[0]);
-  return !!layer && !layer.locked && !!layer.mask;
+  return !!layer && !layer.locked && (!!layer.mask || !!layer.adjustment);
 }
 
 export function grayToPixels(gray: Uint8Array, width: number, height: number): PixelBlock {

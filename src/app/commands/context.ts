@@ -51,6 +51,9 @@ export function useAppContext() {
       undo: () => workspace.undo(),
       redo: () => workspace.redo(),
       newLayer: () => workspace.createLayer(),
+      newAdjustment: () => {
+        ui.adjustmentMenu = { x: Math.min(300, window.innerWidth / 3), y: 28 };
+      },
       duplicateLayer: () => workspace.duplicateActiveLayer(),
       copy: () => workspace.copy(),
       copyMerged: () => void copyMerged(workspace),

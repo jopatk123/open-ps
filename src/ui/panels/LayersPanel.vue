@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AdjustmentIcon from '../adjustments/AdjustmentIcon.vue';
+import { createAdjustment } from '../../app/adjustments';
+import { names, type Kind } from '../../lib/adjustments/model';
+import { defineAsyncComponent } from 'vue';
 import { panelRows } from '../../app/layerOrder';
 import { useLayerDrag } from './useLayerDrag';
 import { loadLayerAlpha } from '../../app/selectionActions';
@@ -28,6 +32,24 @@ import LayerFinder from './LayerFinder.vue';
 import LayerThumb from './LayerThumb.vue';
 import MaskThumb from './MaskThumb.vue';
 
+const AdjustmentPanel = defineAsyncComponent(() => import('../adjustments/AdjustmentPanel.vue'));
+const adjustmentItems = Object.entries(names).map(([id, label]) => ({
+  id,
+  label,
+  disabled: false,
+  separatorBefore: id === 'vibrance' || id === 'invert',
+}));
+function addAdjustment(id: string) {
+  ui.adjustmentMenu = null;
+  ui.dockCollapsed = ui.panelsHidden = ui.adjustmentCollapsed = false;
+  createAdjustment(workspace, id as Kind);
+}
+function editThumb(id: string) {
+  if (layerById.value.get(id)?.adjustment) {
+    workspace.selectLayer(id);
+    ui.adjustmentCollapsed = false;
+  } else workspace.editTextLayer(id);
+}
 const workspace = useWorkspaceStore();
 const ui = useUiStore();
 const tab = computed(() => workspace.activeSummary);
@@ -382,6 +404,12 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="layers-panel" :aria-label="S.layers.panelTitle">
+    <AdjustmentPanel
+      v-if="active?.adjustment && !groupFocused"
+      :key="active.id"
+      :value="active.adjustment"
+      :locked="active.locked"
+    />
     <div class="panel-tabs">
       <span class="panel-tab active">{{ S.layers.panelTitle }}</span>
       <button
@@ -586,10 +614,14 @@ onBeforeUnmount(() => {
               :aria-label="S.layers.editLayer"
               :aria-pressed="row.id === active?.id && !tab.editingMaskLayerId"
               @pointerdown="onThumbDown($event, row.id)"
-              @dblclick.stop="workspace.editTextLayer(row.id)"
+              @dblclick.stop="editThumb(row.id)"
               @click.stop="$event.detail === 0 && workspace.selectLayer(row.id)"
             >
-              <LayerThumb :document-id="tab.id" :layer="layerById.get(row.id)!" />
+              <AdjustmentIcon
+                v-if="layerById.get(row.id)?.adjustment"
+                :value="layerById.get(row.id)!.adjustment!"
+              />
+              <LayerThumb v-else :document-id="tab.id" :layer="layerById.get(row.id)!" />
             </button>
             <button
               v-if="layerById.get(row.id)?.hasMask"
@@ -653,6 +685,16 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
+        class="ps-icon-btn adjustment-add"
+        :title="S.adjustments.add"
+        :aria-label="S.adjustments.add"
+        :disabled="!tab"
+        @click="ui.adjustmentMenu = { x: $event.clientX - 120, y: $event.clientY - 200 }"
+      >
+        ◐
+      </button>
+      <button
+        type="button"
         class="ps-icon-btn"
         :title="S.layers.newGroup"
         :aria-label="S.layers.newGroup"
@@ -686,6 +728,15 @@ onBeforeUnmount(() => {
     </div>
 
     <Teleport to="body">
+      <PopupMenu
+        v-if="ui.adjustmentMenu"
+        :items="adjustmentItems"
+        :x="ui.adjustmentMenu.x"
+        :y="ui.adjustmentMenu.y"
+        :label="S.adjustments.add"
+        @activate="addAdjustment"
+        @close="ui.adjustmentMenu = null"
+      />
       <PopupMenu
         v-if="ui.layerMenu"
         :items="menuItems"
@@ -756,10 +807,26 @@ onBeforeUnmount(() => {
 .large {
   --ps-layer-row-h: 52px;
 }
-.small .thumb-btn {
+.small .adjustment-add {
+  font-size: 18px;
+}
+.thumb-btn {
   zoom: 0.67;
 }
-.large .thumb-btn {
+.large .adjustment-add {
+  font-size: 18px;
+}
+.adjustment-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  background: #eee;
+  border: 1px solid #777;
+  color: #222;
+  font-size: 16px;
+}
+.thumb-btn {
   zoom: 1.5;
 }
 @media (hover: hover) {
@@ -923,6 +990,19 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--ps-layer-row-border);
 }
 
+.adjustment-add {
+  font-size: 18px;
+}
+.adjustment-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  background: #eee;
+  border: 1px solid #777;
+  color: #222;
+  font-size: 16px;
+}
 .thumb-btn {
   display: flex;
   padding: 0;

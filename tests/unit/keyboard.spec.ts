@@ -30,6 +30,7 @@ function context(overrides: Partial<AppContext> = {}): AppContext {
     undo: () => {},
     redo: () => {},
     newLayer: () => {},
+    newAdjustment: () => {},
     duplicateLayer: () => {},
     copy: () => {},
     copyMerged: () => {},

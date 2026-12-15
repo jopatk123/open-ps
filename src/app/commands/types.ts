@@ -58,6 +58,7 @@ export interface AppContext {
   undo(): void;
   redo(): void;
   newLayer(): void;
+  newAdjustment(): void;
   duplicateLayer(): void;
   copy(): void;
   copyMerged(): void;

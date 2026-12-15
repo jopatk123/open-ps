@@ -1,3 +1,4 @@
+import type { AdjustmentPreview } from '../canvas/AdjustmentPreview';
 import { drawSelectionMask } from '../canvas/overlays/selectionMask';
 import type { SelectionPreview } from '../tools/Tool';
 import { Compositor } from '../canvas/Compositor';
@@ -19,6 +20,7 @@ export class DocumentView {
   readonly doc: Document;
   readonly viewport: Viewport;
   readonly compositor: Compositor;
+  adjustmentPreview: AdjustmentPreview | null = null;
   livePaint: LivePaint | null = null;
   antsOffset = 0;
   showSelectionMask = false;
@@ -88,7 +90,16 @@ export class DocumentView {
     dropPreview?: LayerDropPreview,
     preview?: SelectionPreview,
   ): void {
-    const composite = overlayOnly ? this.compositor.cache : this.compositor.composite();
+    const previewFrame = this.adjustmentPreview;
+    if (
+      previewFrame &&
+      (previewFrame.revision !== this.doc.history.revision ||
+        previewFrame.target.id !== this.doc.activeLayerId)
+    )
+      this.adjustmentPreview = null;
+    const composite =
+      this.adjustmentPreview?.surface ??
+      (overlayOnly ? this.compositor.cache : this.compositor.composite());
     let livePatch;
     let tiles;
     if (!overlayOnly) {
