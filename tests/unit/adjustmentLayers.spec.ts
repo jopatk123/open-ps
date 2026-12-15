@@ -7,7 +7,7 @@ import { createSurface, readPixels, surfaceByteSize } from '../../src/document/s
 import { encodeOps } from '../../src/export/encodeOps';
 import { importOpsBytes } from '../../src/export/importOps';
 import { unpackZip } from '../../src/export/zip';
-import { mergeVisibleCommand } from '../../src/document/ops/merge';
+import { mergeDownCommand, mergeVisibleCommand } from '../../src/document/ops/merge';
 const size = { width: 2, height: 1 };
 const rect = { ...size, x: 0, y: 0 };
 function fixture() {
@@ -88,4 +88,25 @@ it('查找表合并遵循原顺序，遇到半透明层分开计算', () => {
   expect(render([fg, adj, light]).slice(0, 4)).toEqual([128, 255, 255, 128]);
   light.opacity = 0.5;
   expect(render([fg, adj, light, adj]).slice(0, 4)).toEqual([191, 0, 0, 128]);
+});
+
+it('小图层以外的背景受到全局调整时拒绝向下合并', () => {
+  const { base, adj } = fixture();
+  const small = new Layer({
+    width: 1,
+    height: 1,
+    name: '小图',
+    fill: { r: 50, g: 0, b: 0, a: 255 },
+  });
+  adj.adjustment = { kind: 'invert' };
+  adj.mask = undefined;
+  const doc = new Document({
+    ...size,
+    name: '合并',
+    layers: [base, small, adj],
+    activeLayerId: adj.id,
+  });
+  expect(mergeDownCommand(doc, '合并')).toBeNull();
+  adj.adjustment.clipped = true;
+  expect(mergeDownCommand(doc, '合并')).not.toBeNull();
 });

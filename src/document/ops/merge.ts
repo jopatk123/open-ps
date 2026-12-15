@@ -31,13 +31,13 @@ export function canMergeDown(doc: Document): boolean {
 }
 
 export function canStampVisible(doc: Document): boolean {
-  return doc.layers.some((layer) => isEffectivelyVisible(layer, doc.groups));
+  return doc.layers.some((layer) => !layer.adjustment && isEffectivelyVisible(layer, doc.groups));
 }
 
 export function canMergeVisible(doc: Document): boolean {
   return (
     doc.layers.length >= 2 &&
-    doc.layers.some((layer) => isEffectivelyVisible(layer, doc.groups)) &&
+    doc.layers.some((layer) => !layer.adjustment && isEffectivelyVisible(layer, doc.groups)) &&
     !doc.layers.some((layer) => layer.locked)
   );
 }
@@ -89,12 +89,10 @@ export function mergeDownCommand(doc: Document, label: string): Command | null {
 }
 
 function preservesAppearance(doc: Document, topIndex: number, baked: Layer): boolean {
-  const affected = intersectRect(layerRect(baked), {
-    x: 0,
-    y: 0,
-    width: doc.width,
-    height: doc.height,
-  });
+  const canvas = { x: 0, y: 0, width: doc.width, height: doc.height };
+  const adjust = doc.layers[topIndex]?.adjustment;
+  // 全局调整会改变小图层范围以外的背景，必须检查整张画布。
+  const affected = adjust && !adjust.clipped ? canvas : intersectRect(layerRect(baked), canvas);
   if (!affected) return true;
 
   // 正常混合也会受 8 位通道取整影响，只比较两层可能改变的区域。
@@ -119,11 +117,8 @@ function preservesAppearance(doc: Document, topIndex: number, baked: Layer): boo
 
 export function mergeVisibleCommand(doc: Document, label: string): Command | null {
   if (!canMergeVisible(doc)) return null;
-  const visible = doc.layers.filter((l) => isEffectivelyVisible(l, doc.groups));
   const merged = stampLayers(doc.layers, doc.groups);
-  const keep =
-    doc.layers.find((l) => !l.adjustment && visible.includes(l)) ??
-    doc.layers.find((l) => !l.adjustment);
+  const keep = doc.layers.find((l) => !l.adjustment && isEffectivelyVisible(l, doc.groups));
   if (!keep) return null;
   const parts: Command[] = [
     new ReplaceSurfaceCommand({

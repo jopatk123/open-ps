@@ -29,7 +29,8 @@ export function useAppContext() {
       redoLabel: tab?.redoLabel,
       layerCount: tab?.layers.length ?? 0,
       hasVisibleLayer:
-        tab?.layers.some((layer) => isEffectivelyVisible(layer, tab.groups)) ?? false,
+        tab?.layers.some((layer) => !layer.adjustment && isEffectivelyVisible(layer, tab.groups)) ??
+        false,
       activeLayerIndex: index,
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,
