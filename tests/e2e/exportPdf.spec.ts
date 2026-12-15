@@ -50,7 +50,7 @@ test('受限 iframe 导出 PDF 可右键另存为，确认保存后保留分层�
   const dialog = frame.getByRole('dialog', { name: '导出（另存为）' });
   const tab = frame.getByRole('tab');
 
-  await createDocument(frame);
+  await createDocument(frame, { width: 160, height: 120 });
   await frame.getByRole('button', { name: '创建新图层' }).click();
   await expect(tab).toHaveText(/\*$/);
 

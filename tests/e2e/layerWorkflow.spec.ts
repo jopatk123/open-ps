@@ -31,7 +31,15 @@ test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤�
   await page.keyboard.press('Alt+Backspace');
   const panel = page.getByRole('region', { name: '图层' });
   await panel.getByRole('combobox', { name: '混合模式' }).selectOption('multiply');
-  await expect.poll(() => sampleCenterRgb(page)).toEqual([78, 78, 78]);
+  // Canvas 混合取整可相差一个色阶；之后必须保持实际像素不变。
+  const expected = Math.round((100 * 200) / 255);
+  let before = [0, 0, 0];
+  await expect
+    .poll(async () => {
+      before = await sampleCenterRgb(page);
+      return Math.max(...before.map((channel) => Math.abs(channel - expected)));
+    })
+    .toBeLessThanOrEqual(1);
 
   const layers = page.getByRole('listbox', { name: '图层' }).getByRole('option');
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
@@ -48,7 +56,7 @@ test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤�
   await page.keyboard.press('Escape');
   await expect(layers.first()).toBeFocused();
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
-  await expect.poll(() => sampleCenterRgb(page)).toEqual([78, 78, 78]);
+  await expect.poll(() => sampleCenterRgb(page)).toEqual(before);
 
   await layerMenu.click();
   await page
@@ -57,12 +65,12 @@ test('依赖下方画面的向下合并会提示盖印，盖印后可一步撤�
     .click();
   await confirm.getByRole('button', { name: '盖印可见图层' }).click();
   await expect(layers).toHaveText(['图层 3', '图层 2', '图层 1', '背景']);
-  await expect.poll(() => sampleCenterRgb(page)).toEqual([78, 78, 78]);
+  await expect.poll(() => sampleCenterRgb(page)).toEqual(before);
 
   await page.getByRole('menubar').getByRole('menuitem', { name: '编辑', exact: true }).click();
   await page.getByRole('menuitem', { name: '撤销 盖印可见图层' }).click();
   await expect(layers).toHaveText(['图层 2', '图层 1', '背景']);
-  await expect.poll(() => sampleCenterRgb(page)).toEqual([78, 78, 78]);
+  await expect.poll(() => sampleCenterRgb(page)).toEqual(before);
 
   await page.getByLabel('画布').click();
   await page.keyboard.press('Shift+Alt+ControlOrMeta+KeyE');
