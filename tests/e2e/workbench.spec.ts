@@ -32,7 +32,9 @@ test('小窗口前景色填充与保存工程后关闭', async ({ page, releaseU
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('前景色填充').click();
   await expect.poll(pixel).toBe(255);
-  await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText(['背景']);
+  await expect(page.getByRole('listbox', { name: '图层' }).getByRole('option')).toHaveText([
+    '背景',
+  ]);
   await page.locator('.history-toggle').click();
   await expect(page.locator('.history-list button').last()).toContainText('填充');
   await page.getByRole('tab').getByRole('button').click();
