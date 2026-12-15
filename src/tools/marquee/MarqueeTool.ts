@@ -112,7 +112,12 @@ export class MarqueeTool implements Tool {
   }
 
   pointerCancel(ctx: ToolContext): void {
-    this.deactivate(ctx);
+    const drag = this.#drag;
+    this.#drag = null;
+    if (!drag) return;
+    ctx.requestOverlay();
+    if (drag.kind === 'move') return;
+    this.#commitCreate(drag, ctx);
   }
 
   keyDown(e: KeyboardEvent, ctx: ToolContext) {

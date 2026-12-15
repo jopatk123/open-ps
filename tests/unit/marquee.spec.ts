@@ -191,15 +191,33 @@ describe('选择工具', () => {
     expect(d.selection!.isRectangular).toBe(false);
   });
 
-  it('指针中断时放弃未完成选框', () => {
+  it('指针中断时提交当前选框，Escape 仍放弃', () => {
     const d = doc();
     const tool = new MarqueeTool();
     const ctx = ctxOf(d);
     tool.pointerDown(ev(2, 2), ctx);
     tool.pointerMove(ev(8, 6), ctx);
     tool.pointerCancel(ctx);
-    expect(d.selection).toBeNull();
-    expect(d.history.undoCount).toBe(0);
+    expect(d.selection?.bounds).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+    expect(d.history.undoCount).toBe(1);
+    expect(tool.busy()).toBe(false);
+    tool.pointerDown(ev(1, 1), ctx);
+    tool.pointerMove(ev(12, 12), ctx);
+    expect(tool.keyDown({ code: 'Escape' } as KeyboardEvent, ctx)).toBe(true);
+    expect(d.selection?.bounds).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+    expect(tool.busy()).toBe(false);
+  });
+
+  it('椭圆选框指针中断时同样提交当前形状', () => {
+    const d = doc();
+    const tool = new MarqueeTool();
+    const ctx = ctxOf(d);
+    ctx.options.marquee.shape = 'ellipse';
+    tool.pointerDown(ev(2, 2), ctx);
+    tool.pointerMove(ev(18, 18), ctx);
+    tool.pointerCancel(ctx);
+    expect(d.selection?.contains(10, 10)).toBe(true);
+    expect(d.selection?.contains(2, 2)).toBe(false);
     expect(tool.busy()).toBe(false);
   });
 

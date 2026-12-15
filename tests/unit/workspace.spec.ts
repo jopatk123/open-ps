@@ -126,7 +126,7 @@ describe('workspace store', () => {
     expect(proceed).not.toHaveBeenCalled();
   });
 
-  it('画布中断时丢弃未确认的选区', () => {
+  it('画布中断时提交当前选框', () => {
     seed(s);
     useShellStore().setTool('marquee');
     s.setHostSize(1920, 1080, 1);
@@ -145,7 +145,12 @@ describe('workspace store', () => {
     expect(s.handleCanvasPointer('down', 1, pointer)).toBe(true);
     s.handleCanvasPointer('move', 1, { ...pointer, screenX: end.x, screenY: end.y });
     s.cancelCanvasPointer(1);
-    expect(s.activeDocument()!.selection).toBeNull();
+    expect(s.activeDocument()!.selection?.bounds).toEqual({
+      x: 100,
+      y: 100,
+      width: 50,
+      height: 50,
+    });
   });
 
   it('切换文档会取消拖动，旧指针松开时不会提交到新文档', () => {

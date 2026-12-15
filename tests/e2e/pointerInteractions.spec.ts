@@ -82,7 +82,7 @@ for (const { name, lostCapture } of [
   });
 }
 
-test('框选丢失指针捕获时放弃预览，下一次拖动仍可使用', async ({ page, releaseUrl }) => {
+test('框选丢失指针捕获后仍跟随后续拖动并提交', async ({ page, releaseUrl }) => {
   await page.goto(releaseUrl.href);
   await createDocument(page);
   await page.keyboard.press('m');
@@ -112,12 +112,51 @@ test('框选丢失指针捕获时放弃预览，下一次拖动仍可使用', as
     .getByRole('menu', { name: '选择' })
     .getByRole('menuitem', { name: /取消选择/ });
   await selection.click();
-  await expect(deselect).toHaveAttribute('aria-disabled', 'true');
+  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('框选收到指针取消时提交当前选框，下一次拖动仍可使用', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page);
+  await page.keyboard.press('m');
+  const host = page.getByRole('region', { name: '画布' });
+  const box = (await host.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await host.evaluate((el) => {
+    el.addEventListener(
+      'gotpointercapture',
+      (event) => {
+        el.setAttribute('data-pointer-id', String((event as PointerEvent).pointerId));
+      },
+      { once: true },
+    );
+  });
+
+  await page.mouse.move(x - 40, y - 30);
+  await page.mouse.down();
+  await page.mouse.move(x, y);
+  await host.evaluate((el) => {
+    window.dispatchEvent(
+      new PointerEvent('pointercancel', {
+        pointerId: Number(el.getAttribute('data-pointer-id')),
+        bubbles: true,
+      }),
+    );
+  });
+  await page.mouse.up();
+
+  const selection = page.getByRole('menubar').getByRole('menuitem', { name: '选择', exact: true });
+  const deselect = page
+    .getByRole('menu', { name: '选择' })
+    .getByRole('menuitem', { name: /取消选择/ });
+  await selection.click();
+  await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
 
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 30, y + 20);
+  await page.mouse.move(x + 40, y + 30);
   await page.mouse.up();
   await selection.click();
   await expect(deselect).not.toHaveAttribute('aria-disabled', 'true');
@@ -161,7 +200,7 @@ test('裁剪选项栏支持键盘取消，画布获得焦点时 Enter 提交', a
 });
 
 for (const { name, interrupt } of [
-  { name: '丢失指针捕获后提交最后一次预览', interrupt: 'lostcapture' as const },
+  { name: '丢失指针捕获后仍跟随并在松手时提交', interrupt: 'lostcapture' as const },
   { name: '收到指针取消事件后提交最后一次预览', interrupt: 'cancel' as const },
   { name: '窗口失焦后提交最后一次预览', interrupt: 'blur' as const },
 ]) {
@@ -218,10 +257,16 @@ for (const { name, interrupt } of [
         );
       }
     }, interrupt);
-    if (interrupt === 'lostcapture') await page.mouse.move(x + 31, y);
-    await expect(tab).toHaveText(/\*$/);
-    await expect.poll(row).toEqual(preview);
+    if (interrupt === 'lostcapture') {
+      await page.mouse.move(x + 31, y);
+      await expect(tab).not.toHaveText(/\*$/);
+      await expect.poll(atLeft).toContain(205);
+    } else {
+      await expect(tab).toHaveText(/\*$/);
+      await expect.poll(row).toEqual(preview);
+    }
     await page.mouse.up();
+    await expect(tab).toHaveText(/\*$/);
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(async () => (await atLeft()).every((red) => red === 255)).toBe(true);
     await expect(tab).not.toHaveText(/\*$/);

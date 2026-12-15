@@ -23,6 +23,7 @@ let needsFullPaint = false;
 let antsTimer = 0;
 let captured: number | null = null;
 let pointerLossTimer: number | undefined;
+let recapturing = false;
 const crossDrag = useCrossDocumentDrag(host, schedulePaint, releaseCapture);
 const { dropReady } = crossDrag;
 
@@ -199,12 +200,27 @@ function onPointerCancel(e: PointerEvent) {
 
 function onLostPointerCapture(e: PointerEvent) {
   if (captured !== e.pointerId) return;
-  if (e.buttons === 0 && crossDrag.isCrossingDocuments()) {
-    // 浏览器可能在同一次松手中先派发 lostpointercapture，再派发 pointerup。
+  if (e.buttons === 0) {
+    // 松手时浏览器常先派发 lostpointercapture，再派发 pointerup。
+    // 等一拍：若随后收到 pointerup 则正常提交，否则再按中断处理。
     pointerLossTimer ??= window.setTimeout(() => interruptPointer(e.pointerId));
     return;
   }
-  interruptPointer(e.pointerId);
+  if (crossDrag.isCrossingDocuments()) {
+    interruptPointer(e.pointerId);
+    return;
+  }
+  // 仍按着：窗口监听还能跟手。尝试重新捕获，失败也不中断拖动。
+  const el = host.value;
+  if (!el || recapturing) return;
+  recapturing = true;
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch {
+    /* 继续用窗口监听跟手 */
+  } finally {
+    recapturing = false;
+  }
 }
 
 function interruptPointer(id: number) {

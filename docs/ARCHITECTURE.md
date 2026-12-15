@@ -440,7 +440,7 @@ interface ToolContext {
 }
 ```
 
-- `CanvasHost.vue` 用 Pointer Events + `setPointerCapture` 统一收事件并转换坐标，再交给 `ToolManager`；工具不接触 DOM。拖动期间在当前窗口监听 `pointermove`、`pointerup` 和 `pointercancel`。收到 `pointercancel` 时，移动工具提交最后一次预览的位移，其他工具沿用取消流程。单独丢失指针捕获时取消拖动。
+- `CanvasHost.vue` 用 Pointer Events + `setPointerCapture` 统一收事件并转换坐标，再交给 `ToolManager`；工具不接触 DOM。拖动期间在当前窗口监听 `pointermove`、`pointerup` 和 `pointercancel`。仍按着时丢失捕获会尝试重新捕获并继续跟手（跨文档拖放除外，仍取消）；松手触发的丢失捕获会先等 `pointerup` 提交。收到 `pointercancel` 时，移动工具和选框创建提交最后一次预览，选框平移、套索等仍取消。`Escape` 始终放弃未完成操作。
 - 工具选项（大小、容差…）存在 Pinia `tools` store，选项栏组件双向绑定；工具读取的是普通值快照。
 
 ### 8.2 各工具实现要点
