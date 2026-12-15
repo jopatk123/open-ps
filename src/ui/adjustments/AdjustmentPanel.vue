@@ -97,7 +97,11 @@ function clip() {
     >
       {{ ui.adjustmentCollapsed ? '▸' : '▾' }} {{ copy.title }} · {{ names[draft.kind] }}
     </button>
-    <fieldset v-if="!ui.adjustmentCollapsed" :disabled="locked">
+    <fieldset
+      v-if="!ui.adjustmentCollapsed"
+      :disabled="locked"
+      :inert.attr="locked ? true : undefined"
+    >
       <template v-if="draft.kind === 'curves' || draft.kind === 'levels'">
         <select v-model.number="index" :aria-label="copy.channel">
           <option v-for="(name, i) in channels" :key="name" :value="i">{{ name }}</option>

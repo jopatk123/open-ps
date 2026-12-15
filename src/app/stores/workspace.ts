@@ -344,7 +344,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     duplicateActiveLayer() {
       const doc = this.activeDocument();
       if (!doc) return;
-      if (doc.selection) runDuplicateSelectedPixels(this);
+      if (doc.selection && !doc.activeLayer?.adjustment) runDuplicateSelectedPixels(this);
       else this.duplicateLayer(doc.activeLayerId);
     },
     deleteLayer(layerId: LayerId) {

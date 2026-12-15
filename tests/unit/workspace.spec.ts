@@ -1089,3 +1089,27 @@ describe('workspace store', () => {
     expect(readPixels(top.surface, { x: 0, y: 0, width: 1, height: 1 }).data[3]).toBe(255);
   });
 });
+
+it('创建调整层把羽化选区转为蒙版，撤销一次恢复原选区', async () => {
+  const { createAdjustment } = await import('../../src/app/adjustments');
+  setActivePinia(createPinia());
+  const store = useWorkspaceStore();
+  store.createNewDocument({
+    name: '蒙版',
+    width: 2,
+    height: 1,
+    background: 'white',
+    foregroundHex: '#000000',
+  });
+  const doc = store.activeDocument()!;
+  const selection = Selection.fromMask(2, 1, new Uint8Array([64, 255]));
+  doc.setSelection(selection);
+  createAdjustment(store, 'curves');
+  expect(doc.selection).toBeNull();
+  expect(doc.activeLayer?.mask).toEqual(selection.mask);
+  doc.undo();
+  expect(doc.selection).toBe(selection);
+  expect(doc.layers).toHaveLength(1);
+  doc.redo();
+  expect(doc.activeLayer?.adjustment?.kind).toBe('curves');
+});

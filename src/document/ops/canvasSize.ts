@@ -7,7 +7,7 @@ import { ResizeCanvasCommand } from '../history/commands/ResizeCanvasCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
 import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
 import type { Layer } from '../Layer';
-import { createSurface, drawOnto, get2d } from '../surface';
+import { AdjustmentSurface, createSurface, drawOnto, get2d } from '../surface';
 import { assertLayerSurfaceSize, originShift, type Anchor } from './canvasGeometry';
 import { remappedMask } from './layerMask';
 
@@ -39,9 +39,20 @@ export function canvasSizeCommand(doc: Document, opts: CanvasSizeOpts): Command 
   const grows = overlap.width !== nextW || overlap.height !== nextH;
   const parts: Command[] = [];
 
+  const bottom = doc.layers.find((l) => !l.adjustment);
   for (const layer of doc.layers) {
     const after = { ...snapshotLayerProps(layer), x: layer.x + ox, y: layer.y + oy };
-    if (fill && grows && layer === doc.layers[0]) {
+    if (layer.adjustment && !layer.mask) {
+      // 无蒙版的调整范围始终覆盖整张画布，首次落笔时按新尺寸生成蒙版。
+      parts.push(
+        new ReplaceSurfaceCommand({
+          layerId: layer.id,
+          before: snapshotSurface(layer),
+          after: { surface: new AdjustmentSurface(nextW, nextH), x: 0, y: 0 },
+          label: opts.label,
+        }),
+      );
+    } else if (fill && grows && layer === bottom) {
       const grown = growLayerWithFill(layer, after.x, after.y, canvas, overlap, fill);
       parts.push(
         new ReplaceSurfaceCommand({

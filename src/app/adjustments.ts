@@ -1,3 +1,5 @@
+import { CompositeCommand } from '../document/history/Command';
+import { SetSelectionCommand } from '../document/history/commands/SetSelectionCommand';
 import { AdjustmentPreview } from '../canvas/AdjustmentPreview';
 import { Layer } from '../document/Layer';
 import { setGroupFocus } from '../document/groupSession';
@@ -27,8 +29,15 @@ export function createAdjustment(store: WorkspaceHost, kind: Kind) {
     adjustment: defaults(kind),
   });
   if (doc.selection) layer.mask = projectSelectionToMask(layer, doc.selection);
+  const label = '新建' + title + '调整图层';
+  const insert = insertLayerAboveCommand(doc, { layer, label, numberDelta: 0 });
   doc.execute(
-    insertLayerAboveCommand(doc, { layer, label: '新建' + title + '调整图层', numberDelta: 0 }),
+    doc.selection
+      ? new CompositeCommand(label, [
+          insert,
+          new SetSelectionCommand({ before: doc.selection, after: null, label }),
+        ])
+      : insert,
   );
   setGroupFocus(doc, null);
   setLayerSelection(doc, [layer.id], layer.id);

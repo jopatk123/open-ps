@@ -54,3 +54,27 @@ it('工程仅保存调整参数和蒙版，合并和撤销保持画面', async (
   next.undo();
   expect(render(next.layers)).toEqual(before);
 });
+
+it('调整层位于最底部时，扩展颜色填入最低像素层，空蒙版跟随画布', async () => {
+  const { canvasSizeCommand } = await import('../../src/document/ops/canvasSize');
+  const { adj, base } = fixture();
+  adj.mask = undefined;
+  const doc = new Document({ ...size, name: '扩展', layers: [adj, base] });
+  doc.execute(
+    canvasSizeCommand(doc, {
+      width: 4,
+      height: 1,
+      anchorX: 1,
+      anchorY: 0,
+      extend: 'foreground',
+      relative: false,
+      foreground: { r: 0, g: 0, b: 0, a: 255 },
+      label: '扩展',
+    })!,
+  );
+  expect(adj.surface.width).toBe(4);
+  expect(surfaceByteSize(adj.surface)).toBe(0);
+  expect(render(doc.layers)).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
+  doc.undo();
+  expect(adj.surface.width).toBe(2);
+});
