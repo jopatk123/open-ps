@@ -9,6 +9,7 @@ export class MaskPatchCommand implements Command {
   readonly pixelDirty: { layerId: LayerId; rect: Rect };
   readonly #before: Uint8Array;
   readonly #after: Uint8Array;
+  #createdMask = false;
 
   constructor(opts: {
     layerId: LayerId;
@@ -28,17 +29,22 @@ export class MaskPatchCommand implements Command {
   }
 
   apply(doc: Document): void {
+    const layer = doc.layerById(this.pixelDirty.layerId);
+    this.#createdMask = !!layer?.adjustment && !layer.mask;
+    if (layer && this.#createdMask)
+      layer.mask = new Uint8Array(layer.surface.width * layer.surface.height).fill(255);
     this.#write(doc, this.#after);
   }
 
   revert(doc: Document): void {
-    this.#write(doc, this.#before);
+    if (this.#createdMask) {
+      const layer = doc.layerById(this.pixelDirty.layerId);
+      if (layer) delete layer.mask;
+    } else this.#write(doc, this.#before);
   }
 
   #write(doc: Document, patch: Uint8Array): void {
     const layer = doc.layerById(this.pixelDirty.layerId);
-    if (layer?.adjustment && !layer.mask)
-      layer.mask = new Uint8Array(layer.surface.width * layer.surface.height).fill(255);
     if (!layer?.mask) return;
     const { x, y, width, height } = this.pixelDirty.rect;
     const w = layer.surface.width;
