@@ -1,4 +1,4 @@
-import { compileAdjustment, neutral } from '../../lib/adjustments/apply';
+import { compileAdjustment, neutral, tables, applyTables } from '../../lib/adjustments/apply';
 import type { Rect } from '../../lib/geometry';
 import type { Layer } from '../Layer';
 import type { PixelBlock } from '../surface';
@@ -6,21 +6,48 @@ import { blendPixel } from './blendModes';
 import type { LivePaint } from './compositeLayers';
 import { blendMaskValue, layerMaskAt } from './layerMask';
 
-export function adjustmentPass(layer: Layer, live?: LivePaint) {
-  const a = layer.adjustment;
-  if (!a || neutral(a) || live?.type === 'hideLayer') return null;
-  const apply = compileAdjustment(a);
+type Pass = (block: PixelBlock, rect: Rect) => void;
+
+// 全强度、正常混合且没有蒙版的相邻查找表可合为一次遍历，保留每一步 8 位取整。
+export function adjustmentPasses(
+  layers: Layer[],
+  liveFor: (layer: Layer) => LivePaint | undefined,
+) {
+  const passes: Pass[] = [];
+  let pending: ReturnType<typeof tables> = null;
+  function flush() {
+    const lut = pending;
+    if (lut) passes.push((block) => applyTables(block.data, lut));
+    pending = null;
+  }
+  for (const layer of layers) {
+    const a = layer.adjustment!,
+      live = liveFor(layer);
+    if (neutral(a) || live?.type === 'hideLayer') continue;
+    const full =
+      live?.type !== 'maskBrush' &&
+      !layer.mask &&
+      layer.opacity === 1 &&
+      layer.blendMode === 'normal';
+    const next = full ? tables(a) : null;
+    if (next) {
+      pending = pending ? pending.map((channel, i) => channel.map((x) => next[i]![x]!)) : next;
+      continue;
+    }
+    flush();
+    passes.push(adjustmentPass(layer, full, live));
+  }
+  flush();
+  return passes;
+}
+function adjustmentPass(layer: Layer, full: boolean, live?: LivePaint): Pass {
+  const apply = compileAdjustment(layer.adjustment!);
   const ox = layer.x + (live?.type === 'moveLayer' ? live.offset.x : 0);
   const oy = layer.y + (live?.type === 'moveLayer' ? live.offset.y : 0);
   return (block: PixelBlock, rect: Rect) => {
     const { data, width } = block;
     const result = apply(data);
-    if (
-      live?.type !== 'maskBrush' &&
-      !layer.mask &&
-      layer.opacity === 1 &&
-      layer.blendMode === 'normal'
-    ) {
+    if (full) {
       data.set(result);
       return;
     }

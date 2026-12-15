@@ -78,3 +78,14 @@ it('调整层位于最底部时，扩展颜色填入最低像素层，空蒙版�
   doc.undo();
   expect(adj.surface.width).toBe(2);
 });
+
+it('查找表合并遵循原顺序，遇到半透明层分开计算', () => {
+  const { fg, adj } = fixture();
+  adj.mask = undefined;
+  adj.adjustment = { kind: 'invert' };
+  const light = adj.clone('亮度');
+  light.adjustment = { kind: 'brightnessContrast', brightness: 75, contrast: 0 };
+  expect(render([fg, adj, light]).slice(0, 4)).toEqual([128, 255, 255, 128]);
+  light.opacity = 0.5;
+  expect(render([fg, adj, light, adj]).slice(0, 4)).toEqual([191, 0, 0, 128]);
+});

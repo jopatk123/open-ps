@@ -1,4 +1,4 @@
-import { adjustmentPass } from './adjustment';
+import { adjustmentPasses } from './adjustment';
 import type { RGBA } from '../../lib/color';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
@@ -123,27 +123,24 @@ export function compositeLayers(
 
   const visible = (l: Layer) => l.visible && l.opacity > 0 && !hiddenMembers.has(l.id);
   const live = (l: Layer) => liveForLayer(l.id, opts.live);
-  const pass = (l: Layer) => (visible(l) ? adjustmentPass(l, live(l)) : null);
+
   // 剪贴层先在基底上调色，再按基底原有模式与背景混合。隐藏基底不能让剪贴层落到下一层。
   for (let i = 0; i < layers.length;) {
     const layer = layers[i++]!;
     const clipped = !!layer.adjustment?.clipped;
     if (clipped) continue;
     const base = layer.adjustment ? null : layer;
-    const passes = [];
-    if (!base) {
-      const fn = pass(layer);
-      if (fn) passes.push(fn);
-    }
+    const stack: Layer[] = !base && visible(layer) ? [layer] : [];
     while (
       i < layers.length &&
       layers[i]!.adjustment &&
       !!layers[i]!.adjustment!.clipped === !!base
     ) {
-      const fn = pass(layers[i++]!);
-      if (fn) passes.push(fn);
+      const next = layers[i++]!;
+      if (visible(next)) stack.push(next);
     }
     if (base && !visible(base)) continue;
+    const passes = stack.length ? adjustmentPasses(stack, live) : [];
     if (!passes.length) {
       if (base) drawLayer(dest, base, clip, destBounds, live(base));
       continue;

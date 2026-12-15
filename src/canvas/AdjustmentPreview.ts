@@ -55,6 +55,7 @@ export class AdjustmentPreview {
   readonly surface: Surface;
   readonly layers: Layer[];
   readonly target: Layer;
+  private previewStack?: Layer[];
   readonly rect;
   readonly revision;
   constructor(
@@ -80,7 +81,19 @@ export class AdjustmentPreview {
   }
   render(value: Adjustment) {
     this.target.adjustment = value;
-    compositeLayers(this.layers, this.surface, this.rect, { groups: this.doc.groups });
+    // 拖动期间下方的合成不变。剪贴调整必须保留基底的独立颜色和透明度。
+    if (!this.previewStack) {
+      const index = this.layers.indexOf(this.target);
+      if (value.clipped || index === 0) this.previewStack = this.layers;
+      else {
+        const lower = new Layer({ ...this.rect, name: '' });
+        compositeLayers(this.layers.slice(0, index), lower.surface, this.rect, {
+          groups: this.doc.groups,
+        });
+        this.previewStack = [lower, ...this.layers.slice(index)];
+      }
+    }
+    compositeLayers(this.previewStack, this.surface, this.rect, { groups: this.doc.groups });
   }
   histogram(channel: number) {
     let layers = this.layers.slice(0, this.layers.indexOf(this.target));

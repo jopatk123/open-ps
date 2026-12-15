@@ -3,7 +3,7 @@ import { curveTable, levelsTable } from './curves';
 import type { Adjustment } from './model';
 
 type Table = Uint8ClampedArray;
-function tables(a: Adjustment): Table[] | null {
+export function tables(a: Adjustment): Table[] | null {
   switch (a.kind) {
     case 'levels':
     case 'curves': {
@@ -55,13 +55,7 @@ export function compileAdjustment(a: Adjustment) {
   if (lut)
     return (src: Table) => {
       const out = src.slice();
-      const [r, g, b] = lut;
-      for (let i = 0; i < src.length; i += 4) {
-        if (!src[i + 3]) continue;
-        out[i] = r![src[i]!]!;
-        out[i + 1] = g![src[i + 1]!]!;
-        out[i + 2] = b![src[i + 2]!]!;
-      }
+      applyTables(out, lut);
       return out;
     };
   if (a.kind === 'hueSaturation' && (a.colorize || !a.ranges.some((t) => t.some(Boolean))))
@@ -116,4 +110,14 @@ export function compileAdjustment(a: Adjustment) {
     }
     return out;
   };
+}
+
+export function applyTables(data: Table, lut: Table[]) {
+  const [r, g, b] = lut;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    data[i] = r![data[i]!]!;
+    data[i + 1] = g![data[i + 1]!]!;
+    data[i + 2] = b![data[i + 2]!]!;
+  }
 }
