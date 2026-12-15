@@ -207,6 +207,7 @@ export async function encodeForExport(
     (doc.layers.length !== 1 ||
       !!doc.groups.length ||
       !!layer?.text ||
+      !!layer?.adjustment ||
       !!layer?.mask ||
       !layer?.visible ||
       layer.locked ||

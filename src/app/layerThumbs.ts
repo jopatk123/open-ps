@@ -81,27 +81,23 @@ export function paintMaskThumb(canvas: HTMLCanvasElement, layer: Layer): void {
   if (canvas.height !== size.height) canvas.height = size.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const gray = layer.mask ?? new Uint8Array(layer.surface.width * layer.surface.height).fill(255);
-  const src = grayToRgba(gray, layer.surface.width, layer.surface.height);
-  const block = downsamplePixels(src, layer.surface.width, layer.surface.height, size);
+  const data = new Uint8ClampedArray(size.width * size.height * 4);
+  const { width, height } = layer.surface;
+  for (let y = 0; y < size.height; y++) {
+    const row = Math.floor(((y + 0.5) * height) / size.height) * width;
+    for (let x = 0; x < size.width; x++) {
+      const gray = layer.mask?.[row + Math.floor(((x + 0.5) * width) / size.width)] ?? 255;
+      const i = (y * size.width + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = gray;
+      data[i + 3] = 255;
+    }
+  }
+  const block = { data, ...size };
   const image =
     typeof ImageData === 'function'
       ? new ImageData(block.data, block.width, block.height)
       : (block as ImageData);
   ctx.putImageData(image, 0, 0);
-}
-
-function grayToRgba(gray: Uint8Array, width: number, height: number): Uint8ClampedArray {
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < gray.length; i++) {
-    const g = gray[i] ?? 0;
-    const di = i * 4;
-    data[di] = g;
-    data[di + 1] = g;
-    data[di + 2] = g;
-    data[di + 3] = 255;
-  }
-  return data;
 }
 
 export function paintLayerThumb(canvas: HTMLCanvasElement, layer: Layer): void {

@@ -36,6 +36,7 @@ export function opaquePixelBounds(block: PixelBlock): Rect | null {
 }
 
 export function layerContentBounds(layer: Layer, revision: number): Rect | null {
+  if (layer.adjustment) return null;
   const local = localContentBounds(layer, revision);
   if (!local) return null;
   return { x: layer.x + local.x, y: layer.y + local.y, width: local.width, height: local.height };

@@ -42,17 +42,24 @@ export async function importOpsBytes(
 
   const layers: Layer[] = [];
   for (const spec of manifest.layers) {
-    const png = files.get(spec.file);
-    if (!png) throw new ImportImageError('decode');
-    let pixels;
-    try {
-      pixels = await decodePng(png);
-    } catch (err) {
-      if (err instanceof PngError) throw new ImportImageError('decode');
-      throw err;
+    let surface;
+    let width = spec.width!,
+      height = spec.height!;
+    if (!spec.adjustment) {
+      const png = files.get(spec.file);
+      if (!png) throw new ImportImageError('decode');
+      let pixels;
+      try {
+        pixels = await decodePng(png);
+      } catch (err) {
+        if (err instanceof PngError) throw new ImportImageError('decode');
+        throw err;
+      }
+      width = pixels.width;
+      height = pixels.height;
+      surface = createSurface(width, height);
+      writePixels(surface, pixels, 0, 0);
     }
-    const surface = createSurface(pixels.width, pixels.height);
-    writePixels(surface, pixels, 0, 0);
     let mask: Uint8Array | undefined;
     if (spec.mask) {
       const maskPng = files.get(spec.mask);
@@ -64,7 +71,7 @@ export async function importOpsBytes(
         if (err instanceof PngError) throw new ImportImageError('decode');
         throw err;
       }
-      if (maskPixels.width !== pixels.width || maskPixels.height !== pixels.height) {
+      if (maskPixels.width !== width || maskPixels.height !== height) {
         throw new ImportImageError('decode');
       }
       mask = pixelsToGray(maskPixels);
@@ -73,8 +80,9 @@ export async function importOpsBytes(
       new Layer({
         id: spec.id,
         name: spec.name,
-        width: pixels.width,
-        height: pixels.height,
+        width,
+        height,
+        adjustment: spec.adjustment,
         visible: spec.visible,
         opacity: spec.opacity,
         blendMode: spec.blendMode,

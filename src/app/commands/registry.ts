@@ -4,7 +4,11 @@ import type { AppCommand, AppContext, MenuPlacement, Shortcut } from './types';
 const hasDoc = (ctx: AppContext) => ctx.hasDocument;
 const hasSelection = (ctx: AppContext) => ctx.hasDocument && ctx.hasSelection;
 const canEditActive = (ctx: AppContext) =>
-  ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.activeLayerLocked && !ctx.groupFocused;
+  ctx.hasDocument &&
+  ctx.activeLayerIndex >= 0 &&
+  !ctx.activeAdjustment &&
+  !ctx.activeLayerLocked &&
+  !ctx.groupFocused;
 
 function cmd(
   id: CommandId,
@@ -80,7 +84,8 @@ export const COMMANDS: readonly AppCommand[] = [
     { menu: 'edit', order: 32 },
     [{ code: 'KeyC', ctrl: true }],
     (ctx) => ctx.copy(),
-    (ctx) => ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.groupFocused,
+    (ctx) =>
+      ctx.hasDocument && ctx.activeLayerIndex >= 0 && !ctx.activeAdjustment && !ctx.groupFocused,
   ),
   cmd('edit.copyMerged', { menu: 'edit', order: 32.5 }, [], (ctx) => ctx.copyMerged(), hasDoc),
   cmd(

@@ -12,7 +12,8 @@ export function* layersAt(doc: Document, point: Point): Generator<Layer, void> {
   if (point.x < 0 || point.y < 0 || point.x >= doc.width || point.y >= doc.height) return;
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const layer = doc.layers[i]!;
-    if (!isEffectivelyVisible(layer, doc.groups) || layer.opacity <= 0) continue;
+    if (layer.adjustment || !isEffectivelyVisible(layer, doc.groups) || layer.opacity <= 0)
+      continue;
     const x = Math.floor(point.x - layer.x);
     const y = Math.floor(point.y - layer.y);
     if (x < 0 || y < 0 || x >= layer.surface.width || y >= layer.surface.height) continue;

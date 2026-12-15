@@ -15,13 +15,13 @@ import type { GroupRef } from './layerGroups';
 import { SetGroupsCommand } from '../history/commands/SetGroupsCommand';
 
 export function canMergeDownAt(
-  layers: readonly Pick<Layer, 'id' | 'visible' | 'locked'>[],
+  layers: readonly Pick<Layer, 'id' | 'visible' | 'locked' | 'adjustment'>[],
   index: number,
   groups: readonly GroupRef[] = [],
 ): boolean {
   const top = layers[index];
   const below = layers[index - 1];
-  if (index <= 0 || !top || !below || top.locked || below.locked) return false;
+  if (index <= 0 || !top || !below || below.adjustment || top.locked || below.locked) return false;
   if (!isEffectivelyVisible(top, groups) || !isEffectivelyVisible(below, groups)) return false;
   return (groupOfLayer(groups, top.id)?.id ?? '') === (groupOfLayer(groups, below.id)?.id ?? '');
 }
@@ -120,8 +120,11 @@ function preservesAppearance(doc: Document, topIndex: number, baked: Layer): boo
 export function mergeVisibleCommand(doc: Document, label: string): Command | null {
   if (!canMergeVisible(doc)) return null;
   const visible = doc.layers.filter((l) => isEffectivelyVisible(l, doc.groups));
-  const merged = stampLayers(visible, doc.groups);
-  const keep = visible[0]!;
+  const merged = stampLayers(doc.layers, doc.groups);
+  const keep =
+    doc.layers.find((l) => !l.adjustment && visible.includes(l)) ??
+    doc.layers.find((l) => !l.adjustment);
+  if (!keep) return null;
   const parts: Command[] = [
     new ReplaceSurfaceCommand({
       layerId: keep.id,
@@ -168,10 +171,10 @@ export function mergeVisibleCommand(doc: Document, label: string): Command | nul
 
 export function stampVisibleCommand(doc: Document, label: string, name: string): Command | null {
   if (!canStampVisible(doc)) return null;
-  const visible = doc.layers.filter((layer) => isEffectivelyVisible(layer, doc.groups));
+
   const bounds = { x: 0, y: 0, width: doc.width, height: doc.height };
   const surface = createSurface(bounds.width, bounds.height);
-  compositeLayers(visible, surface, bounds, { groups: doc.groups });
+  compositeLayers(doc.layers, surface, bounds, { groups: doc.groups });
   const layer = new Layer({
     name,
     width: bounds.width,
@@ -195,7 +198,9 @@ function stampLayers(
   x: number;
   y: number;
 } {
-  const contributing = layers.filter((l) => l.opacity > 0);
+  const contributing = layers.filter(
+    (l) => l.opacity > 0 && isEffectivelyVisible(l, groups) && !l.adjustment,
+  );
   const bounds =
     contributing.reduce<ReturnType<typeof layerRect> | null>(
       (rect, layer) => unionRect(rect, layerRect(layer)),
@@ -203,7 +208,7 @@ function stampLayers(
     ) ?? layerRect(layers[0]!);
   assertLayerSurfaceSize(bounds.width, bounds.height);
   const surface = createSurface(bounds.width, bounds.height);
-  compositeLayers(contributing, surface, bounds, {
+  compositeLayers(layers, surface, bounds, {
     originX: bounds.x,
     originY: bounds.y,
     groups,

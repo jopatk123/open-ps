@@ -56,7 +56,7 @@ export function createPixelEdit(
   },
 ): PixelPatchCommand | null {
   const layer = doc.activeLayer;
-  if (!layer || layer.locked) return null;
+  if (!layer || layer.adjustment || layer.locked) return null;
   const rect = targetRect(layer, opts.selection);
   if (!rect) return null;
   const local = {
@@ -101,7 +101,7 @@ export function createCoverageEdit(
   },
 ): PixelPatchCommand | null {
   const layer = doc.activeLayer;
-  if (!layer || layer.locked) return null;
+  if (!layer || layer.adjustment || layer.locked) return null;
   const { coverage, coverageRect } = opts;
   if (coverage.length !== coverageRect.width * coverageRect.height) return null;
   const rect = intersectRect(opts.dirty, layerRect(layer));

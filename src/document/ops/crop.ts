@@ -11,7 +11,7 @@ import {
 import { SetSelectionCommand } from '../history/commands/SetSelectionCommand';
 import { SetLayerPropsCommand, snapshotLayerProps } from '../history/commands/SetLayerPropsCommand';
 import type { Layer } from '../Layer';
-import { createSurface, readPixels, writePixels } from '../surface';
+import { AdjustmentSurface, createSurface, readPixels, writePixels } from '../surface';
 import { layerRect } from './floatPixels';
 import { remappedMask } from './layerMask';
 
@@ -75,12 +75,19 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
 function cropLayer(layer: Layer, crop: Rect, hit: Rect | null): SurfaceSnapshot {
   if (!hit) {
     return {
-      surface: createSurface(1, 1),
+      surface: layer.adjustment ? new AdjustmentSurface(1, 1) : createSurface(1, 1),
       x: 0,
       y: 0,
       mask: layer.mask ? new Uint8Array(1) : undefined,
     };
   }
+  if (layer.adjustment)
+    return {
+      surface: new AdjustmentSurface(hit.width, hit.height),
+      x: hit.x - crop.x,
+      y: hit.y - crop.y,
+      mask: remappedMask(layer, hit),
+    };
   const pixels = readPixels(layer.surface, {
     x: hit.x - layer.x,
     y: hit.y - layer.y,

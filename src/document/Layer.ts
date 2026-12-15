@@ -1,9 +1,16 @@
+import type { Adjustment } from '../lib/adjustments/model';
 import type { TextEffects } from './textEffects';
 import type { RGBA } from '../lib/color';
 import type { Rect } from '../lib/geometry';
 import { createId, type LayerId } from '../lib/id';
 import type { BlendMode } from './ops/blendModes';
-import { cloneSurface, createSurface, fillSurface, type Surface } from './surface';
+import {
+  AdjustmentSurface,
+  cloneSurface,
+  createSurface,
+  fillSurface,
+  type Surface,
+} from './surface';
 
 export interface TextSource {
   effects?: TextEffects;
@@ -52,6 +59,7 @@ export class Layer {
   surface: Surface;
   /** 与表面同尺寸的灰度蒙版；缺省表示无蒙版。 */
   mask?: Uint8Array;
+  adjustment?: Adjustment;
   text?: TextSource;
 
   constructor(init: {
@@ -67,6 +75,7 @@ export class Layer {
     y?: number;
     surface?: Surface;
     mask?: Uint8Array;
+    adjustment?: Adjustment;
     text?: TextSource;
     fill?: RGBA;
   }) {
@@ -78,7 +87,10 @@ export class Layer {
     this.locked = init.locked === true;
     this.x = init.x ?? 0;
     this.y = init.y ?? 0;
-    this.surface = init.surface ?? createSurface(init.width, init.height);
+    this.adjustment = init.adjustment ? structuredClone(init.adjustment) : undefined;
+    this.surface = this.adjustment
+      ? new AdjustmentSurface(init.width, init.height)
+      : (init.surface ?? createSurface(init.width, init.height));
     if (init.fill) fillSurface(this.surface, init.fill);
     if (init.mask && init.mask.length === this.surface.width * this.surface.height) {
       this.mask = new Uint8Array(init.mask);
@@ -102,6 +114,7 @@ export class Layer {
       x: this.x,
       y: this.y,
       surface: cloneSurface(this.surface),
+      adjustment: this.adjustment,
       mask: this.mask,
       text: this.text ? cloneTextSource(this.text) : undefined,
     });

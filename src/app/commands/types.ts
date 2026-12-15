@@ -43,6 +43,7 @@ export interface AppContext {
   activeLayerIndex: number;
   activeLayerIsText: boolean;
   activeLayerVisible: boolean;
+  activeAdjustment?: boolean;
   activeLayerLocked: boolean;
   layerBelowVisible: boolean;
   layerBelowLocked: boolean;

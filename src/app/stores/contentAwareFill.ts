@@ -15,7 +15,7 @@ export const useContentAwareFillStore = defineStore('contentAwareFill', {
     async run(doc: Document) {
       const layer = doc.activeLayer;
       const { selection } = doc;
-      if (this.job || !layer || layer.locked || !selection) return;
+      if (this.job || !layer || layer.adjustment || layer.locked || !selection) return;
 
       const controller = markRaw(new AbortController());
       const { signal } = controller;

@@ -1,3 +1,4 @@
+import type { Adjustment } from '../../lib/adjustments/model';
 import { formatZoomPercent } from '../../canvas/Viewport';
 import type { Document } from '../../document/Document';
 import { collapsedGroupIds, focusedGroupId } from '../../document/groupSession';
@@ -19,6 +20,7 @@ export interface LayerSummary {
   blendMode: BlendMode;
   x: number;
   y: number;
+  adjustment?: Adjustment;
   isText: boolean;
   locked: boolean;
   hasMask: boolean;
@@ -101,6 +103,7 @@ export function summaryOf(doc: Document): DocumentSummary {
       blendMode: l.blendMode,
       x: l.x,
       y: l.y,
+      adjustment: l.adjustment,
       isText: l.isText,
       locked: l.locked,
       hasMask: !!l.mask,

@@ -6,6 +6,8 @@ import { encodePng } from './png';
 import { grayToPixels } from '../document/ops/layerMask';
 import {
   OPS_FEATURE_GROUPS,
+  OPS_FEATURE_ADJUSTMENTS,
+  OPS_SCHEMA_VERSION_ADJUSTMENTS,
   OPS_FEATURE_MASKS,
   OPS_KIND,
   OPS_SCHEMA_VERSION,
@@ -17,12 +19,18 @@ import { packZipStore } from './zip';
 export async function encodeOps(doc: Document): Promise<Uint8Array> {
   const hasGroups = doc.groups.length > 0;
   const hasMasks = doc.layers.some((layer) => !!layer.mask);
+  const adjusted = doc.layers.some((l) => l.adjustment);
   const requiredFeatures = [
+    ...(adjusted ? [OPS_FEATURE_ADJUSTMENTS] : []),
     ...(hasGroups ? [OPS_FEATURE_GROUPS] : []),
     ...(hasMasks ? [OPS_FEATURE_MASKS] : []),
   ];
   const manifest: OpsManifest = {
-    schemaVersion: requiredFeatures.length ? OPS_SCHEMA_VERSION_GROUPS : OPS_SCHEMA_VERSION,
+    schemaVersion: adjusted
+      ? OPS_SCHEMA_VERSION_ADJUSTMENTS
+      : requiredFeatures.length
+        ? OPS_SCHEMA_VERSION_GROUPS
+        : OPS_SCHEMA_VERSION,
     kind: OPS_KIND,
     name: doc.name,
     width: doc.width,
@@ -56,24 +64,41 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       x: layer.x,
       y: layer.y,
       file,
+      ...(layer.adjustment
+        ? {
+            adjustment: structuredClone(layer.adjustment),
+            width: layer.surface.width,
+            height: layer.surface.height,
+          }
+        : {}),
       mask: maskFile,
       text: layer.text ? cloneTextSource(layer.text) : null,
     });
-    const pixels = readPixels(layer.surface, {
-      x: 0,
-      y: 0,
+    const pixels = layer.adjustment
+      ? null
+      : readPixels(layer.surface, {
+          x: 0,
+          y: 0,
+          width: layer.surface.width,
+          height: layer.surface.height,
+        });
+    const mask = layer.mask?.slice();
+    return {
+      file,
+      pixels,
+      maskFile,
+      mask,
       width: layer.surface.width,
       height: layer.surface.height,
-    });
-    const mask = layer.mask?.slice();
-    return { file, pixels, maskFile, mask };
+    };
   });
   const files: { name: string; data: Uint8Array }[] = [];
   snapshots.reverse();
   for (let snapshot = snapshots.pop(); snapshot; snapshot = snapshots.pop()) {
-    files.push({ name: snapshot.file, data: await encodePng(snapshot.pixels) });
+    if (snapshot.pixels)
+      files.push({ name: snapshot.file, data: await encodePng(snapshot.pixels) });
     if (snapshot.maskFile && snapshot.mask) {
-      const { width, height } = snapshot.pixels;
+      const { width, height } = snapshot;
       const mask = grayToPixels(snapshot.mask, width, height);
       files.push({ name: snapshot.maskFile, data: await encodePng(mask) });
     }

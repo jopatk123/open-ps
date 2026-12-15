@@ -16,12 +16,15 @@ export type PixelBlock = Pick<ImageData, 'data' | 'width' | 'height'>;
 export class SoftwareCanvas {
   width: number;
   height: number;
-  readonly data: Uint8ClampedArray;
+  private buffer?: Uint8ClampedArray;
+  get data() {
+    return (this.buffer ??= new Uint8ClampedArray(this.width * this.height * 4));
+  }
 
   constructor(width: number, height: number, data?: Uint8ClampedArray) {
     this.width = width;
     this.height = height;
-    this.data = data ?? new Uint8ClampedArray(width * height * 4);
+    this.buffer = data;
   }
 
   getContext(id: '2d'): SoftwareContext {
@@ -30,6 +33,8 @@ export class SoftwareCanvas {
   }
 }
 
+/** 调整层仅借用表面尺寸描述蒙版坐标，不分配 RGBA 缓冲。 */
+export class AdjustmentSurface extends SoftwareCanvas {}
 type SoftwareTransform = {
   tx: number;
   ty: number;
@@ -220,6 +225,7 @@ export function fillSurface(s: Surface, color: RGBA): void {
 }
 
 export function cloneSurface(s: Surface): Surface {
+  if (s instanceof AdjustmentSurface) return new AdjustmentSurface(s.width, s.height);
   if (s instanceof SoftwareCanvas) {
     return new SoftwareCanvas(s.width, s.height, new Uint8ClampedArray(s.data));
   }
@@ -230,7 +236,7 @@ export function cloneSurface(s: Surface): Surface {
 }
 
 export function surfaceByteSize(s: Surface): number {
-  return s.width * s.height * 4;
+  return s instanceof AdjustmentSurface ? 0 : s.width * s.height * 4;
 }
 
 export function readPixels(s: Surface, rect: Rect): ImageData {

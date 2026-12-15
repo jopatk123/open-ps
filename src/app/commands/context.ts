@@ -34,6 +34,7 @@ export function useAppContext() {
       activeLayerIsText: !!active?.isText,
       activeLayerVisible: !!active?.visible,
       activeLayerLocked: !!active?.locked,
+      activeAdjustment: !!active?.adjustment,
       layerBelowVisible: !!below?.visible,
       layerBelowLocked: !!below?.locked,
       hasLockedLayer: tab?.layers.some((layer) => layer.locked) ?? false,

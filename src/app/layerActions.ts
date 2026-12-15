@@ -415,6 +415,7 @@ export function confirmRasterization(
 ): boolean {
   const doc = store.activeDocument();
   const layer = doc?.activeLayer;
+  if (layer?.adjustment) return false;
   if (!doc || !layer?.isText) return true;
   if (layerLocked(layer)) return false;
   const revision = doc.history.revision;

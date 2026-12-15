@@ -1,3 +1,4 @@
+import { adjustmentPass } from './adjustment';
 import type { RGBA } from '../../lib/color';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
 import type { LayerId } from '../../lib/id';
@@ -119,9 +120,48 @@ export function compositeLayers(
   const hiddenMembers = new Set(
     opts.groups?.flatMap((group) => (group.visible === false ? group.memberIds : [])),
   );
-  for (const layer of layers) {
-    if (!layer.visible || layer.opacity <= 0 || hiddenMembers.has(layer.id)) continue;
-    drawLayer(dest, layer, clip, destBounds, liveForLayer(layer.id, opts.live));
+
+  const visible = (l: Layer) => l.visible && l.opacity > 0 && !hiddenMembers.has(l.id);
+  const live = (l: Layer) => liveForLayer(l.id, opts.live);
+  const pass = (l: Layer) => (visible(l) ? adjustmentPass(l, live(l)) : null);
+  // 剪贴层先在基底上调色，再按基底原有模式与背景混合。隐藏基底不能让剪贴层落到下一层。
+  for (let i = 0; i < layers.length;) {
+    const layer = layers[i++]!;
+    const clipped = !!layer.adjustment?.clipped;
+    if (clipped) continue;
+    const base = layer.adjustment ? null : layer;
+    const passes = [];
+    if (!base) {
+      const fn = pass(layer);
+      if (fn) passes.push(fn);
+    }
+    while (
+      i < layers.length &&
+      layers[i]!.adjustment &&
+      !!layers[i]!.adjustment!.clipped === !!base
+    ) {
+      const fn = pass(layers[i++]!);
+      if (fn) passes.push(fn);
+    }
+    if (base && !visible(base)) continue;
+    if (!passes.length) {
+      if (base) drawLayer(dest, base, clip, destBounds, live(base));
+      continue;
+    }
+    const rows = Math.max(1, Math.floor(FALLBACK_BLOCK_PIXELS / clip.width));
+    const isolated = base
+      ? Object.assign(Object.create(base) as Layer, { opacity: 1, blendMode: 'normal' as const })
+      : null;
+    for (let y = clip.y; y < clip.y + clip.height; y += rows) {
+      const part = { ...clip, y, height: Math.min(rows, clip.y + clip.height - y) };
+      const local = { ...part, x: part.x - originX, y: y - originY };
+      const surface = isolated ? createSurface(part.width, part.height) : dest;
+      if (isolated) drawLayer(surface, isolated, part, part, live(isolated));
+      const block = readPixels(surface, isolated ? { ...part, x: 0, y: 0 } : local);
+      for (const adjust of passes) adjust(block, part);
+      if (base) blendBlock(dest, block, local.x, local.y, base);
+      else writePixels(dest, block, local.x, local.y);
+    }
   }
 }
 

@@ -80,6 +80,7 @@ export function fillWithColor(doc: Document, color: RGBA): boolean {
 }
 
 export function loadLayerAlpha(doc: Document, layer: Layer) {
+  if (layer.adjustment) return;
   const x = Math.round(layer.x),
     y = Math.round(layer.y);
   const left = Math.max(0, x),

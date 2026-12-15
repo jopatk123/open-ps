@@ -636,7 +636,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.cancelCanvasPointer();
       const doc = this.activeDocument();
       const layer = doc?.activeLayer;
-      if (!doc || !layer || layer.locked) return false;
+      if (!doc || !layer || layer.adjustment || layer.locked) return false;
       this.filterSession = markRaw(new FilterSession(doc, layer));
       return true;
     },

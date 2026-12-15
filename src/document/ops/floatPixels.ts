@@ -14,6 +14,7 @@ export function extractLayerSprite(
   layer: Layer,
   selection: Selection | null,
 ): { rect: Rect; pixels: PixelBlock } | null {
+  if (layer.adjustment) return null;
   if (selection) return readSelectionSprite(layer, selection, undefined, true);
   const rect = layerRect(layer);
   if (rect.width <= 0 || rect.height <= 0) return null;
@@ -44,6 +45,7 @@ function readSelectionSprite(
   bounds: Rect | undefined,
   applyMask: boolean,
 ): { rect: Rect; pixels: PixelBlock } | null {
+  if (layer.adjustment) return null;
   const hit = intersectRect(selection.bounds, layerRect(layer));
   if (!hit) return null;
   const rect = bounds ?? hit;

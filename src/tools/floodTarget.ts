@@ -30,6 +30,7 @@ function floodFillLayer(
   signal: AbortSignal,
   sample?: FloodSample,
 ) {
+  if (layer.adjustment && !opts.allLayers) return null;
   const fill = 'opacity' in opts;
   const selection = fill ? ctx.doc.selection : null;
   const canvas = { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height };

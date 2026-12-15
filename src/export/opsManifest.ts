@@ -1,3 +1,5 @@
+import { validAdjustment, type Adjustment } from '../lib/adjustments/model';
+import { validateDocumentSize } from '../lib/limits';
 import type { RGBA } from '../lib/color';
 import { isBlendMode, type BlendMode } from '../document/ops/blendModes';
 import { resolveEffects } from '../document/textEffects';
@@ -11,7 +13,13 @@ export const OPS_SCHEMA_VERSION = 1;
 export const OPS_SCHEMA_VERSION_GROUPS = 2;
 export const OPS_FEATURE_GROUPS = 'groups';
 export const OPS_FEATURE_MASKS = 'masks';
-export const OPS_KNOWN_FEATURES = [OPS_FEATURE_GROUPS, OPS_FEATURE_MASKS] as const;
+export const OPS_SCHEMA_VERSION_ADJUSTMENTS = 3;
+export const OPS_FEATURE_ADJUSTMENTS = 'adjustments';
+export const OPS_KNOWN_FEATURES = [
+  OPS_FEATURE_ADJUSTMENTS,
+  OPS_FEATURE_GROUPS,
+  OPS_FEATURE_MASKS,
+] as const;
 export const MAX_OPS_LAYERS = MAX_ZIP_ENTRIES - 1;
 
 export interface OpsLayerManifest {
@@ -24,6 +32,9 @@ export interface OpsLayerManifest {
   x: number;
   y: number;
   file: string;
+  adjustment?: Adjustment;
+  width?: number;
+  height?: number;
   mask?: string;
   text: TextSource | null;
 }
@@ -68,7 +79,11 @@ export function parseOpsManifest(json: string): OpsManifest {
   if (!isRecord(raw)) throw new OpsManifestError('shape');
   if (raw.kind !== OPS_KIND) throw new OpsManifestError('kind');
   const schemaVersion = asInt(raw.schemaVersion);
-  if (schemaVersion !== OPS_SCHEMA_VERSION && schemaVersion !== OPS_SCHEMA_VERSION_GROUPS) {
+  if (
+    schemaVersion !== OPS_SCHEMA_VERSION &&
+    schemaVersion !== OPS_SCHEMA_VERSION_GROUPS &&
+    schemaVersion !== OPS_SCHEMA_VERSION_ADJUSTMENTS
+  ) {
     throw new OpsManifestError('version');
   }
   const requiredFeatures = parseFeatures(raw.requiredFeatures);
@@ -83,6 +98,12 @@ export function parseOpsManifest(json: string): OpsManifest {
   }
   const ids = new Set<string>();
   const layers = layersRaw.map((item) => parseLayer(item, ids));
+  const adjusted = layers.some((l) => l.adjustment);
+  if (
+    adjusted !== (schemaVersion === OPS_SCHEMA_VERSION_ADJUSTMENTS) ||
+    adjusted !== requiredFeatures.includes(OPS_FEATURE_ADJUSTMENTS)
+  )
+    throw new OpsManifestError('adjustments');
   const activeLayerId = asString(raw.activeLayerId, layers.at(-1)?.id ?? '');
   if (!layers.some((layer) => layer.id === activeLayerId)) throw new OpsManifestError('active');
   const nextLayerNumber = Math.max(asInt(raw.nextLayerNumber, layers.length + 1), 1);
@@ -158,6 +179,16 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
   ids.add(id);
   const file = asString(raw.file, `layers/${id}.png`);
   if (!file.startsWith('layers/') || file.includes('..')) throw new OpsManifestError('file');
+  let adjustment: Adjustment | undefined;
+  let width: number | undefined, height: number | undefined;
+  if (raw.adjustment !== undefined) {
+    if (!validAdjustment(raw.adjustment) || raw.text != null)
+      throw new OpsManifestError('adjustment');
+    adjustment = raw.adjustment;
+    width = asInt(raw.width);
+    height = asInt(raw.height);
+    if (validateDocumentSize(width, height)) throw new OpsManifestError('size');
+  }
   const blend = asString(raw.blendMode, 'normal');
   if (!isBlendMode(blend)) throw new OpsManifestError('blend');
   const opacity = asNumber(raw.opacity, 1);
@@ -172,6 +203,9 @@ function parseLayer(raw: unknown, ids: Set<string>): OpsLayerManifest {
     x: asInt(raw.x, 0),
     y: asInt(raw.y, 0),
     file,
+    adjustment,
+    width,
+    height,
     mask: parseMaskFile(raw.mask),
     text: parseText(raw.text),
   };

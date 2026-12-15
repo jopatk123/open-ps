@@ -4,7 +4,7 @@ import type { Document } from '../Document';
 import { CompositeCommand, type Command } from '../history/Command';
 import { ResizeCanvasCommand } from '../history/commands/ResizeCanvasCommand';
 import { ReplaceSurfaceCommand, snapshotSurface } from '../history/commands/ReplaceSurfaceCommand';
-import { createSurface, readPixels, writePixels } from '../surface';
+import { AdjustmentSurface, createSurface, readPixels, writePixels } from '../surface';
 import { assertLayerSurfaceSize } from './canvasGeometry';
 import { resamplePixels, type ResampleMethod } from './resample';
 import { resampledMask } from './layerMask';
@@ -52,15 +52,19 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
   });
   const parts: Command[] = [];
   for (const { layer, x, y, width, height } of sizes) {
-    const src = readPixels(layer.surface, {
-      x: 0,
-      y: 0,
-      width: layer.surface.width,
-      height: layer.surface.height,
-    });
-    const scaled = resamplePixels(src, width, height, opts.method);
-    const surface = createSurface(width, height);
-    writePixels(surface, scaled, 0, 0);
+    const surface = layer.adjustment
+      ? new AdjustmentSurface(width, height)
+      : createSurface(width, height);
+    if (!layer.adjustment) {
+      const src = readPixels(layer.surface, {
+        x: 0,
+        y: 0,
+        width: layer.surface.width,
+        height: layer.surface.height,
+      });
+      const scaled = resamplePixels(src, width, height, opts.method);
+      writePixels(surface, scaled, 0, 0);
+    }
     parts.push(
       new ReplaceSurfaceCommand({
         layerId: layer.id,
