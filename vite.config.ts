@@ -56,6 +56,10 @@ export default defineConfig({
     emptyOutDir: true,
     rolldownOptions: {
       output: {
+        // 框架独立缓存，编辑器更新时不重复下载 Vue 与 Pinia。
+        codeSplitting: {
+          groups: [{ name: 'framework', test: /node_modules\/(?:@vue|vue|pinia)\// }],
+        },
         // Toy 上 .mjs 返回 404。只改发布文件名，保留 PDF.js 主线程回退所需的模块导出。
         assetFileNames: ({ names }) =>
           names.includes('pdf.worker.min.mjs')
