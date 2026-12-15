@@ -759,3 +759,33 @@ test('连续显隐一步撤销，独显恢复原状态，缩略图载入选区�
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await expect(eyes.nth(1)).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('拖到组标题加入组，拖出和 Alt 复制可以各自撤销', async ({ page, releaseUrl }) => {
+  await page.goto(releaseUrl.href);
+  await createDocument(page, { width: 32, height: 32 });
+  const panel = page.locator('.layers-panel');
+  const create = panel.getByRole('button', { name: '创建新图层' });
+  await create.click();
+  await create.click();
+  const row = panel.locator('.layer-row');
+  await row.nth(1).locator('.name').click();
+  await page.keyboard.press('ControlOrMeta+KeyG');
+  await row.first().locator('.name').dragTo(panel.locator('.group'));
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(2);
+  await panel
+    .locator('.layer-row.nested')
+    .first()
+    .locator('.name')
+    .dragTo(row.last(), { targetPosition: { x: 80, y: 30 } });
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(2);
+  await page.keyboard.down('Alt');
+  await row.last().locator('.name').dragTo(panel.locator('.group'));
+  await page.keyboard.up('Alt');
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(panel.locator('.layer-row.nested')).toHaveCount(1);
+});

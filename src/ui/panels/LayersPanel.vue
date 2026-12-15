@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { transferLayers } from '../../app/layerTransfer';
 import { loadLayerAlpha } from '../../app/selectionActions';
 import { soloVisibility } from '../../app/layerVisibility';
 import { useEyeSweep } from './useEyeSweep';
@@ -143,6 +144,8 @@ interface DragState {
   /** 插入位置（显示顺序，0..rows.length） */
   insertAt: number;
   overNew: boolean;
+  copy: boolean;
+  into: string | null;
   collapseOnClick: boolean;
 }
 
@@ -172,10 +175,17 @@ const drag = ref<DragState | null>(null);
 let scrollDir = 0;
 let scrollRaf = 0;
 
-const dropIndex = computed(() => {
+function transfer(d: DragState, preview: boolean) {
+  return (
+    !focusedGroupId.value &&
+    transferLayers(workspace, rows.value, d.insertAt, d.into, d.copy, preview)
+  );
+}
+const dropPlan = computed(() => {
   const d = drag.value;
   const doc = tab.value;
-  if (!doc || !d?.active || !d.overList || !canReorderSelected.value) return -1;
+  if (!doc || !d?.active || !d.overList || !canReorderSelected.value) return null;
+  if (d.copy || d.into) return transfer(d, true) ? 'transfer' : null;
   const next = reorderByPanelDrop({
     stackIds: stack.value,
     groups: doc.groups,
@@ -185,9 +195,11 @@ const dropIndex = computed(() => {
       : { type: 'layers', ids: doc.selectedLayerIds },
     displayInsertAt: d.insertAt,
   });
-  return !next || sameLayerOrder(stack.value, next) ? -1 : d.insertAt;
+  if (!next && transfer(d, true)) return 'transfer';
+  return !next || sameLayerOrder(stack.value, next) ? null : 'reorder';
 });
 
+const dropIndex = computed(() => (dropPlan.value ? drag.value!.insertAt : -1));
 function pointerInsertAt(clientY: number): number {
   const children = list.value?.children;
   if (!children) return 0;
@@ -222,7 +234,7 @@ function startEdgeScroll() {
       scrollRaf = 0;
       return;
     }
-    d.insertAt = pointerInsertAt(d.lastY);
+    updateSlot(d);
     scrollRaf = requestAnimationFrame(step);
   };
   scrollRaf = requestAnimationFrame(step);
@@ -241,6 +253,8 @@ function beginRowDrag(e: PointerEvent, id: string, collapseOnClick: boolean) {
     overList: false,
     insertAt: -1,
     overNew: false,
+    copy: false,
+    into: null,
     collapseOnClick,
   };
   window.addEventListener('pointermove', onDragMove);
@@ -315,13 +329,26 @@ function containsPointer(box: DOMRect | undefined, { clientX, clientY }: Pointer
   );
 }
 
+function updateSlot(d: DragState) {
+  d.insertAt = pointerInsertAt(d.lastY);
+  d.into = null;
+  if (focusedGroupId.value) return;
+  for (const i of [d.insertAt - 1, d.insertAt]) {
+    const row = rows.value[i];
+    if (row?.kind !== 'group') continue;
+    const box = list.value?.children[i]?.getBoundingClientRect();
+    if (box && Math.abs(d.lastY - box.top - box.height / 2) < box.height * 0.3) d.into = row.id;
+  }
+}
+
 function updateDropTarget(d: DragState, e: PointerEvent): number {
   d.lastY = e.clientY;
   d.overNew = containsPointer(newButton.value?.getBoundingClientRect(), e);
   const box = list.value?.getBoundingClientRect();
   d.overList = containsPointer(box, e);
   if (!box || !d.overList || !canReorderSelected.value) return 0;
-  d.insertAt = pointerInsertAt(e.clientY);
+  d.copy = e.altKey && !focusedGroupId.value;
+  updateSlot(d);
   if (e.clientY < box.top + EDGE_SCROLL_PX) return -1;
   if (e.clientY > box.bottom - EDGE_SCROLL_PX) return 1;
   return 0;
@@ -362,6 +389,7 @@ function onDragUp(e: PointerEvent) {
 }
 
 function finishDrag() {
+  const plan = dropPlan.value;
   const d = drag.value;
   cancelDrag();
   const draggingGroup = focusedGroupId.value === d?.layerId;
@@ -370,7 +398,8 @@ function finishDrag() {
     if (!draggingGroup) workspace.duplicateLayer(d.layerId);
     return;
   }
-  if (d.overList && canReorderSelected.value) workspace.dropSelectedLayers(d.insertAt);
+  if (plan === 'transfer') transfer(d, false);
+  else if (plan === 'reorder') workspace.dropSelectedLayers(d.insertAt);
 }
 
 function onListKeydown(e: KeyboardEvent) {
@@ -616,6 +645,7 @@ onBeforeUnmount(() => {
     <ul
       ref="list"
       class="layer-list"
+      :class="{ copying: drag?.active && drag.copy }"
       role="listbox"
       aria-multiselectable="true"
       :aria-label="S.layers.panelTitle"
@@ -638,8 +668,9 @@ onBeforeUnmount(() => {
             drag?.active &&
             ((row.kind === 'group' && focusedGroupId === row.id) ||
               (row.kind === 'layer' && selectedIds.has(row.id) && !focusedGroupId)),
-          'drop-before': dropIndex === i,
-          'drop-after': dropIndex === rows.length && i === rows.length - 1,
+          'drop-target': drag?.into === row.id && dropIndex >= 0,
+          'drop-before': !drag?.into && dropIndex === i,
+          'drop-after': !drag?.into && dropIndex === rows.length && i === rows.length - 1,
         }"
         :aria-selected="
           row.kind === 'group'
@@ -937,6 +968,13 @@ onBeforeUnmount(() => {
   outline-offset: -2px;
 }
 
+.layer-list.copying .layer-row {
+  cursor: copy;
+}
+.layer-row.drop-target {
+  outline: 2px solid var(--ps-highlight);
+  outline-offset: -2px;
+}
 .layer-row.dragging {
   opacity: 0.6;
 }
