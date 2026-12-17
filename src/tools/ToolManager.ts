@@ -1,3 +1,6 @@
+import { preciseCursor } from './cursors';
+import { isGroupFocused } from '../document/groupSession';
+import { isEditingMask } from '../document/maskSession';
 import { BrushTool } from './brush/BrushTool';
 import { CloneTool } from './clone/CloneTool';
 import { CropTool } from './crop/CropTool';
@@ -119,11 +122,32 @@ export class ToolManager {
       if (ctx.spaceDown) return 'grab';
       return this.#transform.cursor(ctx);
     }
-    if (this.#eye) return this.#eyedropper.cursor(ctx);
-    if (this.#pointerId !== null) return this.#active.cursor(ctx);
-    if (ctx.spaceDown) return 'grab';
-    if (this.#usingEyedropper(ctx.altDown)) return this.#eyedropper.cursor(ctx);
-    return this.#active.cursor(ctx);
+    if (this.#pointerId === null && ctx.spaceDown) return 'grab';
+    if (isGroupFocused(ctx.doc) && this.#active.id !== 'move') return 'not-allowed';
+    if (this.#eye || (this.#pointerId === null && this.#usingEyedropper(ctx.altDown)))
+      return ctx.precise ? preciseCursor : this.#eyedropper.cursor(ctx);
+    if (this.#paintBlocked(ctx)) return 'not-allowed';
+    const id = this.#active.id;
+    if (!ctx.precise || ctx.adjustingBrush || id === 'move' || id === 'text')
+      return this.#active.cursor(ctx);
+    // 精确模式仍保留移动选区和裁剪框的方向提示。
+    if (id === 'crop' || id === 'marquee') {
+      const current = this.#active.cursor(ctx);
+      if (current === 'move' || current.endsWith('-resize')) return current;
+    }
+    return preciseCursor;
+  }
+
+  #paintBlocked(ctx: ToolContext) {
+    const id = this.#active.id;
+    if (id === 'clone' && ctx.altDown) return false;
+    if (id !== 'brush' && id !== 'eraser' && id !== 'clone' && id !== 'fill') return false;
+    const layer = ctx.doc.activeLayer;
+    return (
+      !layer ||
+      layer.locked ||
+      !!(layer.adjustment && !((id === 'brush' || id === 'eraser') && isEditingMask(ctx.doc)))
+    );
   }
 
   pointerDown(pointerId: number, e: ToolPointerEvent, ctx: ToolContext): boolean {
@@ -283,6 +307,11 @@ export class ToolManager {
       return;
     }
     if (this.#pointerId === null && (ctx.spaceDown || this.#usingEyedropper(ctx.altDown))) return;
+    if (
+      (this.#active instanceof BrushTool || this.#active instanceof CloneTool) &&
+      (isGroupFocused(ctx.doc) || this.#paintBlocked(ctx) || (ctx.precise && !ctx.adjustingBrush))
+    )
+      return;
     this.#active.drawOverlay?.(g, ctx);
   }
 

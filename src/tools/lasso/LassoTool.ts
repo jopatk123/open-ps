@@ -1,3 +1,4 @@
+import { selectionCursor } from '../cursors';
 import { Selection, type SelectionMode } from '../../document/Selection';
 import { featherSelection } from '../../filters/feather';
 import type { Point } from '../../lib/geometry';
@@ -15,8 +16,13 @@ export class LassoTool implements Tool {
   #mode: SelectionMode = 'replace';
   #lastClick = 0;
 
-  cursor() {
-    return 'crosshair';
+  cursor(ctx: ToolContext) {
+    return selectionCursor(
+      'lasso',
+      ctx,
+      ctx.options.lasso.mode,
+      this.#points.length ? this.#mode : undefined,
+    );
   }
   busy() {
     return this.#free;

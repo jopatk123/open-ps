@@ -1,3 +1,4 @@
+import { selectionCursor } from '../cursors';
 import { Selection } from '../../document/Selection';
 import { clamp, type Point } from '../../lib/geometry';
 import { combineSelection, pointerSelectionMode } from '../selectionMode';
@@ -21,8 +22,8 @@ export class MagicWandTool implements Tool {
   readonly #job = new FloodFillJob();
   #gesture: Gesture | null = null;
 
-  cursor(): string {
-    return 'crosshair';
+  cursor(ctx: ToolContext): string {
+    return selectionCursor('magicWand', ctx, ctx.options.magicWand.mode, this.#gesture?.mode);
   }
 
   busy(): boolean {

@@ -41,7 +41,7 @@ export class BrushTool implements Tool {
   constructor(id: 'brush' | 'eraser' = 'brush') {
     this.id = id;
   }
-  #precise = false;
+
   #stroke: Stroke | null = null;
   #spray?: ReturnType<typeof setInterval>;
   #anchors = new WeakMap<Layer, { point: Point; mask: boolean; revision: number }>();
@@ -156,11 +156,6 @@ export class BrushTool implements Tool {
 
   keyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
-    if (e.code === 'CapsLock') {
-      if (!e.repeat) this.#precise = !this.#precise;
-      ctx.requestOverlay();
-      return true;
-    }
     const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
     if (digit && ctx.setBrushPercent) {
       ctx.setBrushPercent(e.shiftKey ? 'flow' : 'opacity', (Number(digit[1]) || 10) * 10);
@@ -185,12 +180,7 @@ export class BrushTool implements Tool {
     g.save();
     g.setTransform(ctx.viewport.dpr, 0, 0, ctx.viewport.dpr, 0, 0);
     g.beginPath();
-    if (this.#precise && !ctx.adjustingBrush) {
-      g.moveTo(c.x - 8, c.y);
-      g.lineTo(c.x + 8, c.y);
-      g.moveTo(c.x, c.y - 8);
-      g.lineTo(c.x, c.y + 8);
-    } else if (radius === 0.5 && ctx.viewport.zoom >= 4) {
+    if (radius === 0.5 && ctx.viewport.zoom >= 4) {
       const p = ctx.viewport.toScreen({ x: Math.floor(ctx.hover.x), y: Math.floor(ctx.hover.y) });
       g.rect(p.x, p.y, 2 * r, 2 * r);
     } else {
@@ -217,6 +207,12 @@ export class BrushTool implements Tool {
       g.fillStyle = '#fff';
       g.font = '12px sans-serif';
       g.fillText(b.size + ' px   硬度 ' + b.hardness + '%', x + 8, y + 16);
+    }
+    if (!ctx.adjustingBrush && r >= 6) {
+      g.moveTo(c.x - 2, c.y);
+      g.lineTo(c.x + 2, c.y);
+      g.moveTo(c.x, c.y - 2);
+      g.lineTo(c.x, c.y + 2);
     }
     g.strokeStyle = '#000000';
     g.lineWidth = 1;

@@ -1,3 +1,4 @@
+import { penCursors } from '../cursors';
 import type { Point } from '../../lib/geometry';
 import type { SelectionMode } from '../../document/Selection';
 import { workPathCommand } from '../../document/history/commands/workPathCommand';
@@ -40,21 +41,21 @@ export class PenTool implements Tool {
       : null;
   }
 
-  cursor(ctx: ToolContext) {
-    if (this.#drag?.kind === 'move') return 'grabbing';
-    switch (this.#hover(ctx)?.kind) {
-      case 'segment':
-        return 'copy';
-      case 'close':
-        return 'pointer';
-      case 'anchor':
-        return 'grab';
-      case 'inHandle':
-      case 'outHandle':
-        return 'move';
-      default:
-        return 'crosshair';
+  action(ctx: ToolContext): keyof typeof penCursors {
+    if (this.#drag) {
+      if (this.#drag.kind === 'move') return 'anchor';
+      return this.#drag.kind === 'create' ? 'draw' : 'handle';
     }
+    const hit = this.#hover(ctx);
+    if (!hit) return this.#path?.closed ? 'closed' : this.hasPath() ? 'draw' : 'start';
+    if (hit.kind === 'segment') return 'insert';
+    if (hit.kind === 'close' && !ctx.altDown && !ctx.primaryDown) return 'close';
+    if (hit.kind === 'inHandle' || hit.kind === 'outHandle') return 'handle';
+    return ctx.altDown ? 'convert' : 'anchor';
+  }
+
+  cursor(ctx: ToolContext) {
+    return penCursors[this.action(ctx)];
   }
 
   activate(ctx: ToolContext) {

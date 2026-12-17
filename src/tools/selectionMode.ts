@@ -5,14 +5,15 @@ export function optionMode(mode: MarqueeMode): SelectionMode {
   return mode === 'new' ? 'replace' : mode;
 }
 
-export function modeFromPointer(e: ToolPointerEvent, fallback: SelectionMode): SelectionMode {
+type Modifiers = Pick<ToolPointerEvent, 'shift' | 'alt'>;
+export function modeFromPointer(e: Modifiers, fallback: SelectionMode): SelectionMode {
   if (e.shift && e.alt) return 'intersect';
   if (e.shift) return 'add';
   if (e.alt) return 'subtract';
   return fallback;
 }
 
-export function pointerSelectionMode(e: ToolPointerEvent, fallback: MarqueeMode): SelectionMode {
+export function pointerSelectionMode(e: Modifiers, fallback: MarqueeMode): SelectionMode {
   return e.shift || e.alt ? modeFromPointer(e, optionMode(fallback)) : optionMode(fallback);
 }
 

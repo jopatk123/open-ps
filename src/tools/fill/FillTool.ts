@@ -1,4 +1,4 @@
-import { bucketCursor } from '../colorCursors';
+import { bucketCursor } from '../cursors';
 import { createCoverageEdit } from '../../document/ops/pixelEdit';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 import { FloodFillJob, layerLocalPoint } from '../floodTarget';

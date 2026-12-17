@@ -13,13 +13,6 @@ import type { Point } from '../../lib/geometry';
 
 const HIT = 8;
 const BLUE = '#268cff';
-export const rotateCursor =
-  'url("data:image/svg+xml,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M5 15a8 8 0 1 1 14 1l-4 4m0-6v6h6" stroke="white" stroke-width="4" fill="none"/><path d="M5 15a8 8 0 1 1 14 1l-4 4m0-6v6h6" stroke="black" stroke-width="2" fill="none"/></svg>',
-  ) +
-  '") 12 12, grab';
-
 // 微小对象把控制点向外移，给中心留出可拖动区域。命中和绘制共用屏幕坐标。
 function controls(box: TransformBox, vp: Viewport) {
   const center = vp.toScreen({ x: box.cx, y: box.cy });

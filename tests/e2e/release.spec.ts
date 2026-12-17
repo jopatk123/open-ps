@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { eyedropperCursor } from '../../src/tools/colorCursors';
+import { eyedropperCursor, moveCursor } from '../../src/tools/cursors';
 import { buildSolidPdf } from '../fixtures/pdf/solidPdf';
 import { createDocument, embedFrame, setPickerColor } from './helpers';
 import { test } from './releaseServer';
@@ -896,7 +896,7 @@ test('抓手移动画布，松开空格立即结束拖动', async ({ page, relea
   await expect.poll(centerPixel).toBe(149);
   await page.keyboard.up('Space');
   await page.mouse.move(x, y);
-  await expect(host).toHaveCSS('cursor', 'default');
+  await expect(host).toHaveCSS('cursor', moveCursor);
   await expect.poll(centerPixel).toBe(149);
   await page.mouse.up();
 });

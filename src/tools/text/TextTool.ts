@@ -1,3 +1,4 @@
+import { newTextCursor } from '../cursors';
 import { expandGroup } from '../../document/groupSession';
 import {
   ReplaceSurfaceCommand,
@@ -36,8 +37,11 @@ export class TextTool implements Tool {
   readonly id = 'text' as const;
   #session: Session | null = null;
 
-  cursor(): string {
-    return 'text';
+  cursor(ctx: ToolContext): string {
+    if (this.#session) return 'text';
+    const hit = !ctx.shiftDown && ctx.hover ? hitTextLayer(ctx, ctx.hover) : undefined;
+    if (hit?.locked) return 'not-allowed';
+    return hit ? 'text' : newTextCursor;
   }
 
   busy(): boolean {

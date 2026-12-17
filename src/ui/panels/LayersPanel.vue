@@ -494,6 +494,7 @@ onBeforeUnmount(() => {
         role="option"
         :class="{
           group: row.kind === 'group',
+          locked: row.kind === 'layer' && layerById.get(row.id)?.locked,
           nested: row.kind === 'layer' && row.groupId,
           active: row.kind === 'layer' && row.id === active?.id && !focusedGroupId,
           selected:
@@ -878,9 +879,12 @@ onBeforeUnmount(() => {
   align-items: center;
   height: var(--ps-layer-row-h);
   border-bottom: 1px solid var(--ps-layer-row-border);
-  cursor: default;
+  cursor: grab;
 }
 
+.layer-row.locked {
+  cursor: default;
+}
 .layer-row.selected {
   color: var(--ps-highlight-text);
   background: var(--ps-highlight);
@@ -903,6 +907,7 @@ onBeforeUnmount(() => {
   outline-offset: -2px;
 }
 .layer-row.dragging {
+  cursor: grabbing;
   opacity: 0.6;
 }
 

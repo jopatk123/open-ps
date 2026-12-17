@@ -133,6 +133,9 @@ export interface ToolContext {
   foreground: RGBA;
   spaceDown: boolean;
   altDown: boolean;
+  shiftDown?: boolean;
+  primaryDown?: boolean;
+  precise?: boolean;
   hover: Point | null;
   requestRender(): void;
   requestOverlay(): void;

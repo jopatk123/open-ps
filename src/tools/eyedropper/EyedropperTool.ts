@@ -1,4 +1,4 @@
-import { eyedropperCursor } from '../colorCursors';
+import { eyedropperCursor } from '../cursors';
 import { rgbToHex } from '../../lib/color';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
 

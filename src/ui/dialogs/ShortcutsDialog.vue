@@ -9,6 +9,7 @@ const emit = defineEmits<{ close: [] }>();
 const rows = [
   ...TOOLS.map((t) => [t.label, t.key]),
   [S.options.maskPreview, 'Q'],
+  [S.options.preciseCursor, 'Caps Lock'],
   ...COMMANDS.filter((c) => c.shortcuts?.length).map((c) => [
     c.label,
     c.shortcuts!.map((k) => formatShortcut(k, IS_MAC)).join(' / '),

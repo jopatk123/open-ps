@@ -18,12 +18,23 @@ const hint = computed(() => {
   const prefix = selection ? S.hints.selection(selection.width, selection.height) + ' · ' : '';
   if (shell.activeToolId === 'pen') {
     if (!workspace.toolSession) return prefix + S.options.penHint;
-    const cursor = workspace.canvasCursor;
-    if (cursor === 'copy') return S.options.insertPoint;
-    if (cursor === 'pointer') return S.options.closePath;
-    if (cursor === 'grab' || cursor === 'grabbing') return S.options.movePoint;
-    if (cursor === 'move') return S.options.moveHandle;
-    if (workspace.activeDocument()?.workPath?.closed) return S.options.closedPath;
+    const ctx = workspace.makeToolContext();
+    if (ctx && !ctx.spaceDown) {
+      switch (workspace.toolManager.penTool()?.action(ctx)) {
+        case 'insert':
+          return S.options.insertPoint;
+        case 'close':
+          return S.options.closePath;
+        case 'anchor':
+          return S.options.movePoint;
+        case 'handle':
+          return S.options.moveHandle;
+        case 'convert':
+          return S.options.convertPoint;
+        case 'closed':
+          return S.options.closedPath;
+      }
+    }
   }
   return prefix + S.hints[shell.activeToolId];
 });

@@ -301,6 +301,8 @@ export const S = {
     pathMask: '创建蒙版',
     pathMaskTitle: '按路径创建图层蒙版，保留当前选区',
     pathMaskError: '请选择与路径相交、未锁定且没有蒙版的单个图层',
+    preciseCursor: '切换精确光标',
+    convertPoint: '单击转为角点，拖动重新拉出方向柄',
     insertPoint: '单击在线段上插入锚点',
     closePath: '单击起点闭合路径',
     movePoint: '拖动锚点，Alt 单击转为尖角，Delete 删除选中锚点',

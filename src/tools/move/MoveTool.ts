@@ -1,3 +1,4 @@
+import { moveCursor } from '../cursors';
 import { CompositeCommand } from '../../document/history/Command';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
 import {
@@ -46,8 +47,21 @@ export class MoveTool implements Tool {
   readonly id = 'move' as const;
   #drag: Drag | null = null;
 
-  cursor(): string {
-    return 'default';
+  cursor(ctx: ToolContext): string {
+    if (this.#drag) return 'grabbing';
+    if (ctx.options.move.autoSelect && !ctx.doc.selection) {
+      // 没有锁定层时，悬停无需读取各层像素。
+      if (
+        ctx.hover &&
+        ctx.doc.layers.some(layerLocked) &&
+        layerLocked(hitTestLayer(ctx.doc, ctx.hover))
+      )
+        return 'not-allowed';
+    } else {
+      const layers = movingLayers(ctx);
+      if (!layers.length || layers.some(layerLocked)) return 'not-allowed';
+    }
+    return moveCursor;
   }
 
   busy(): boolean {

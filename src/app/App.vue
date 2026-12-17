@@ -49,6 +49,10 @@ const keyDeps = {
   setSpaceDown: (down: boolean) => shell.setSpaceDown(down),
   setAltDown: (down: boolean) => shell.setAltDown(down),
   handleToolKey: (e: KeyboardEvent) => {
+    if (e.code === 'CapsLock' && workspace.activeDocument()) {
+      if (!e.repeat) shell.precise = !shell.precise;
+      return true;
+    }
     if (e.code === 'KeyQ' && !e.shiftKey && workspace.activeDocument()?.selection) {
       if (!e.repeat) workspace.toggleSelectionMask();
       return true;
@@ -57,7 +61,12 @@ const keyDeps = {
   },
 };
 const dispatchKeydown = createKeyDownHandler(keyDeps);
+function updateModifiers(e: KeyboardEvent) {
+  shell.shiftDown = e.shiftKey;
+  shell.primaryDown = e.ctrlKey || e.metaKey;
+}
 function onKeydown(e: KeyboardEvent) {
+  updateModifiers(e);
   if (
     e.key === '?' &&
     !e.isComposing &&
@@ -83,7 +92,11 @@ function onKeydown(e: KeyboardEvent) {
   }
   dispatchKeydown(e);
 }
-const onKeyup = createKeyUpHandler(keyDeps);
+const dispatchKeyup = createKeyUpHandler(keyDeps);
+function onKeyup(e: KeyboardEvent) {
+  updateModifiers(e);
+  dispatchKeyup(e);
+}
 
 function onPaste(e: ClipboardEvent) {
   if (e.defaultPrevented || keyDeps.isBlocked() || isEditableTarget(e.target)) return;
@@ -148,6 +161,8 @@ const onVisibility = () => {
 const onBlur = () => {
   shell.setSpaceDown(false);
   shell.setAltDown(false);
+  shell.shiftDown = false;
+  shell.primaryDown = false;
 };
 
 const onPointerDownCapture = (e: PointerEvent) => {
@@ -175,7 +190,17 @@ watch(
   },
 );
 watch(
-  () => shell.altDown,
+  () => [
+    shell.altDown,
+    shell.adjustingBrush,
+    shell.shiftDown,
+    shell.primaryDown,
+    shell.precise,
+    shell.toolOptions.marquee.mode,
+    shell.toolOptions.lasso.mode,
+    shell.toolOptions.magicWand.mode,
+    workspace.viewEpoch,
+  ],
   () => workspace.refreshCursor(),
 );
 

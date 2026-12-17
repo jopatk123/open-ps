@@ -1,3 +1,4 @@
+import { sampleCursor } from '../cursors';
 import { TiledCoverage } from '../brush/TiledCoverage';
 import type { Document } from '../../document/Document';
 import { PixelPatchCommand } from '../../document/history/commands/PixelPatchCommand';
@@ -38,7 +39,7 @@ export class CloneTool implements Tool {
   readonly #samples = new WeakMap<Document, Sample>();
 
   cursor(ctx: ToolContext): string {
-    return ctx.altDown ? 'crosshair' : 'none';
+    return ctx.altDown ? sampleCursor : 'none';
   }
 
   busy(): boolean {

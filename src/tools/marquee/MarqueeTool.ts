@@ -1,3 +1,4 @@
+import { selectionCursor } from '../cursors';
 import { normalizeRect, Selection, type SelectionMode } from '../../document/Selection';
 import { featherSelection } from '../../filters/feather';
 import { intersectRect, roundOutRect, type Point, type Rect } from '../../lib/geometry';
@@ -48,11 +49,17 @@ export class MarqueeTool implements Tool {
       (!this.#drag &&
         p &&
         !ctx.altDown &&
+        !ctx.shiftDown &&
         ctx.options.marquee.mode === 'new' &&
         ctx.doc.selection?.outlineAt(p.x, p.y))
     )
       return 'move';
-    return 'crosshair';
+    return selectionCursor(
+      'marquee',
+      ctx,
+      ctx.options.marquee.mode,
+      this.#drag?.kind === 'create' ? this.#drag.mode : undefined,
+    );
   }
 
   busy(): boolean {

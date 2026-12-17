@@ -1,3 +1,4 @@
+import { rotateCursor } from '../cursors';
 import { LayerSurfaceSizeError } from '../../document/ops/canvasGeometry';
 import type { Document } from '../../document/Document';
 import { extractSelectionSprite, layerRect } from '../../document/ops/floatPixels';
@@ -27,7 +28,7 @@ import {
   type Targets,
   type Alignment,
 } from './snapping';
-import { drawTransform, handleCursor, hitTest, rotateCursor } from './overlay';
+import { drawTransform, handleCursor, hitTest } from './overlay';
 import { editBox, normalizeAngle, type TransformEdit } from './parameters';
 
 type Drag =
@@ -115,13 +116,18 @@ export class FreeTransformMode {
 
   cursor(ctx: ToolContext): string {
     if (this.#drag?.kind === 'move') return 'move';
-    if (this.#drag?.kind === 'rotate') return rotateCursor;
+    const rotation = () =>
+      rotateCursor(
+        (ctx.hover?.x ?? this.#box.cx) - this.#box.cx,
+        (ctx.hover?.y ?? this.#box.cy) - this.#box.cy,
+      );
+    if (this.#drag?.kind === 'rotate') return rotation();
     if (this.#drag?.kind === 'scale') return handleCursor(this.#drag.handle, this.#box);
     if (!ctx.hover) return 'default';
     const hit = hitTest(this.#box, ctx.viewport.toScreen(ctx.hover), ctx.viewport);
     if (!hit) return 'default';
     if (hit === 'move') return 'move';
-    if (hit === 'rotate') return rotateCursor;
+    if (hit === 'rotate') return rotation();
     return handleCursor(hit, this.#box);
   }
 

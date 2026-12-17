@@ -1,3 +1,4 @@
+import { cropCursor } from '../cursors';
 import { ratioRect } from './ratio';
 import { cropCommand, normalizeCropRect } from '../../document/ops/crop';
 import { clamp, type Point, type Rect } from '../../lib/geometry';
@@ -22,7 +23,7 @@ export class CropTool implements Tool {
       const handle = hitHandle(this.#frame, ctx.viewport.toScreen(ctx.hover), ctx);
       if (handle) return handleCursor(handle);
     }
-    return 'crosshair';
+    return this.#drag ? 'crosshair' : cropCursor;
   }
 
   busy(): boolean {
