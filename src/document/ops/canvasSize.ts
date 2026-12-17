@@ -1,4 +1,5 @@
 import type { RGBA } from '../../lib/color';
+import { transformPath } from '../history/commands/workPathCommand';
 import { intersectRect, unionRect, type Rect } from '../../lib/geometry';
 import { validateDocumentSize } from '../createDocument';
 import type { Document } from '../Document';
@@ -85,6 +86,8 @@ export function canvasSizeCommand(doc: Document, opts: CanvasSizeOpts): Command 
     }
   }
 
+  if (doc.workPath)
+    parts.push(transformPath(doc.workPath, ({ x, y }) => ({ x: x + ox, y: y + oy })));
   parts.push(
     new ResizeCanvasCommand({
       before: { width: doc.width, height: doc.height, selection: doc.selection },

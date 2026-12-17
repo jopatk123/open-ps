@@ -3,7 +3,7 @@ import type { LayerId } from '../../lib/id';
 import type { Document } from '../Document';
 
 /** 决定 execute 后发出的文档事件，以及是否算作未导出修改。 */
-export type CommandAffects = 'structure' | 'selection' | 'pixels';
+export type CommandAffects = 'structure' | 'path' | 'selection' | 'pixels';
 
 export interface Command {
   readonly label: string;

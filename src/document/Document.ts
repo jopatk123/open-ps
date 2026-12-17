@@ -1,3 +1,4 @@
+import type { WorkPath } from '../document/workPath';
 import { Emitter } from '../lib/emitter';
 import type { Rect } from '../lib/geometry';
 import { createId, type DocumentId, type LayerId } from '../lib/id';
@@ -36,6 +37,7 @@ export class Document {
   readonly layers: Layer[] = [];
   groups: LayerGroup[] = [];
   activeLayerId: LayerId = '';
+  workPath: WorkPath | null;
   selection: Selection | null = null;
   readonly history: History;
   readonly view: ViewState;
@@ -46,6 +48,7 @@ export class Document {
   readonly events = new Emitter<DocumentEvents>();
 
   constructor(init: {
+    workPath?: WorkPath;
     id?: DocumentId;
     name: string;
     width: number;
@@ -60,6 +63,7 @@ export class Document {
     budgetBytes?: number;
   }) {
     this.id = init.id ?? createId('doc');
+    this.workPath = init.workPath ?? null;
     this.name = init.name;
     this.width = init.width;
     this.height = init.height;

@@ -1,3 +1,4 @@
+import { transformPath } from '../history/commands/workPathCommand';
 import { intersectRect, type Rect } from '../../lib/geometry';
 import { validateDocumentSize } from '../createDocument';
 import type { Document } from '../Document';
@@ -62,6 +63,8 @@ export function cropCommand(doc: Document, rect: Rect, label: string): Command |
       ? new SetSelectionCommand({ before: doc.selection, after: null, label })
       : null;
   }
+  if (doc.workPath)
+    parts.push(transformPath(doc.workPath, ({ x, y }) => ({ x: x - crop.x, y: y - crop.y })));
   parts.push(
     new ResizeCanvasCommand({
       before: { width: doc.width, height: doc.height, selection: doc.selection },

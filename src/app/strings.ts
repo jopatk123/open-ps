@@ -119,7 +119,7 @@ export const S = {
     dock: '折叠或展开面板',
     fullscreen: '切换全屏',
     fullscreenError: '当前窗口不支持全屏，可按 Tab 隐藏面板。',
-    keep: '已导出合成图。请保存 .ops 工程以保留图层。',
+    keep: '已导出合成图。请保存 .ops 工程以保留图层和工作路径。',
   },
 
   history: {

@@ -217,3 +217,27 @@ describe('分层工程 .ops', () => {
     expect(opened.resolution).toBe(300);
   });
 });
+
+it('工作路径随工程往返，裁剪同步移动控制柄且可撤销', async () => {
+  const { cropCommand } = await import('../../src/document/ops/crop');
+  const { workPathCommand } = await import('../../src/document/history/commands/workPathCommand');
+  const doc = createDocument({
+    name: '路径',
+    width: 10,
+    height: 10,
+    baseLayerName: '背景',
+    nextLayerNumber: 2,
+  });
+  const path = {
+    closed: false,
+    anchors: [{ point: { x: 4, y: 5 }, inHandle: null, outHandle: { x: 6, y: 7 }, corner: true }],
+  };
+  doc.execute(workPathCommand(null, path, '添加锚点'));
+  expect(doc.dirty).toBe(true);
+  const copy = await importOpsBytes(await encodeOps(doc));
+  expect(copy.workPath).toEqual(path);
+  copy.execute(cropCommand(copy, { x: 1, y: 2, width: 6, height: 6 }, '裁剪')!);
+  expect(copy.workPath?.anchors[0]?.outHandle).toEqual({ x: 5, y: 5 });
+  copy.undo();
+  expect(copy.workPath).toEqual(path);
+});

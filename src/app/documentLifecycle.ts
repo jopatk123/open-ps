@@ -205,6 +205,7 @@ export async function encodeForExport(
   const preserveProject =
     opts.format !== 'ops' &&
     (doc.layers.length !== 1 ||
+      !!doc.workPath ||
       !!doc.groups.length ||
       !!layer?.text ||
       !!layer?.adjustment ||

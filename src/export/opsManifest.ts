@@ -1,3 +1,4 @@
+import type { WorkPath } from '../document/workPath';
 import { validAdjustment, type Adjustment } from '../lib/adjustments/model';
 import { validateDocumentSize } from '../lib/limits';
 import type { RGBA } from '../lib/color';
@@ -15,7 +16,9 @@ export const OPS_FEATURE_GROUPS = 'groups';
 export const OPS_FEATURE_MASKS = 'masks';
 export const OPS_SCHEMA_VERSION_ADJUSTMENTS = 3;
 export const OPS_FEATURE_ADJUSTMENTS = 'adjustments';
+export const OPS_FEATURE_PATH = 'workPath';
 export const OPS_KNOWN_FEATURES = [
+  OPS_FEATURE_PATH,
   OPS_FEATURE_ADJUSTMENTS,
   OPS_FEATURE_GROUPS,
   OPS_FEATURE_MASKS,
@@ -59,6 +62,7 @@ export interface OpsManifest {
   nextGroupNumber?: number;
   requiredFeatures?: string[];
   layers: OpsLayerManifest[];
+  workPath?: WorkPath;
   groups?: OpsGroupManifest[];
 }
 
@@ -98,6 +102,9 @@ export function parseOpsManifest(json: string): OpsManifest {
   }
   const ids = new Set<string>();
   const layers = layersRaw.map((item) => parseLayer(item, ids));
+  const workPath = parsePath(raw.workPath);
+  if (!!workPath !== requiredFeatures.includes(OPS_FEATURE_PATH))
+    throw new OpsManifestError('workPath');
   const adjusted = layers.some((l) => l.adjustment);
   if (
     adjusted !== (schemaVersion === OPS_SCHEMA_VERSION_ADJUSTMENTS) ||
@@ -113,6 +120,7 @@ export function parseOpsManifest(json: string): OpsManifest {
   );
   const nextGroupNumber = Math.max(asInt(raw.nextGroupNumber, groups.length + 1), 1);
   return {
+    workPath,
     schemaVersion,
     kind: OPS_KIND,
     name,
@@ -281,4 +289,40 @@ function asInt(value: unknown, fallback?: number): number {
   const n = asNumber(value, fallback);
   if (!Number.isInteger(n)) throw new OpsManifestError('int');
   return n;
+}
+
+function parsePath(raw: unknown): WorkPath | undefined {
+  if (raw === undefined) return;
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.anchors) ||
+    !raw.anchors.length ||
+    typeof raw.closed !== 'boolean' ||
+    (raw.closed && raw.anchors.length < 3)
+  )
+    throw new OpsManifestError('path');
+  function point(p: unknown) {
+    if (
+      !isRecord(p) ||
+      typeof p.x !== 'number' ||
+      typeof p.y !== 'number' ||
+      !Number.isFinite(p.x) ||
+      !Number.isFinite(p.y)
+    )
+      throw new OpsManifestError('point');
+    return { x: p.x, y: p.y };
+  }
+  return {
+    closed: raw.closed,
+    anchors: raw.anchors.map((a: unknown) => {
+      if (!isRecord(a) || (a.corner !== undefined && typeof a.corner !== 'boolean'))
+        throw new OpsManifestError('anchor');
+      return {
+        point: point(a.point),
+        inHandle: a.inHandle === null ? null : point(a.inHandle),
+        outHandle: a.outHandle === null ? null : point(a.outHandle),
+        corner: a.corner,
+      };
+    }),
+  };
 }

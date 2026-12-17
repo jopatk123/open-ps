@@ -100,6 +100,7 @@ export async function importOpsBytes(
   return new Document({
     id: documentId,
     name,
+    workPath: manifest.workPath,
     width: manifest.width,
     height: manifest.height,
     resolution: manifest.resolution,

@@ -5,6 +5,7 @@ import { toArrayBuffer, utf8Encode } from './bytes';
 import { encodePng } from './png';
 import { grayToPixels } from '../document/ops/layerMask';
 import {
+  OPS_FEATURE_PATH,
   OPS_FEATURE_GROUPS,
   OPS_FEATURE_ADJUSTMENTS,
   OPS_SCHEMA_VERSION_ADJUSTMENTS,
@@ -21,6 +22,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
   const hasMasks = doc.layers.some((layer) => !!layer.mask);
   const adjusted = doc.layers.some((l) => l.adjustment);
   const requiredFeatures = [
+    ...(doc.workPath ? [OPS_FEATURE_PATH] : []),
     ...(adjusted ? [OPS_FEATURE_ADJUSTMENTS] : []),
     ...(hasGroups ? [OPS_FEATURE_GROUPS] : []),
     ...(hasMasks ? [OPS_FEATURE_MASKS] : []),
@@ -31,6 +33,7 @@ export async function encodeOps(doc: Document): Promise<Uint8Array> {
       : requiredFeatures.length
         ? OPS_SCHEMA_VERSION_GROUPS
         : OPS_SCHEMA_VERSION,
+    workPath: doc.workPath ?? undefined,
     kind: OPS_KIND,
     name: doc.name,
     width: doc.width,

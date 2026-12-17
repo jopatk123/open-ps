@@ -1,3 +1,4 @@
+import { transformPath } from '../history/commands/workPathCommand';
 import { isValidResolution, normalizeResolution } from '../../lib/units';
 import { validateDocumentSize } from '../createDocument';
 import type { Document } from '../Document';
@@ -75,6 +76,8 @@ export function imageSizeCommand(doc: Document, opts: ImageSizeOpts): Command | 
     );
   }
   const nextSel = doc.selection ? doc.selection.scale(nextW, nextH) : null;
+  if (doc.workPath)
+    parts.push(transformPath(doc.workPath, ({ x, y }) => ({ x: x * sx, y: y * sy })));
   parts.push(
     new ResizeCanvasCommand({
       before,
