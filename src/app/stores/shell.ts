@@ -17,6 +17,7 @@ export type TextAlign = 'left' | 'center' | 'right';
 export interface ToolOptions {
   move: { autoSelect: boolean; snap: boolean };
   marquee: ToolOptionsSnapshot['marquee'];
+  pen: ToolOptionsSnapshot['pen'];
   lasso: ToolOptionsSnapshot['lasso'];
   magicWand: ToolOptionsSnapshot['magicWand'];
   brush: ToolOptionsSnapshot['brush'];
@@ -40,6 +41,7 @@ function defaultToolOptions(): ToolOptions {
       ratio: { x: 1, y: 1 },
       size: { x: 100, y: 100 },
     },
+    pen: { mode: 'new', feather: 0, antiAlias: true, preview: true },
     lasso: { mode: 'new', polygon: false, feather: 0 },
     magicWand: {
       mode: 'new',

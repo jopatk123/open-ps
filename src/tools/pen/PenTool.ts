@@ -1,10 +1,11 @@
 import type { Point } from '../../lib/geometry';
-import { Selection, type SelectionMode } from '../../document/Selection';
+import type { SelectionMode } from '../../document/Selection';
 import { workPathCommand } from '../../document/history/commands/workPathCommand';
 import { mapAnchor, type WorkPath } from '../../document/workPath';
-import { combineSelection } from '../selectionMode';
+import { combineSelection, optionMode } from '../selectionMode';
 import type { Tool, ToolContext, ToolPointerEvent } from '../Tool';
-import { insertAnchor, polygon } from './bezier';
+import { pathSelection } from './pathSelection';
+import { insertAnchor } from './bezier';
 import { hitTest } from './hitTest';
 import { constrain, setHandle, straightAnchor } from './path';
 import { drawPath } from './pathOverlay';
@@ -98,13 +99,19 @@ export class PenTool implements Tool {
     else this.clear(ctx);
   }
   commitSession(ctx: ToolContext) {
-    this.commit(ctx, 'replace');
+    this.commit(ctx, optionMode(ctx.options.pen.mode));
+  }
+  selection(ctx: ToolContext) {
+    return this.canCommit() && this.#path ? pathSelection(this.#path, ctx) : null;
+  }
+  hide(ctx: ToolContext) {
+    if (this.#path) this.#hidden.add(this.#path);
+    this.deactivate(ctx);
   }
   commit(ctx: ToolContext, mode: SelectionMode) {
-    if (!this.canCommit() || !this.#path) return false;
-    const next = Selection.fromPolygon(ctx.doc.width, ctx.doc.height, polygon(this.#path));
-    this.#hidden.add(this.#path);
-    this.deactivate(ctx);
+    const next = this.selection(ctx);
+    if (!next) return false;
+    this.hide(ctx);
     ctx.commitSelection(combineSelection(ctx.doc.selection, next, mode), mode);
     return true;
   }
@@ -176,7 +183,7 @@ export class PenTool implements Tool {
           a,
           kind === 'create' ? 'outHandle' : kind,
           p,
-          e.alt,
+          kind !== 'create' && e.alt,
           kind === 'create',
         );
       }
@@ -206,7 +213,12 @@ export class PenTool implements Tool {
     }
     if (this.#drag) return ['Enter', 'NumpadEnter', 'Backspace', 'Delete'].includes(e.code);
     if (e.code === 'Enter' || e.code === 'NumpadEnter')
-      return this.commit(ctx, modeFromMods(e.shiftKey, e.altKey));
+      return this.commit(
+        ctx,
+        e.shiftKey || e.altKey
+          ? modeFromMods(e.shiftKey, e.altKey)
+          : optionMode(ctx.options.pen.mode),
+      );
     const anchors = path.anchors.slice();
     if (e.code === 'Backspace' || e.code === 'Delete') {
       if (e.code === 'Backspace' && path.closed) {
@@ -236,7 +248,15 @@ export class PenTool implements Tool {
   }
 
   drawOverlay(g: CanvasRenderingContext2D, ctx: ToolContext) {
-    if (this.#path) drawPath(g, ctx, this.#path, this.#selected, this.#hover(ctx), !this.#drag);
+    if (this.#path)
+      drawPath(
+        g,
+        ctx,
+        this.#path,
+        this.#selected,
+        this.#hover(ctx),
+        ctx.options.pen.preview && !this.#drag,
+      );
   }
 }
 

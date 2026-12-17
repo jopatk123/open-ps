@@ -222,3 +222,60 @@ it('曲线中点插点保留两侧切线，闭合后仍能微调和删点', () =
   expect(d.workPath?.anchors).toHaveLength(2);
   expect(d.workPath?.closed).toBe(false);
 });
+
+it('抗锯齿保留斜边灰度，关闭后按像素中心取样，羽化独立生效', () => {
+  const d = doc(60, 60),
+    ctx = penContext(d),
+    tool = new PenTool();
+  click(tool, pointer(5, 5), ctx);
+  click(tool, pointer(45, 5), ctx);
+  click(tool, pointer(5, 45), ctx);
+  const smooth = tool.selection(ctx)!;
+  expect(smooth.valueAt(24, 25)).toBe(96);
+  expect(smooth.valueAt(20, 20)).toBe(255);
+  ctx.options.pen.antiAlias = false;
+  expect(tool.selection(ctx)!.valueAt(24, 25)).toBe(0);
+  ctx.options.pen.feather = 3;
+  expect(tool.selection(ctx)!.valueAt(24, 25)).toBeGreaterThan(0);
+});
+
+it('选项栏按添加模式提交后可恢复曲线，切换工具和缩放不改变轮廓', () => {
+  const d = doc(160, 160),
+    ctx = penContext(d),
+    tool = new PenTool();
+  d.selection = Selection.fromRect(160, 160, { x: 0, y: 0, width: 5, height: 5 });
+  ctx.options.pen.mode = 'add';
+  click(tool, pointer(20, 80), ctx);
+  tool.pointerDown(pointer(100, 80), ctx);
+  tool.pointerUp(pointer(100, 140), ctx);
+  click(tool, pointer(100, 150), ctx);
+  const before = tool.selection(ctx)!;
+  expect(before.contains(80, 70)).toBe(true);
+  tool.deactivate(ctx);
+  tool.activate(ctx);
+  ctx.viewport.state.zoom = 4;
+  expect(tool.selection(ctx)?.equals(before)).toBe(true);
+  tool.commitSession(ctx);
+  expect(d.selection?.contains(2, 2)).toBe(true);
+  expect(d.selection?.contains(80, 70)).toBe(true);
+  expect(tool.hasPath()).toBe(false);
+  tool.resume(ctx);
+  expect(tool.selection(ctx)?.equals(before)).toBe(true);
+});
+
+it('Alt 拖动锚点拉出对称柄，Alt 拖动方向柄只调单侧，Shift 锁定角度', () => {
+  const d = doc(200, 200),
+    ctx = penContext(d),
+    tool = new PenTool();
+  click(tool, pointer(60, 60), ctx);
+  tool.pointerDown(pointer(60, 60, { alt: true }), ctx);
+  tool.pointerUp(pointer(90, 60, { alt: true }), ctx);
+  expect(d.workPath?.anchors[0]?.inHandle).toEqual({ x: 30, y: 60 });
+  tool.pointerDown(pointer(90, 60, { alt: true }), ctx);
+  tool.pointerUp(pointer(100, 63, { alt: true, shift: true }), ctx);
+  expect(d.workPath?.anchors[0]?.outHandle?.y).toBe(60);
+  expect(d.workPath?.anchors[0]?.inHandle).toEqual({ x: 30, y: 60 });
+  click(tool, pointer(60, 60, { alt: true }), ctx);
+  expect(d.workPath?.anchors[0]?.inHandle).toBeNull();
+  expect(d.workPath?.anchors[0]?.outHandle).toBeNull();
+});

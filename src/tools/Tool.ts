@@ -43,6 +43,7 @@ export interface ToolOptionsSnapshot {
     ratio: Point;
     size: Point;
   };
+  pen: { mode: MarqueeMode; feather: number; antiAlias: boolean; preview: boolean };
   lasso: { mode: MarqueeMode; polygon: boolean; feather: number };
   magicWand: {
     mode: MarqueeMode;

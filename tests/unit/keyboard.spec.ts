@@ -195,13 +195,13 @@ describe('全局键盘分发', () => {
     expect(runCommand.mock.calls[0]?.[0].id).toBe('edit.clear');
   });
 
-  it('删完锚点后的 Backspace 重复事件不会执行清除命令', () => {
+  it.each(['Backspace', 'Delete'])('删完锚点后的 %s 重复事件不会执行清除命令', (key) => {
     hasSelection = true;
     handleToolKey.mockReturnValueOnce(true);
-    press('Backspace');
-    expect(press('Backspace', { repeat: true }).defaultPrevented).toBe(true);
+    press(key);
+    expect(press(key, { repeat: true }).defaultPrevented).toBe(true);
     expect(runCommand).not.toHaveBeenCalled();
-    press('Backspace');
+    press(key);
     expect(runCommand.mock.calls[0]?.[0].id).toBe('edit.clear');
   });
 

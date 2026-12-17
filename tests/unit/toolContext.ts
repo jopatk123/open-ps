@@ -25,6 +25,7 @@ export function toolContext(d: Document, extra: Partial<ToolContext> = {}): Tool
         ratio: { x: 1, y: 1 },
         size: { x: 100, y: 100 },
       },
+      pen: { mode: 'new', feather: 0, antiAlias: true, preview: true },
       lasso: { mode: 'new', polygon: false, feather: 0 },
       magicWand: {
         mode: 'new',

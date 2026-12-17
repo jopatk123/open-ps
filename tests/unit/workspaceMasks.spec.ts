@@ -1,3 +1,5 @@
+import { useShellStore } from '../../src/app/stores/shell';
+import { pointer } from './toolContext';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetLayerThumbsForTests } from '../../src/app/layerThumbs';
@@ -10,6 +12,38 @@ describe('工作区图层蒙版', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     resetLayerThumbsForTests();
+  });
+
+  it('路径直接生成蒙版，不修改已有选区，撤销后路径仍可编辑', () => {
+    const s = useWorkspaceStore();
+    s.createNewDocument({
+      name: '',
+      width: 128,
+      height: 128,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
+    const doc = s.activeDocument()!;
+    const original = Selection.fromRect(doc.width, doc.height, { x: 1, y: 1, width: 5, height: 5 });
+    doc.selection = original;
+    useShellStore().setTool('pen');
+    s.syncTool();
+    const tool = s.toolManager.penTool()!;
+    const ctx = s.makeToolContext()!;
+    for (const e of [pointer(20, 20), pointer(100, 20), pointer(20, 100)]) {
+      tool.pointerDown(e, ctx);
+      tool.pointerUp(e, ctx);
+    }
+    const path = doc.workPath;
+    s.createMaskFromPath();
+    expect(doc.selection).toBe(original);
+    expect(doc.activeLayer?.mask?.[doc.width * 30 + 30]).toBe(255);
+    expect(doc.activeLayer?.mask?.[doc.width * 2 + 2]).toBe(0);
+    s.undo();
+    expect(doc.activeLayer?.mask).toBeUndefined();
+    expect(doc.workPath).toBe(path);
+    tool.resume(ctx);
+    expect(s.penCanSelect).toBe(true);
   });
 
   it('从选区创建蒙版、反相、切换编辑目标并可撤销', () => {

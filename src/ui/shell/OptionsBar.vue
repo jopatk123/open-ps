@@ -23,11 +23,12 @@ const o = computed(() => shell.toolOptions);
 const tool = computed(() => TOOLS.find((t) => t.id === shell.activeToolId) ?? TOOLS[0]!);
 
 const featherOptions = computed(() =>
-  tool.value.id === 'lasso' ? o.value.lasso : o.value.marquee,
+  tool.value.id === 'lasso' || tool.value.id === 'pen' ? o.value[tool.value.id] : o.value.marquee,
 );
 function setSelectionMode(mode: SelectionMode) {
   const id = tool.value.id;
-  if (id === 'lasso' || id === 'marquee' || id === 'magicWand') o.value[id].mode = mode;
+  if (id === 'pen' || id === 'lasso' || id === 'marquee' || id === 'magicWand')
+    o.value[id].mode = mode;
 }
 const dimensions = computed(() =>
   o.value.marquee.style === 'ratio' ? o.value.marquee.ratio : o.value.marquee.size,
@@ -41,7 +42,7 @@ const hasWorkPath = computed(() => {
   void workspace.viewEpoch;
   return !!workspace.activeDocument()?.workPath;
 });
-function pathAction(action: 'clear' | 'resume') {
+function pathAction(action: 'clear' | 'resume' | 'hide') {
   const context = workspace.makeToolContext();
   if (context) workspace.toolManager.penTool()?.[action](context);
 }
@@ -156,7 +157,11 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
       />
     </template>
 
-    <template v-else-if="tool.id === 'marquee' || tool.id === 'lasso' || tool.id === 'magicWand'">
+    <template
+      v-else-if="
+        tool.id === 'marquee' || tool.id === 'lasso' || tool.id === 'magicWand' || tool.id === 'pen'
+      "
+    >
       <span class="group" role="radiogroup">
         <button
           v-for="m in selectionModes"
@@ -277,6 +282,61 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           suffix=" px"
           slider
         />
+      </template>
+      <!-- 钢笔工具 P -->
+      <template v-if="tool.id === 'pen'">
+        <button
+          v-if="workspace.toolSession"
+          class="ps-btn"
+          type="button"
+          @click="pathAction('hide')"
+        >
+          {{ S.options.newPath }}
+        </button>
+        <button
+          v-if="hasWorkPath && !workspace.toolSession"
+          type="button"
+          class="ps-btn"
+          @click="pathAction('resume')"
+        >
+          {{ S.options.editPath }}
+        </button>
+        <button type="button" class="ps-btn" :disabled="!hasWorkPath" @click="pathAction('clear')">
+          {{ S.options.deletePath }}
+        </button>
+        <label class="ps-check"
+          ><input v-model="o.pen.preview" type="checkbox" @change="workspace.bumpOverlay()" />{{
+            S.options.previewPath
+          }}</label
+        >
+        <label class="ps-check"
+          ><input v-model="o.pen.antiAlias" type="checkbox" />{{ S.options.antiAlias }}</label
+        >
+        <button
+          type="button"
+          class="ps-btn"
+          data-pen="make-selection"
+          :disabled="!workspace.penCanSelect"
+          @click="workspace.commitToolSession()"
+        >
+          {{ S.options.makeSelection }}
+        </button>
+        <button
+          type="button"
+          class="ps-btn"
+          :disabled="
+            !workspace.penCanSelect ||
+            !workspace.activeLayer ||
+            workspace.activeLayer.locked ||
+            workspace.activeLayer.hasMask ||
+            workspace.activeSummary?.selectedLayerIds.length !== 1 ||
+            !!workspace.activeSummary?.focusedGroupId
+          "
+          :title="S.options.pathMaskTitle"
+          @click="workspace.createMaskFromPath()"
+        >
+          {{ S.options.pathMask }}
+        </button>
       </template>
     </template>
     <!-- 裁剪工具 C：提交/取消只在裁剪进行中可用 -->
@@ -412,31 +472,6 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
           <option value="current">{{ S.options.sampleCurrentLayer }}</option>
         </select>
       </label>
-    </template>
-
-    <!-- 钢笔工具 P -->
-    <template v-else-if="tool.id === 'pen'">
-      <button
-        v-if="hasWorkPath && !workspace.toolSession"
-        type="button"
-        class="ps-btn"
-        @click="pathAction('resume')"
-      >
-        编辑路径
-      </button>
-      <button type="button" class="ps-btn" :disabled="!hasWorkPath" @click="pathAction('clear')">
-        删除路径
-      </button>
-      <span class="hint">{{ S.options.penHint }}</span>
-      <button
-        type="button"
-        class="ps-btn"
-        data-pen="make-selection"
-        :disabled="!workspace.penCanSelect"
-        @click="workspace.commitToolSession()"
-      >
-        {{ S.options.makeSelection }}
-      </button>
     </template>
 
     <!-- 仿制工具 S -->

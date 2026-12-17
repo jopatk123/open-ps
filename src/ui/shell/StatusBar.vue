@@ -16,6 +16,15 @@ const hint = computed(() => {
   if (workspace.transformSession) return S.hints.transform;
   const selection = tab.value?.hasSelection ? workspace.activeDocument()?.selection?.bounds : null;
   const prefix = selection ? S.hints.selection(selection.width, selection.height) + ' · ' : '';
+  if (shell.activeToolId === 'pen') {
+    if (!workspace.toolSession) return prefix + S.options.penHint;
+    const cursor = workspace.canvasCursor;
+    if (cursor === 'copy') return S.options.insertPoint;
+    if (cursor === 'pointer') return S.options.closePath;
+    if (cursor === 'grab' || cursor === 'grabbing') return S.options.movePoint;
+    if (cursor === 'move') return S.options.moveHandle;
+    if (workspace.activeDocument()?.workPath?.closed) return S.options.closedPath;
+  }
   return prefix + S.hints[shell.activeToolId];
 });
 const zoomText = ref('');

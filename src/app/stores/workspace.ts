@@ -94,6 +94,7 @@ import {
   type LayerSelectMode,
 } from '../layerActions';
 import {
+  createMaskFromPath as runCreateMaskFromPath,
   createMaskFromSelection as runCreateMaskFromSelection,
   focusLayerMask as runFocusLayerMask,
   invertActiveMask as runInvertActiveMask,
@@ -292,6 +293,9 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
     focusLayerMask(layerId: LayerId) {
       runFocusLayerMask(this, layerId);
+    },
+    createMaskFromPath() {
+      runCreateMaskFromPath(this);
     },
     createMaskFromSelection() {
       runCreateMaskFromSelection(this);
