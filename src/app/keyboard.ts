@@ -53,11 +53,11 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  * IME/输入框 → 忽略；对话框/菜单打开 → 交给它们；命令注册表；空格抓手；无修饰键字母 → 切换工具；`D` → 拾色器复位。
  */
 export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
-  let toolHandledBackspace = false;
+  let handledDeleteKey = '';
 
   return (e) => {
-    const backspace = e.code === 'Backspace';
-    if (backspace && !e.repeat) toolHandledBackspace = false;
+    const deletion = e.code === 'Backspace' || e.code === 'Delete';
+    if (deletion && !e.repeat) handledDeleteKey = '';
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (deps.isBlocked()) return;
     const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
@@ -91,10 +91,10 @@ export function createKeyDownHandler(deps: KeyboardDeps): (e: KeyboardEvent) => 
       return;
     }
 
-    if (backspace && !primaryModifier && !e.altKey && !e.shiftKey) {
+    if (deletion && !primaryModifier && !e.altKey && !e.shiftKey) {
       // 锚点删完后，同一次长按仍归工具处理，避免落到清除像素命令。
-      if (deps.handleToolKey?.(e)) toolHandledBackspace = true;
-      if (toolHandledBackspace) {
+      if (deps.handleToolKey?.(e)) handledDeleteKey = e.code;
+      if (handledDeleteKey === e.code) {
         e.preventDefault();
         return;
       }

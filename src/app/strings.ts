@@ -294,7 +294,7 @@ export const S = {
     snap: '吸附',
     positionX: 'X:',
     positionY: 'Y:',
-    penHint: '单击添加锚点，单击起点闭合路径；Enter 建立选区，Esc 放弃，Backspace 删除上一个锚点',
+    penHint: '单击加点，拖动拉曲线，Alt 调整单侧，单击起点闭合',
     makeSelection: '建立选区',
     commit: '提交当前操作',
     cancel: '取消当前操作',

@@ -59,10 +59,17 @@ export function activateTab(store: WorkspaceHost, id: DocumentId): void {
   store.commitLayerOpacity();
   store.cancelCanvasPointer();
   store.activeDocumentId = id;
+  syncActivePath(store);
   store.syncTextStyleFromActiveLayer();
   store.activeView()?.setHostSize(store.hostCssWidth, store.hostCssHeight, store.hostDpr);
   store.bumpView();
   store.refreshCursor();
+}
+
+function syncActivePath(store: WorkspaceHost) {
+  if (store.toolManager.activeId !== 'pen' || store.toolManager.transforming) return;
+  const ctx = store.makeToolContext();
+  if (ctx) store.toolManager.penTool()?.sync(ctx);
 }
 
 export function requestCloseTab(store: WorkspaceHost, id: DocumentId): void {
@@ -269,7 +276,10 @@ export function attachDocument(store: WorkspaceHost, doc: Document): void {
     }
     refresh();
   });
-  const off2 = doc.events.on('history', refresh);
+  const off2 = doc.events.on('history', () => {
+    refresh();
+    if (store.activeDocumentId === doc.id) syncActivePath(store);
+  });
   const off3 = doc.events.on('pixels', ({ layerId }) => refresh(layerId));
   const off4 = doc.events.on('selection', refresh);
   const onDraft = () => scheduleDraft(store, doc);

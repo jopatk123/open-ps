@@ -37,6 +37,15 @@ function swapDimensions() {
   [d.x, d.y] = [d.y, d.x];
 }
 
+const hasWorkPath = computed(() => {
+  void workspace.viewEpoch;
+  return !!workspace.activeDocument()?.workPath;
+});
+function pathAction(action: 'clear' | 'resume') {
+  const context = workspace.makeToolContext();
+  if (context) workspace.toolManager.penTool()?.[action](context);
+}
+
 const maskVisible = computed(() => {
   void workspace.overlayEpoch;
   return workspace.activeView()?.showSelectionMask ?? false;
@@ -407,6 +416,17 @@ const originTarget = computed(() => `${workspace.activeDocumentId}:${workspace.a
 
     <!-- 钢笔工具 P -->
     <template v-else-if="tool.id === 'pen'">
+      <button
+        v-if="hasWorkPath && !workspace.toolSession"
+        type="button"
+        class="ps-btn"
+        @click="pathAction('resume')"
+      >
+        编辑路径
+      </button>
+      <button type="button" class="ps-btn" :disabled="!hasWorkPath" @click="pathAction('clear')">
+        删除路径
+      </button>
       <span class="hint">{{ S.options.penHint }}</span>
       <button
         type="button"

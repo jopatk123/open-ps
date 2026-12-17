@@ -49,15 +49,27 @@ describe('多边形选区', () => {
   });
 });
 
+function penContext(d: ReturnType<typeof doc>) {
+  const ctx = toolContext(d);
+  // pointer() 的屏幕坐标与文档坐标一致，避免小画布自动缩放。
+  Object.assign(ctx.viewport.state, { zoom: 1, panX: 0, panY: 0 });
+  return ctx;
+}
+
+function click(tool: PenTool, e: ReturnType<typeof pointer>, ctx: ReturnType<typeof toolContext>) {
+  tool.pointerDown(e, ctx);
+  tool.pointerUp(e, ctx);
+}
+
 describe('钢笔工具', () => {
   it('三点 Enter 转为选区，可撤销', () => {
     const d = doc();
-    const ctx = toolContext(d);
+    const ctx = penContext(d);
     const tool = new PenTool();
-    tool.pointerDown(pointer(2, 2), ctx);
-    tool.pointerDown(pointer(12, 2), ctx);
+    click(tool, pointer(2, 2), ctx);
+    click(tool, pointer(12, 2), ctx);
     expect(tool.canCommit()).toBe(false);
-    tool.pointerDown(pointer(2, 12), ctx);
+    click(tool, pointer(2, 12), ctx);
     expect(tool.canCommit()).toBe(true);
     expect(
       tool.keyDown({ code: 'Enter', shiftKey: false, altKey: false } as KeyboardEvent, ctx),
@@ -71,13 +83,13 @@ describe('钢笔工具', () => {
 
   it('单击起点闭合；Backspace 删点；Esc 放弃', () => {
     const d = doc();
-    const ctx = toolContext(d);
+    const ctx = penContext(d);
     const tool = new PenTool();
-    tool.pointerDown(pointer(2, 2), ctx);
-    tool.pointerDown(pointer(12, 2), ctx);
-    tool.pointerDown(pointer(12, 12), ctx);
+    click(tool, pointer(2, 2), ctx);
+    click(tool, pointer(12, 2), ctx);
+    click(tool, pointer(12, 12), ctx);
     const start = ctx.viewport.toScreen({ x: 2, y: 2 });
-    tool.pointerDown(pointer(2, 2, { screen: start }), ctx);
+    click(tool, pointer(2, 2, { screen: start }), ctx);
     expect(tool.hasPath()).toBe(true);
     expect(tool.keyDown({ code: 'Backspace' } as KeyboardEvent, ctx)).toBe(true);
     expect(tool.canCommit()).toBe(true);
@@ -92,11 +104,11 @@ describe('钢笔工具', () => {
   it('Shift 提交按添加模式合并选区', () => {
     const d = doc();
     d.selection = Selection.fromRect(20, 20, { x: 0, y: 0, width: 4, height: 4 });
-    const ctx = toolContext(d);
+    const ctx = penContext(d);
     const tool = new PenTool();
-    tool.pointerDown(pointer(10, 10), ctx);
-    tool.pointerDown(pointer(18, 10), ctx);
-    tool.pointerDown(pointer(10, 18), ctx);
+    click(tool, pointer(10, 10), ctx);
+    click(tool, pointer(18, 10), ctx);
+    click(tool, pointer(10, 18), ctx);
     tool.keyDown({ code: 'Enter', shiftKey: true, altKey: false } as KeyboardEvent, ctx);
     expect(d.selection?.contains(1, 1)).toBe(true);
     expect(d.selection?.contains(12, 12)).toBe(true);
@@ -105,11 +117,11 @@ describe('钢笔工具', () => {
   it('Ctrl+Enter 按替换模式建立选区', () => {
     const d = doc();
     d.selection = Selection.fromRect(20, 20, { x: 0, y: 0, width: 6, height: 6 });
-    const ctx = toolContext(d);
+    const ctx = penContext(d);
     const tool = new PenTool();
-    tool.pointerDown(pointer(10, 2), ctx);
-    tool.pointerDown(pointer(18, 2), ctx);
-    tool.pointerDown(pointer(10, 10), ctx);
+    click(tool, pointer(10, 2), ctx);
+    click(tool, pointer(18, 2), ctx);
+    click(tool, pointer(10, 10), ctx);
     expect(
       tool.keyDown(
         { code: 'Enter', ctrlKey: true, shiftKey: false, altKey: false } as KeyboardEvent,
@@ -124,11 +136,11 @@ describe('钢笔工具', () => {
     const d = doc();
     const original = Selection.fromRect(20, 20, { x: 0, y: 0, width: 6, height: 6 });
     d.selection = original;
-    const ctx = toolContext(d);
+    const ctx = penContext(d);
     const tool = new PenTool();
-    tool.pointerDown(pointer(-12, -12), ctx);
-    tool.pointerDown(pointer(-2, -12), ctx);
-    tool.pointerDown(pointer(-12, -2), ctx);
+    click(tool, pointer(-12, -12), ctx);
+    click(tool, pointer(-2, -12), ctx);
+    click(tool, pointer(-12, -2), ctx);
     expect(
       tool.keyDown({ code: 'Enter', shiftKey: true, altKey: true } as KeyboardEvent, ctx),
     ).toBe(true);
@@ -137,16 +149,19 @@ describe('钢笔工具', () => {
     expect(d.selection).toBe(original);
   });
 
-  it('切换文档时丢弃未完成路径', () => {
+  it('不同文档保留独立路径', () => {
     const a = doc();
     const b = doc();
     const tool = new PenTool();
-    tool.pointerDown(pointer(2, 2), toolContext(a));
-    tool.pointerDown(pointer(8, 2), toolContext(a));
+    click(tool, pointer(2, 2), penContext(a));
+    click(tool, pointer(8, 2), penContext(a));
     expect(tool.hasPath()).toBe(true);
-    tool.pointerDown(pointer(4, 4), toolContext(b));
+    click(tool, pointer(4, 4), penContext(b));
     expect(tool.canCommit()).toBe(false);
     expect(tool.hasPath()).toBe(true);
+    tool.activate(penContext(a));
+    expect(a.workPath?.anchors).toHaveLength(2);
+    expect(b.workPath?.anchors).toHaveLength(1);
   });
 });
 
@@ -160,4 +175,50 @@ describe('钢笔辅助', () => {
     expect(a.inHandle).toBeNull();
     expect(a.outHandle).toBeNull();
   });
+});
+
+it('拖动生成对称柄，移动锚点只记一步历史，取消拖动恢复原路径', () => {
+  const d = doc(200, 200),
+    ctx = penContext(d),
+    tool = new PenTool();
+  tool.pointerDown(pointer(40, 40), ctx);
+  tool.pointerUp(pointer(60, 50), ctx);
+  const before = d.workPath;
+  expect(before?.anchors[0]?.inHandle).toEqual({ x: 20, y: 30 });
+  tool.pointerDown(pointer(40, 40), ctx);
+  tool.pointerMove(pointer(51, 61), ctx);
+  tool.pointerUp(pointer(50, 60), ctx);
+  expect(d.workPath?.anchors[0]?.outHandle).toEqual({ x: 70, y: 70 });
+  d.undo();
+  tool.sync(ctx);
+  expect(d.workPath).toBe(before);
+  tool.pointerDown(pointer(40, 40), ctx);
+  tool.pointerCancel(ctx);
+  expect(d.workPath).toBe(before);
+  d.redo();
+  expect(d.workPath?.anchors[0]?.point).toEqual({ x: 50, y: 60 });
+});
+
+it('曲线中点插点保留两侧切线，闭合后仍能微调和删点', () => {
+  const d = doc(200, 200),
+    ctx = penContext(d),
+    tool = new PenTool();
+  tool.pointerDown(pointer(20, 80), ctx);
+  tool.pointerUp(pointer(20, 40), ctx);
+  tool.pointerDown(pointer(100, 80), ctx);
+  tool.pointerUp(pointer(100, 120), ctx);
+  click(tool, pointer(60, 50), ctx);
+  expect(d.workPath?.anchors[1]).toEqual({
+    point: { x: 60, y: 50 },
+    inHandle: { x: 40, y: 50 },
+    outHandle: { x: 80, y: 50 },
+  });
+  click(tool, pointer(20, 80), ctx);
+  expect(d.workPath?.closed).toBe(true);
+  click(tool, pointer(60, 50), ctx);
+  tool.keyDown({ code: 'ArrowRight', shiftKey: true } as KeyboardEvent, ctx);
+  expect(d.workPath?.anchors[1]?.point.x).toBe(70);
+  tool.keyDown({ code: 'Delete' } as KeyboardEvent, ctx);
+  expect(d.workPath?.anchors).toHaveLength(2);
+  expect(d.workPath?.closed).toBe(false);
 });
