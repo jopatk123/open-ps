@@ -24,6 +24,7 @@ export interface ConfirmRequest {
   onSave?: () => void;
   onOk: () => void;
   onCancel?: () => void;
+  alternative?: { label: string; onSelect: () => void };
 }
 
 export interface PdfImportRequest extends PdfInspect {
@@ -104,6 +105,12 @@ export const useUiStore = defineStore('ui', {
       const req = this.confirm;
       this.confirm = null;
       req?.onCancel?.();
+    },
+    chooseConfirmAlternative() {
+      const alternative = this.confirm?.alternative;
+      if (!alternative) return;
+      this.confirm = null;
+      alternative.onSelect();
     },
     beginPdfImport(req: Omit<PdfImportRequest, 'working' | 'progress'>) {
       this.openMenu = null;
