@@ -83,7 +83,7 @@ src/
 
 ### 工程格式 `.ops`
 
-标准 ZIP：`manifest.json` + `layers/<id>.png`，蒙版为 `masks/<id>.png`。含调整图层时使用版本 3，声明 `adjustments`，在清单中记录参数、剪贴状态与蒙版尺寸，省去调整层的像素 PNG。其余工程未使用组/蒙版时 `schemaVersion: 1`；含组或蒙版时为 `2` 并声明 `requiredFeatures`。不保存选区与历史。分辨率可选，旧工程缺省 72。IndexedDB 草稿复用同一编解码（最多 3 份，脏后约 5 秒写入）。
+标准 ZIP：`manifest.json` + `layers/<id>.png`，蒙版为 `masks/<id>.png`。含调整图层时使用版本 3，声明 `adjustments`，在清单中记录参数、剪贴状态与蒙版尺寸，省去调整层的像素 PNG。其余工程未使用组/蒙版时 `schemaVersion: 1`；含组或蒙版时为 `2` 并声明 `requiredFeatures`。不保存选区与历史。分辨率可选，旧工程缺省 72。IndexedDB 草稿复用同一编解码（最多 3 份，脏后约 5 秒写入）。 启动时可恢复或丢弃草稿；取消、按 Esc 或关闭提示只会暂时收起，不会删除。
 
 ### 容量与发布
 
