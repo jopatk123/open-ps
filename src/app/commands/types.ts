@@ -14,6 +14,7 @@ export interface Shortcut {
 export type DialogId =
   | 'shortcuts'
   | 'new'
+  | 'clipboard'
   | 'open'
   | 'export'
   | 'colorPicker'

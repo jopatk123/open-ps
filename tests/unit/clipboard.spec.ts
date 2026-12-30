@@ -111,6 +111,10 @@ describe('内部剪贴板', () => {
     } as unknown as DataTransfer;
     expect(imageFileFromClipboard(data)?.name).toBe('a.png');
     expect(imageFileFromClipboard(null)).toBeNull();
+    const untyped = new File([''], '截图.PNG');
+    expect(imageFileFromClipboard({ items: [], files: [untyped] } as unknown as DataTransfer)).toBe(
+      untyped,
+    );
   });
 
   it('超限图片在创建像素缓冲前拒绝并释放位图', async () => {

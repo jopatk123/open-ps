@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setClipboardSnapshot } from '../../src/app/clipboard';
+import { clipboardSnapshot, readSystemPixels, setClipboardSnapshot } from '../../src/app/clipboard';
 import { __resetClipboardForTests } from '../../src/app/clipboardActions';
 import { useUiStore } from '../../src/app/stores/ui';
 import { useWorkspaceStore } from '../../src/app/stores/workspace';
@@ -27,7 +27,7 @@ describe('工作区剪贴板', () => {
     s.copy();
     const sourceId = s.activeDocumentId;
     expect(s.activeDocument()?.layers).toHaveLength(1);
-    const created = await s.createDocumentFromClipboard();
+    const created = s.createDocumentFromClipboardPixels(clipboardSnapshot()!.pixels, '');
     expect(created).toBe(true);
     expect(s.summaries).toHaveLength(2);
     expect(s.activeDocumentId).not.toBe(sourceId);
@@ -36,10 +36,13 @@ describe('工作区剪贴板', () => {
     expect(s.documentOf(sourceId)?.layers).toHaveLength(1);
   });
 
-  it('剪贴板为空时从剪贴板新建会提示且不建档', async () => {
-    const created = await s.createDocumentFromClipboard();
-    expect(created).toBe(false);
-    expect(useUiStore().toast?.message).toContain('剪贴板中没有图像');
+  it('剪贴板为空时返回明确原因且不建档', async () => {
+    vi.stubGlobal('navigator', { clipboard: { read: async () => [] } });
+    try {
+      await expect(readSystemPixels()).rejects.toMatchObject({ reason: 'empty' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(s.summaries).toHaveLength(0);
   });
 
@@ -51,7 +54,7 @@ describe('工作区剪贴板', () => {
       y: 0,
       sourceDocumentId: null,
     });
-    expect(await s.createDocumentFromClipboard()).toBe(false);
+    expect(s.createDocumentFromClipboardPixels(clipboardSnapshot()!.pixels, '')).toBe(false);
     expect(useUiStore().toast?.message).toContain(String(width));
     expect(s.summaries).toHaveLength(0);
     expect(s.suggestedUntitledName).toBe('未命名-1');

@@ -139,6 +139,7 @@ export function createNewDocument(
     name: string;
     width: number;
     height: number;
+    resolution?: number;
     background: NewDocumentBackground;
     foregroundHex: string;
   },
@@ -156,6 +157,7 @@ export function createNewDocument(
       name: trimmed,
       width: opts.width,
       height: opts.height,
+      resolution: opts.resolution,
       baseLayerName: transparent ? S.layers.layerName(1) : S.layers.background,
       nextLayerNumber: transparent ? 2 : 1,
       fill,

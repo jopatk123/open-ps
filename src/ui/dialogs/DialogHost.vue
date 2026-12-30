@@ -20,6 +20,7 @@ const ui = useUiStore();
 <template>
   <div :inert.attr="ui.pdfImport ? true : undefined">
     <NewDialog v-if="ui.dialog === 'new'" @close="ui.closeDialog()" />
+    <NewDialog v-else-if="ui.dialog === 'clipboard'" quick @close="ui.closeDialog()" />
     <OpenDialog v-else-if="ui.dialog === 'open'" @close="ui.closeDialog()" />
     <ExportDialog v-else-if="ui.dialog === 'export'" @close="ui.closeDialog()" />
     <ColorPickerDialog

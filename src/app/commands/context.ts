@@ -60,7 +60,7 @@ export function useAppContext() {
       copyMerged: () => void copyMerged(workspace),
       cut: () => workspace.cut(),
       paste: () => void workspace.paste(),
-      newFromClipboard: () => void workspace.createDocumentFromClipboard(),
+      newFromClipboard: () => ui.openDialog('clipboard'),
       selectAll: () => workspace.selectAll(),
       togglePanels: () => ui.togglePanels(),
       zoomIn: () => workspace.zoomIn(),

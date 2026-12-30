@@ -38,6 +38,7 @@ async function createDocumentViaDialog() {
 }
 
 beforeEach(() => {
+  localStorage.removeItem('open-ps.new.recent');
   document.body.innerHTML = '';
   wrapper = mount(App, { global: { plugins: [createPinia()] }, attachTo: document.body });
 });
@@ -122,16 +123,20 @@ describe('菜单栏', () => {
     await wrapper.find('[data-command="file.new"]').trigger('click');
     await dialog().find('#new-preset').setValue('clipboard');
     await flushPromises();
+    await dialog().find('.details button').trigger('click');
+    await flushPromises();
     expect((dialog().find('#new-width').element as HTMLInputElement).value).toBe('4');
     expect((dialog().find('#new-height').element as HTMLInputElement).value).toBe('6');
+    await dialog().find('#new-resolution').setValue('300');
     await namedKey('Enter');
     await flushPromises();
+    expect(workspace.activeDocument()?.resolution).toBe(300);
     expect(workspace.summaries).toHaveLength(2);
     expect(workspace.activeDocument()?.width).toBe(4);
     expect(workspace.activeDocument()?.height).toBe(6);
   });
 
-  it('文件 › 从剪贴板新建 直接开新标签', async () => {
+  it('文件 › 从剪贴板新建 读取不可用时明确选择内部图像才开新标签', async () => {
     const workspace = useWorkspaceStore();
     workspace.createNewDocument({
       name: '',
@@ -143,6 +148,9 @@ describe('菜单栏', () => {
     workspace.copy();
     await pointer(wrapper.findAll('.menu-title')[0]!.element, 'pointerdown');
     await wrapper.find('[data-command="file.newFromClipboard"]').trigger('click');
+    await flushPromises();
+    expect(workspace.summaries).toHaveLength(1);
+    await dialog().find('.details button').trigger('click');
     await flushPromises();
     expect(workspace.summaries).toHaveLength(2);
     expect(workspace.activeDocument()?.width).toBe(4);
@@ -194,6 +202,22 @@ describe('对话框', () => {
     expect(dialogTitle()).toBe('导出（另存为）');
     await namedKey('Escape');
     expect(dialog().exists()).toBe(false);
+  });
+
+  it('物理尺寸建档写入文档分辨率，最近使用保留原始毫米数', async () => {
+    await key('KeyN', { ctrlKey: true, altKey: true });
+    await dialog().find('#new-unit').setValue('mm');
+    await dialog().find('#new-resolution').setValue('300');
+    await dialog().find('#new-width').setValue('21');
+    await dialog().find('#new-height').setValue('29.7');
+    await namedKey('Enter');
+    expect(useWorkspaceStore().activeDocument()).toMatchObject({
+      width: 248,
+      height: 351,
+      resolution: 300,
+    });
+    await key('KeyN', { ctrlKey: true, altKey: true });
+    expect((dialog().find('#new-width').element as HTMLInputElement).value).toBe('21');
   });
 
   it('Enter 确定并关闭，新建文档出现标签', async () => {

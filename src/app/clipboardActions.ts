@@ -16,7 +16,8 @@ import {
   isPublishedClipboardImage,
   pasteOrigin,
   pixelBlockFromBlob,
-  readImageFromSystemClipboard,
+  readSystemPixels,
+  ClipboardReadError,
   setClipboardSnapshot,
   writePngToSystemClipboard,
   type ClipboardSnapshot,
@@ -95,26 +96,30 @@ export function duplicateSelectedPixels(store: WorkspaceHost): void {
 }
 
 export function pasteFromEvent(store: WorkspaceHost, event: ClipboardEvent): Promise<void> {
-  return pasteImage(store, imageFileFromClipboard(event.clipboardData));
+  const file = imageFileFromClipboard(event.clipboardData);
+  return pasteImage(store, file ? pixelBlockFromBlob(file) : Promise.resolve(null));
 }
 
 export function paste(store: WorkspaceHost): Promise<void> {
-  return pasteImage(store, readImageFromSystemClipboard());
-}
-
-export async function newFromClipboard(store: WorkspaceHost, name?: string): Promise<boolean> {
-  const pixels = await readClipboardPixels();
-  return pixels !== null && createDocumentFromClipboardPixels(store, pixels, name);
+  // 保留普通粘贴在浏览器不能读取时使用应用内快照的行为。
+  return pasteImage(
+    store,
+    readSystemPixels().catch((error) => {
+      if (error instanceof ClipboardReadError && error.reason !== 'decode') return null;
+      throw error;
+    }),
+  );
 }
 
 export function createDocumentFromClipboardPixels(
   store: WorkspaceHost,
   pixels: PixelBlock,
   name?: string,
+  resolution?: number,
 ): boolean {
   try {
     validateClipboardSize(pixels);
-    openDocumentFromPixels(store, pixels, name);
+    openDocumentFromPixels(store, pixels, name, resolution);
     return true;
   } catch (error) {
     useUiStore().showToast(clipboardErrorMessage(error, S.errors.clipboardCreateFailed));
@@ -122,17 +127,12 @@ export function createDocumentFromClipboardPixels(
   }
 }
 
-async function pasteImage(
-  store: WorkspaceHost,
-  source: Blob | null | Promise<Blob | null>,
-): Promise<void> {
+async function pasteImage(store: WorkspaceHost, source: Promise<PixelBlock | null>): Promise<void> {
   const target = store.activeDocumentId;
   const view = visibleView(store);
   const snap = clipboardSnapshot();
   try {
-    const blob = await source;
-    if (target !== store.activeDocumentId) return;
-    const pixels = blob ? await pixelBlockFromBlob(blob) : null;
+    const pixels = await source;
     if (target !== store.activeDocumentId) return;
     if (pixels && (!snap || !isPublishedClipboardImage(pixels))) {
       pastePixels(store, pixels, view);
@@ -147,34 +147,24 @@ async function pasteImage(
   }
 }
 
-export async function readClipboardPixels(signal?: AbortSignal): Promise<PixelBlock | null> {
-  const snap = clipboardSnapshot();
-  try {
-    const blob = await readImageFromSystemClipboard();
-    if (signal?.aborted) return null;
-    const pixels = blob ? await pixelBlockFromBlob(blob) : snap?.pixels;
-    if (signal?.aborted) return null;
-    if (!pixels) {
-      useUiStore().showToast(S.errors.clipboardEmpty);
-      return null;
-    }
-    if (!blob) validateClipboardSize(pixels);
-    return pixels;
-  } catch (error) {
-    if (!signal?.aborted) useUiStore().showToast(clipboardErrorMessage(error));
-    return null;
-  }
-}
-
 function validateClipboardSize({ width, height }: PixelBlock): void {
   const error = validateDocumentSize(width, height);
   if (error) throw new ImportImageError(error, width, height);
 }
 
-function clipboardErrorMessage(
+export function clipboardErrorMessage(
   error: unknown,
   fallback: string = S.errors.clipboardDecodeFailed,
 ): string {
+  if (error instanceof ClipboardReadError)
+    return {
+      denied: S.errors.clipboardDenied,
+      unavailable: S.errors.clipboardUnavailable,
+      empty: S.errors.clipboardEmpty,
+      unsupported: S.errors.clipboardUnsupported,
+      read: S.errors.clipboardReadFailed,
+      decode: S.errors.clipboardDecodeFailed,
+    }[error.reason];
   return error instanceof ImportImageError &&
     error.width !== undefined &&
     error.height !== undefined
@@ -244,13 +234,19 @@ function addSpriteLayer(
   doc.execute(insertLayerAboveCommand(doc, { layer, numberDelta, label }));
 }
 
-function openDocumentFromPixels(store: WorkspaceHost, pixels: PixelBlock, name?: string): void {
+function openDocumentFromPixels(
+  store: WorkspaceHost,
+  pixels: PixelBlock,
+  name?: string,
+  resolution?: number,
+): void {
   const trimmed = name?.trim() || store.suggestedUntitledName;
   const surface = createSurface(pixels.width, pixels.height);
   writePixels(surface, pixels, 0, 0);
   const doc = markRaw(
     createDocument({
       name: trimmed,
+      resolution,
       width: pixels.width,
       height: pixels.height,
       baseLayerName: S.layers.background,

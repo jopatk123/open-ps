@@ -112,7 +112,6 @@ import {
   createDocumentFromClipboardPixels as runCreateDocumentFromClipboardPixels,
   cutActiveLayer as runCut,
   duplicateSelectedPixels as runDuplicateSelectedPixels,
-  newFromClipboard as runNewFromClipboard,
   paste as runPaste,
   pasteFromEvent as runPasteFromEvent,
 } from '../clipboardActions';
@@ -237,16 +236,14 @@ export const useWorkspaceStore = defineStore('workspace', {
       name: string;
       width: number;
       height: number;
+      resolution?: number;
       background: NewDocumentBackground;
       foregroundHex: string;
     }) {
       runCreateNewDocument(this, opts);
     },
-    createDocumentFromClipboard(name?: string) {
-      return runNewFromClipboard(this, name);
-    },
-    createDocumentFromClipboardPixels(pixels: PixelBlock, name: string) {
-      return runCreateDocumentFromClipboardPixels(this, pixels, name);
+    createDocumentFromClipboardPixels(pixels: PixelBlock, name: string, resolution?: number) {
+      return runCreateDocumentFromClipboardPixels(this, pixels, name, resolution);
     },
     openFiles(files: readonly File[]) {
       return runOpenFiles(this, files);

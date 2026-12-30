@@ -5,11 +5,14 @@ import {
   writePixels,
   type PixelBlock,
 } from '../document/surface';
+import { isSupportedImageFile } from '../export/formats';
 import { surfaceToBlob } from '../export/encode';
 import { decodeImage, ImportImageError } from '../export/importImage';
 import type { DocumentId } from '../lib/id';
 import type { Rect } from '../lib/geometry';
 import { validateDocumentSize } from '../lib/limits';
+
+export type { PixelBlock };
 
 /** 内部剪贴板只保留最新一份像素快照。 */
 export interface ClipboardSnapshot {
@@ -74,13 +77,12 @@ export function pasteOrigin(opts: {
 export function imageFileFromClipboard(data: DataTransfer | null): File | null {
   if (!data) return null;
   for (const item of data.items) {
-    if (item.kind === 'file' && item.type.startsWith('image/')) {
-      const file = item.getAsFile();
-      if (file) return file;
-    }
+    if (item.kind !== 'file') continue;
+    const file = item.getAsFile();
+    if (file && (item.type.startsWith('image/') || isSupportedImageFile(file))) return file;
   }
   for (const file of data.files) {
-    if (file.type.startsWith('image/')) return file;
+    if (file.type.startsWith('image/') || isSupportedImageFile(file)) return file;
   }
   return null;
 }
@@ -101,18 +103,59 @@ export async function writePngToSystemClipboard(source: ClipboardSnapshot): Prom
   }
 }
 
-export async function readImageFromSystemClipboard(): Promise<Blob | null> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.read) return null;
-  try {
-    const items = await navigator.clipboard.read();
-    for (const item of items) {
-      const type = item.types.find((t) => t.startsWith('image/'));
-      if (type) return await item.getType(type);
-    }
-  } catch {
-    return null;
+function denied(error: unknown) {
+  return error instanceof Error && ['NotAllowedError', 'SecurityError'].includes(error.name);
+}
+
+export class ClipboardReadError extends Error {
+  constructor(
+    readonly reason: 'unavailable' | 'denied' | 'read' | 'empty' | 'unsupported' | 'decode',
+  ) {
+    super(reason);
   }
-  return null;
+}
+
+/** 同一图像可能有多种表示。先试 PNG，取出或解码失败时继续尝试。 */
+export async function readSystemPixels(signal?: AbortSignal): Promise<PixelBlock> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.read)
+    throw new ClipboardReadError('unavailable');
+  let items: ClipboardItem[];
+  try {
+    items = await navigator.clipboard.read();
+  } catch (error) {
+    throw new ClipboardReadError(denied(error) ? 'denied' : 'read');
+  }
+  let failure: ClipboardReadError | undefined;
+  for (const item of items) {
+    const types = item.types
+      .filter((t) => t.startsWith('image/'))
+      .sort((a, b) => Number(b === 'image/png') - Number(a === 'image/png'));
+    for (const type of types) {
+      signal?.throwIfAborted();
+      let blob: Blob;
+      try {
+        blob = await item.getType(type);
+      } catch (error) {
+        failure ??= new ClipboardReadError(denied(error) ? 'denied' : 'read');
+        continue;
+      }
+      signal?.throwIfAborted();
+      try {
+        return await pixelBlockFromBlob(blob);
+      } catch (error) {
+        if (error instanceof ImportImageError && error.width !== undefined) throw error;
+        failure = new ClipboardReadError('decode');
+      }
+    }
+  }
+  throw (
+    failure ??
+    new ClipboardReadError(
+      items.some((item) => item.types.some((type) => !type.startsWith('text/')))
+        ? 'unsupported'
+        : 'empty',
+    )
+  );
 }
 
 export async function pixelBlockFromBlob(blob: Blob): Promise<PixelBlock> {
