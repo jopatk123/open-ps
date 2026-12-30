@@ -128,8 +128,11 @@ export async function promptRestoreDrafts(store: WorkspaceHost): Promise<void> {
     onOk: () => {
       void restoreRecords(store, records);
     },
-    onCancel: () => {
-      for (const record of records) void forgetDraft(record.documentId);
+    alternative: {
+      label: S.drafts.discard,
+      onSelect: () => {
+        for (const record of records) void forgetDraft(record.documentId);
+      },
     },
   });
 }

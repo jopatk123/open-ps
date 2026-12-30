@@ -122,6 +122,33 @@ describe('本地草稿', () => {
     await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
   });
 
+  it('取消恢复不删除草稿，只有显式丢弃才删除', async () => {
+    const backend = memoryBackend([
+      { documentId: 'recoverable', name: '待恢复', updatedAt: 1, bytes: new ArrayBuffer(0) },
+    ]);
+    setDraftBackend(backend);
+    const remove = vi.spyOn(backend, 'delete');
+    const store = useWorkspaceStore();
+    const ui = useUiStore();
+
+    await promptRestoreDrafts(store);
+    expect(ui.confirm?.title).toBe('恢复草稿');
+    ui.cancelConfirm();
+    expect(ui.confirm).toBeNull();
+    // Let any mistakenly enqueued deletion run before checking persistence.
+    await Promise.resolve();
+    expect(remove).not.toHaveBeenCalled();
+    expect(await backend.list()).toHaveLength(1);
+
+    await promptRestoreDrafts(store);
+    expect(ui.confirm?.alternative?.label).toBe('丢弃草稿');
+    ui.chooseConfirmAlternative();
+    expect(ui.confirm).toBeNull();
+    await vi.waitFor(async () => expect(await backend.list()).toHaveLength(0));
+    expect(remove).toHaveBeenCalledExactlyOnceWith('recoverable');
+    expect(store.summaries).toHaveLength(0);
+  });
+
   it('恢复后保留草稿直到对应修订保存', async () => {
     const doc = createDocument({
       name: '昨晚/草图',

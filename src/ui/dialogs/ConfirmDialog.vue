@@ -21,12 +21,20 @@ function accept() {
     @cancel="ui.cancelConfirm()"
   >
     <p class="message">{{ ui.confirm.message }}</p>
-    <template v-if="ui.confirm.onSave" #aside
-      ><button class="ps-btn" data-discard @click="ui.acceptConfirm()">
+    <template #aside>
+      <button v-if="ui.confirm.onSave" class="ps-btn" data-discard @click="ui.acceptConfirm()">
         {{ S.workbench.discard }}
-      </button></template
-    ></Dialog
-  >
+      </button>
+      <button
+        v-else-if="ui.confirm.alternative"
+        type="button"
+        class="ps-btn"
+        @click="ui.chooseConfirmAlternative()"
+      >
+        {{ ui.confirm.alternative.label }}
+      </button>
+    </template>
+  </Dialog>
 </template>
 
 <style scoped>

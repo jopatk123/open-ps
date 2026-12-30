@@ -758,7 +758,13 @@ describe('workspace store', () => {
   });
 
   it('向下合并与复制图层到新文档', () => {
-    seed(s);
+    s.createNewDocument({
+      name: '',
+      width: 48,
+      height: 32,
+      background: 'white',
+      foregroundHex: '#000000',
+    });
     s.createLayer();
     expect(names(s)).toEqual(['背景', '图层 1']);
     s.mergeDown();
@@ -769,7 +775,7 @@ describe('workspace store', () => {
     s.duplicateLayerTo({ name: '拷贝', targetId: 'new' });
     expect(s.summaries).toHaveLength(2);
     expect(s.activeSummary?.layers.map((l) => l.name)).toEqual(['拷贝']);
-    expect(s.activeSummary?.width).toBe(1920);
+    expect(s.activeSummary).toMatchObject({ width: 48, height: 32 });
   });
 
   it('无法保持外观的向下合并会提示盖印，且只对发起操作的标签生效', () => {

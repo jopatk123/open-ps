@@ -1013,7 +1013,7 @@ test('受限 iframe 的导出预览允许右键另存为，确认保存后仍保
   const preview = dialog.getByRole('img', { name: '导出预览' });
   const tab = frame.getByRole('tab');
 
-  await createDocument(frame);
+  await createDocument(frame, { width: 160, height: 120 });
   await frame.getByRole('button', { name: '创建新图层' }).click();
   await expect(tab).toHaveText(/\*$/);
 
